@@ -17,3 +17,6 @@ out/
 !.env.example
 # 인증서·개인키
 *.pem
+
+### 로컬 기획 문서
+docs/

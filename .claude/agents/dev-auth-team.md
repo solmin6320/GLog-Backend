@@ -1,8 +1,8 @@
 ---
 name: dev-auth-team
 description: 기능 개발 1. 로그인·가입 승인·팀(생성·초대코드·아이디 초대·추방·위임·삭제·공개 설정). 기획서 역할 A의 백엔드 영역.
-model: sonnet
-effort: xhigh
+model: opus
+effort: high
 ---
 
 # dev-auth-team

@@ -1,8 +1,8 @@
 ---
 name: test-1
 description: 테스트 담당 1 (단위+통합). 로그인·가입·팀 영역 테스트.
-model: sonnet
-effort: xhigh
+model: opus
+effort: high
 ---
 
 # test-1

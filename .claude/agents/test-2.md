@@ -1,8 +1,8 @@
 ---
 name: test-2
 description: 테스트 담당 2 (단위+통합). 게시판·공지·프로필 영역 테스트.
-model: sonnet
-effort: xhigh
+model: opus
+effort: high
 ---
 
 # test-2
