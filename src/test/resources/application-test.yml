@@ -14,6 +14,8 @@ jandilog:
     enabled: false
   grass:
     github-api-token: test-only-github-api-token
+    # 가짜 클라이언트를 끼우지 않은 테스트가 본인 화면 잔디 채움으로 실제 GitHub를 부르지 않게 닫힌 로컬 포트를 쓴다
+    github-graphql-url: http://127.0.0.1:9/graphql
   auth:
     jwt:
       secret: test-only-jwt-secret-key-0123456789-abcdefghijklmnopqrstuvwxyz
