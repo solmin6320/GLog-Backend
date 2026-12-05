@@ -19,7 +19,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jandilog.judgment.domain.HoldReason;
 import com.jandilog.judgment.domain.JudgmentWeek;
 import com.jandilog.judgment.service.GrassCacheService;
+import com.jandilog.common.security.OAuthLoginSuccessHandler;
 import com.jandilog.testsupport.admin.AdminIntegrationTest;
+import com.jandilog.testsupport.auth.OAuthLoginDriver;
 import com.jandilog.testsupport.judgment.FakeGrassClient;
 
 // 프로필 잔디 상태(정상·미수집·아이디 변경·비공개 기여 의심)와 경고 카드의 연속 통과 수
@@ -38,6 +40,8 @@ class ProfileGrassStatusIntegrationTest extends AdminIntegrationTest {
 	private Clock appClock;
 	@Autowired
 	private ObjectMapper objectMapper;
+	@Autowired
+	private OAuthLoginSuccessHandler loginSuccessHandler;
 
 	private final List<Long> touched = new ArrayList<>();
 
@@ -94,6 +98,33 @@ class ProfileGrassStatusIntegrationTest extends AdminIntegrationTest {
 		assertThat(profile(renamed, renamed).path("grassStatus").asText()).isEqualTo("IDENTITY_MISMATCH");
 		assertThat(profile(viewer, renamed).path("grassStatus").asText()).isEqualTo("IDENTITY_MISMATCH");
 		assertThat(profile(apiError, apiError).path("grassStatus").asText()).isEqualTo("NOT_LOADED");
+	}
+
+	@Test
+	@DisplayName("아이디 변경으로 실패한 뒤 다시 로그인해 아이디가 바뀌면 쿨다운 없이 바로 다시 불러 상태가 OK가 된다 (E-08)")
+	void reloginClearsIdentityMismatch() {
+		long me = member();
+		var before = members.find(me).orElseThrow();
+		grassClient.failFor(before.githubLogin(), HoldReason.IDENTITY_MISMATCH);
+
+		JsonNode failed = profile(me, me);
+		assertThat(failed.path("grassStatus").asText()).isEqualTo("IDENTITY_MISMATCH");
+		assertThat(failed.path("grass").isNull()).isTrue();
+		// 쿨다운 중이라 같은 아이디로는 다시 부르지 않는다
+		assertThat(profile(me, me).path("grassStatus").asText()).isEqualTo("IDENTITY_MISMATCH");
+		assertThat(grassClient.calls()).isEqualTo(1);
+
+		String renamed = before.githubLogin() + "-new";
+		OAuthLoginDriver.LoginResult login = new OAuthLoginDriver(loginSuccessHandler).login(before.githubId(), renamed,
+				before.nickname());
+		assertThat(login.error()).isNull();
+		assertThat(members.find(me).orElseThrow().githubLogin()).isEqualTo(renamed);
+
+		// 10분 쿨다운을 기다리지 않고 본인 화면이 바로 다시 불러 채운다
+		JsonNode recovered = profile(me, me);
+		assertThat(grassClient.calls()).isEqualTo(2);
+		assertThat(recovered.path("grassStatus").asText()).isEqualTo("OK");
+		assertThat(recovered.path("grass").path("from").asText()).isNotBlank();
 	}
 
 	@Test
