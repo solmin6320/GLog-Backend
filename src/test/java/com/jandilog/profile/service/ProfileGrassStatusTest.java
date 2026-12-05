@@ -29,6 +29,7 @@ import com.jandilog.judgment.dto.GrassDay;
 import com.jandilog.judgment.dto.GrassSnapshot;
 import com.jandilog.judgment.repository.JudgmentSourceRepository;
 import com.jandilog.judgment.service.GrassCacheService;
+import com.jandilog.judgment.service.GrassCacheState;
 import com.jandilog.judgment.service.GrassFetchFailures;
 import com.jandilog.judgment.service.GrassHistoryCacheService;
 import com.jandilog.judgment.service.GrassViewFillService;
@@ -72,6 +73,7 @@ class ProfileGrassStatusTest {
 				CLOCK);
 		when(grass.findLatest(anyLong())).thenReturn(Optional.empty());
 		when(history.find(anyLong())).thenReturn(Optional.empty());
+		when(history.state(anyLong())).thenReturn(GrassCacheState.ABSENT);
 		when(sources.countRecordPostsByDay(MEMBER_ID, MONDAY, MONDAY.plusDays(6))).thenReturn(Map.of());
 	}
 

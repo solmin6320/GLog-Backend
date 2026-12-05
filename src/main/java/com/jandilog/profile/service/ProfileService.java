@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,6 +21,7 @@ import com.jandilog.judgment.dto.GrassDay;
 import com.jandilog.judgment.dto.GrassSnapshot;
 import com.jandilog.judgment.repository.JudgmentSourceRepository;
 import com.jandilog.judgment.service.GrassCacheService;
+import com.jandilog.judgment.service.GrassCacheState;
 import com.jandilog.judgment.service.GrassFetchFailures;
 import com.jandilog.judgment.service.GrassHistoryCacheService;
 import com.jandilog.judgment.service.GrassViewFillService;
@@ -89,14 +91,26 @@ public class ProfileService {
 		return (int) activityRepository.countComments(memberId);
 	}
 
-	// 본인 프로필이고 전체 이력 캐시가 없으면 2주 캐시를 먼저 채운 뒤 읽는다. 남의 프로필은 캐시만 읽는다
+	// 본인 프로필이고 전체 이력 캐시가 확실히 없으면(ABSENT) 2주 캐시를 먼저 채운 뒤 읽는다. 남의 프로필은 캐시만 읽는다.
+	// 전체 이력을 읽지 못했으면(Redis 장애) 채우지 않고 2주 캐시만 읽는다
 	public ProfileGrass grass(ProfileView profile) {
-		fillIfMine(profile);
-		return grass(profile.id());
+		if (!profile.isMine()) {
+			return grass(profile.id());
+		}
+		long memberId = profile.id();
+		GrassHistoryCacheService.Lookup history = grassHistoryCacheService.lookup(memberId);
+		if (history.state() == GrassCacheState.PRESENT) {
+			return ProfileGrass.from(history.snapshot());
+		}
+		if (history.state() == GrassCacheState.ABSENT) {
+			grassViewFillService.fillOwn(memberId);
+		}
+		return latestGrass(memberId);
 	}
 
+	// 잔디 상태용. 전체 이력 캐시가 확실히 없을 때만 채운다(Redis를 읽지 못하면 채우지 않음)
 	private void fillIfMine(ProfileView profile) {
-		if (profile.isMine() && grassHistoryCacheService.find(profile.id()).isEmpty()) {
+		if (profile.isMine() && grassHistoryCacheService.state(profile.id()) == GrassCacheState.ABSENT) {
 			grassViewFillService.fillOwn(profile.id());
 		}
 	}
@@ -144,10 +158,18 @@ public class ProfileService {
 
 	// 캐시가 없거나 Redis를 읽지 못하면 null: 화면이 "잔디를 불러오지 못했어요"(E-32)를 보여준다
 	public ProfileGrass grass(long memberId) {
+		return readGrass(memberId, () -> grassHistoryCacheService.find(memberId)
+				.or(() -> grassCacheService.findLatest(memberId)));
+	}
+
+	// 2주 캐시만 읽는다
+	private ProfileGrass latestGrass(long memberId) {
+		return readGrass(memberId, () -> grassCacheService.findLatest(memberId));
+	}
+
+	private ProfileGrass readGrass(long memberId, Supplier<Optional<GrassSnapshot>> reader) {
 		try {
-			Optional<GrassSnapshot> snapshot = grassHistoryCacheService.find(memberId)
-					.or(() -> grassCacheService.findLatest(memberId));
-			return snapshot.map(ProfileGrass::from).orElse(null);
+			return reader.get().map(ProfileGrass::from).orElse(null);
 		}
 		catch (DataAccessException e) {
 			log.warn("프로필 잔디 캐시를 읽지 못했어요 memberId={} type={}", memberId, e.getClass().getSimpleName());

@@ -49,17 +49,33 @@ public class GrassHistoryCacheService {
 		return KEY_PREFIX + memberId;
 	}
 
+	// 한 번 읽은 결과. PRESENT일 때만 snapshot이 있다
+	public record Lookup(GrassCacheState state, GrassSnapshot snapshot) {
+	}
+
 	// 캐시가 없거나 Redis를 읽지 못하거나 값이 깨졌으면 빈 값
 	public Optional<GrassSnapshot> find(long memberId) {
+		return Optional.ofNullable(lookup(memberId).snapshot());
+	}
+
+	// 기동 보충이 채울지 정할 때 쓴다. Redis를 읽지 못하면 UNREADABLE, 값이 깨졌으면 ABSENT
+	public GrassCacheState state(long memberId) {
+		return lookup(memberId).state();
+	}
+
+	// Redis를 한 번만 읽어 상태와 값을 함께 돌려준다. 본인 프로필은 ABSENT일 때만 채운다
+	public Lookup lookup(long memberId) {
 		String json;
 		try {
 			json = redis.opsForValue().get(key(memberId));
 		}
 		catch (DataAccessException e) {
 			log.warn("잔디 전체 이력 캐시를 읽지 못했어요 memberId={} type={}", memberId, e.getClass().getSimpleName());
-			return Optional.empty();
+			return new Lookup(GrassCacheState.UNREADABLE, null);
 		}
-		return parse(memberId, json);
+		return parse(memberId, json)
+				.map(snapshot -> new Lookup(GrassCacheState.PRESENT, snapshot))
+				.orElseGet(() -> new Lookup(GrassCacheState.ABSENT, null));
 	}
 
 	private Optional<GrassSnapshot> parse(long memberId, String json) {
@@ -73,19 +89,6 @@ public class GrassHistoryCacheService {
 			log.warn("잔디 전체 이력 캐시를 읽지 못했어요 key={}", key(memberId));
 			return Optional.empty();
 		}
-	}
-
-	// 기동 보충이 채울지 정할 때 쓴다. Redis를 읽지 못하면 UNREADABLE, 값이 깨졌으면 ABSENT
-	public GrassCacheState state(long memberId) {
-		String json;
-		try {
-			json = redis.opsForValue().get(key(memberId));
-		}
-		catch (DataAccessException e) {
-			log.warn("잔디 전체 이력 캐시를 읽지 못했어요 memberId={} type={}", memberId, e.getClass().getSimpleName());
-			return GrassCacheState.UNREADABLE;
-		}
-		return parse(memberId, json).isPresent() ? GrassCacheState.PRESENT : GrassCacheState.ABSENT;
 	}
 
 	// GitHub에서 가입일~오늘을 다시 불러 덮어쓴다. 저장이 실패해도 받은 값은 돌려준다

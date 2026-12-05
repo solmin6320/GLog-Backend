@@ -66,6 +66,10 @@ class ProfileGrassStatusIntegrationTest extends AdminIntegrationTest {
 		return members.find(memberId).orElseThrow().githubLogin();
 	}
 
+	private long githubId(long memberId) {
+		return members.find(memberId).orElseThrow().githubId();
+	}
+
 	private JsonNode profile(long viewer, long target) {
 		return dataOf(asMember(viewer, PROFILE, Map.of("id", Long.toString(target)))).path("profile");
 	}
@@ -76,7 +80,7 @@ class ProfileGrassStatusIntegrationTest extends AdminIntegrationTest {
 		long viewer = member();
 		long cached = member();
 		long missing = member();
-		grassCacheService.refresh(cached, login(cached));
+		grassCacheService.refresh(cached, githubId(cached), login(cached));
 
 		assertThat(profile(viewer, cached).path("grassStatus").asText()).isEqualTo("OK");
 		assertThat(profile(cached, cached).path("grassStatus").asText()).isEqualTo("OK");
@@ -135,8 +139,8 @@ class ProfileGrassStatusIntegrationTest extends AdminIntegrationTest {
 		long quiet = member();
 		GrassCacheService zeroWriter = new GrassCacheService(redis,
 				(githubId, githubLogin, from, to) -> FakeGrassClient.uniform(from, to, 0), appClock, objectMapper);
-		zeroWriter.refresh(hidden, login(hidden));
-		zeroWriter.refresh(quiet, login(quiet));
+		zeroWriter.refresh(hidden, githubId(hidden), login(hidden));
+		zeroWriter.refresh(quiet, githubId(quiet), login(quiet));
 		data.postIndexRecord(hidden, today());
 
 		assertThat(profile(viewer, hidden).path("grassStatus").asText()).isEqualTo("CONTRIBUTIONS_HIDDEN");

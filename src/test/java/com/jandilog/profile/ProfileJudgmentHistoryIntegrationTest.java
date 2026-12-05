@@ -54,7 +54,8 @@ class ProfileJudgmentHistoryIntegrationTest extends AdminIntegrationTest {
 		data.teamMember(team, member, LocalDateTime.of(2026, 1, 1, 9, 0), null);
 		// 이번 주: 오늘 기록글 1개 + 잔디 캐시
 		data.postIndexRecord(member, today);
-		grassCacheService.refresh(member, members.find(member).orElseThrow().githubLogin());
+		var row = members.find(member).orElseThrow();
+		grassCacheService.refresh(member, row.githubId(), row.githubLogin());
 
 		data.pass(member, thisWeek.minusWeeks(1));
 		data.fail(member, thisWeek.minusWeeks(2));

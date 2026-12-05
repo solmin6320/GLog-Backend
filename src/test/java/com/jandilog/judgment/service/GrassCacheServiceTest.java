@@ -49,6 +49,7 @@ class GrassCacheServiceTest extends JudgmentIntegrationTest {
 	private static final LocalDate TODAY = LocalDate.of(2026, 10, 5);
 	private static final LocalDate DEFAULT_FROM = LocalDate.of(2026, 9, 28);
 	private static final String LOGIN = "octocat";
+	private static final long GITHUB_ID = 1001L;
 
 	@Autowired
 	private GrassCacheService cache;
@@ -79,8 +80,8 @@ class GrassCacheServiceTest extends JudgmentIntegrationTest {
 
 	@Test
 	void 같은_날_두_번_조회해도_GitHub는_한_번만_부른다() {
-		GrassSnapshot first = cache.getOrFetch(memberId, LOGIN);
-		GrassSnapshot second = cache.getOrFetch(memberId, LOGIN);
+		GrassSnapshot first = cache.getOrFetch(memberId, GITHUB_ID, LOGIN);
+		GrassSnapshot second = cache.getOrFetch(memberId, GITHUB_ID, LOGIN);
 
 		assertThat(fakeGrass.callCount()).isEqualTo(1);
 		assertThat(second).isEqualTo(first);
@@ -89,7 +90,7 @@ class GrassCacheServiceTest extends JudgmentIntegrationTest {
 
 	@Test
 	void 조회_구간은_지난_주_월요일부터_오늘까지_8일이고_갱신_기준_시각이_붙는다() {
-		GrassSnapshot snapshot = cache.getOrFetch(memberId, LOGIN);
+		GrassSnapshot snapshot = cache.getOrFetch(memberId, GITHUB_ID, LOGIN);
 
 		assertThat(snapshot.memberId()).isEqualTo(memberId);
 		assertThat(snapshot.from()).isEqualTo(DEFAULT_FROM);
@@ -109,7 +110,7 @@ class GrassCacheServiceTest extends JudgmentIntegrationTest {
 			for (int i = 0; i < threads; i++) {
 				futures.add(pool.submit(() -> {
 					startGate.await();
-					return cache.getOrFetch(memberId, LOGIN);
+					return cache.getOrFetch(memberId, GITHUB_ID, LOGIN);
 				}));
 			}
 			startGate.countDown();
@@ -140,7 +141,7 @@ class GrassCacheServiceTest extends JudgmentIntegrationTest {
 				long target = members[i % 3];
 				futures.add(pool.submit(() -> {
 					startGate.await();
-					return cache.getOrFetch(target, LOGIN);
+					return cache.getOrFetch(target, GITHUB_ID, LOGIN);
 				}));
 			}
 			startGate.countDown();
@@ -161,10 +162,10 @@ class GrassCacheServiceTest extends JudgmentIntegrationTest {
 	@Test
 	void 어제_캐시는_판정에_쓰지_않아서_오늘_첫_조회는_GitHub를_부른다() {
 		fixClock(LocalDateTime.of(2026, 10, 4, 22, 0));
-		cache.getOrFetch(memberId, LOGIN);
+		cache.getOrFetch(memberId, GITHUB_ID, LOGIN);
 		fixClock(LocalDateTime.of(2026, 10, 5, 7, 0));
 
-		cache.getOrFetch(memberId, LOGIN);
+		cache.getOrFetch(memberId, GITHUB_ID, LOGIN);
 
 		assertThat(fakeGrass.callCount()).isEqualTo(2);
 		assertThat(redis.hasKey(key(TODAY))).isTrue();
@@ -175,7 +176,7 @@ class GrassCacheServiceTest extends JudgmentIntegrationTest {
 
 	@Test
 	void 캐시_키는_grass_회원id_조회한_날_KST_형식이다() {
-		cache.getOrFetch(memberId, LOGIN);
+		cache.getOrFetch(memberId, GITHUB_ID, LOGIN);
 
 		assertThat(GrassCacheService.key(memberId, TODAY)).isEqualTo("grass:" + memberId + ":2026-10-05");
 		assertThat(redis.keys("grass:" + memberId + ":*")).containsExactly(key(TODAY));
@@ -186,7 +187,7 @@ class GrassCacheServiceTest extends JudgmentIntegrationTest {
 		// 2026-10-05 08:30 KST = 2026-10-04T23:30Z
 		clock.fixAt(Instant.parse("2026-10-04T23:30:00Z"));
 
-		cache.getOrFetch(memberId, LOGIN);
+		cache.getOrFetch(memberId, GITHUB_ID, LOGIN);
 
 		assertThat(redis.hasKey(key(LocalDate.of(2026, 10, 5)))).isTrue();
 		assertThat(redis.hasKey(key(LocalDate.of(2026, 10, 4)))).isFalse();
@@ -194,7 +195,7 @@ class GrassCacheServiceTest extends JudgmentIntegrationTest {
 
 	@Test
 	void TTL은_26시간이다() {
-		cache.getOrFetch(memberId, LOGIN);
+		cache.getOrFetch(memberId, GITHUB_ID, LOGIN);
 
 		assertThat(GrassCacheService.TTL).isEqualTo(Duration.ofHours(26));
 		Long seconds = redis.getExpire(key(TODAY), TimeUnit.SECONDS);
@@ -204,7 +205,7 @@ class GrassCacheServiceTest extends JudgmentIntegrationTest {
 	@Test
 	void 저장된_JSON은_구간과_일자별_기여만_담고_로그인은_담지_않는다() throws Exception {
 		fixClock(LocalDateTime.of(2026, 10, 5, 8, 30));
-		cache.getOrFetch(memberId, LOGIN);
+		cache.getOrFetch(memberId, GITHUB_ID, LOGIN);
 
 		String json = redis.opsForValue().get(key(TODAY));
 		JsonNode node = objectMapper.readTree(json);
@@ -223,8 +224,8 @@ class GrassCacheServiceTest extends JudgmentIntegrationTest {
 	void 회원마다_따로_저장한다() {
 		long other = fixture.redisMemberId();
 
-		cache.getOrFetch(memberId, LOGIN);
-		cache.getOrFetch(other, "someone-else");
+		cache.getOrFetch(memberId, GITHUB_ID, LOGIN);
+		cache.getOrFetch(other, 1002L, "someone-else");
 
 		assertThat(fakeGrass.callCount()).isEqualTo(2);
 		assertThat(cache.find(memberId, TODAY)).isPresent();
@@ -245,7 +246,7 @@ class GrassCacheServiceTest extends JudgmentIntegrationTest {
 
 	@Test
 	void 오늘_캐시가_있으면_findLatest는_오늘_것을_돌려준다() {
-		GrassSnapshot stored = cache.getOrFetch(memberId, LOGIN);
+		GrassSnapshot stored = cache.getOrFetch(memberId, GITHUB_ID, LOGIN);
 		fakeGrass.reset();
 
 		Optional<GrassSnapshot> latest = cache.findLatest(memberId);
@@ -257,7 +258,7 @@ class GrassCacheServiceTest extends JudgmentIntegrationTest {
 	@Test
 	void 오늘_캐시가_없으면_findLatest는_어제_캐시를_돌려주고_GitHub를_부르지_않는다() {
 		fixClock(LocalDateTime.of(2026, 10, 4, 6, 0));
-		GrassSnapshot yesterday = cache.getOrFetch(memberId, LOGIN);
+		GrassSnapshot yesterday = cache.getOrFetch(memberId, GITHUB_ID, LOGIN);
 		fixClock(LocalDateTime.of(2026, 10, 5, 7, 0));
 		int callsBefore = fakeGrass.callCount();
 
@@ -271,9 +272,9 @@ class GrassCacheServiceTest extends JudgmentIntegrationTest {
 	@Test
 	void 오늘과_어제가_둘_다_있으면_findLatest는_오늘_것이_먼저다() {
 		fixClock(LocalDateTime.of(2026, 10, 4, 6, 0));
-		cache.getOrFetch(memberId, LOGIN);
+		cache.getOrFetch(memberId, GITHUB_ID, LOGIN);
 		fixClock(LocalDateTime.of(2026, 10, 5, 6, 0));
-		GrassSnapshot today = cache.getOrFetch(memberId, LOGIN);
+		GrassSnapshot today = cache.getOrFetch(memberId, GITHUB_ID, LOGIN);
 		int callsBefore = fakeGrass.callCount();
 
 		Optional<GrassSnapshot> latest = cache.findLatest(memberId);
@@ -286,7 +287,7 @@ class GrassCacheServiceTest extends JudgmentIntegrationTest {
 	@Test
 	void 그저께_캐시는_findLatest가_쓰지_않는다() {
 		fixClock(LocalDateTime.of(2026, 10, 3, 6, 0));
-		cache.getOrFetch(memberId, LOGIN);
+		cache.getOrFetch(memberId, GITHUB_ID, LOGIN);
 		fixClock(LocalDateTime.of(2026, 10, 5, 7, 0));
 		int callsBefore = fakeGrass.callCount();
 
@@ -320,7 +321,7 @@ class GrassCacheServiceTest extends JudgmentIntegrationTest {
 	@Test
 	void 오늘_캐시가_깨졌으면_findLatest는_어제_캐시로_넘어간다() {
 		fixClock(LocalDateTime.of(2026, 10, 4, 6, 0));
-		GrassSnapshot yesterday = cache.getOrFetch(memberId, LOGIN);
+		GrassSnapshot yesterday = cache.getOrFetch(memberId, GITHUB_ID, LOGIN);
 		fixClock(LocalDateTime.of(2026, 10, 5, 7, 0));
 		redis.opsForValue().set(key(TODAY), "{broken");
 
@@ -331,8 +332,8 @@ class GrassCacheServiceTest extends JudgmentIntegrationTest {
 	void 깨진_캐시는_다음_조회가_GitHub를_한_번_불러_정상_값으로_덮어쓴다() {
 		redis.opsForValue().set(key(TODAY), "{broken");
 
-		GrassSnapshot snapshot = cache.getOrFetch(memberId, LOGIN);
-		cache.getOrFetch(memberId, LOGIN);
+		GrassSnapshot snapshot = cache.getOrFetch(memberId, GITHUB_ID, LOGIN);
+		cache.getOrFetch(memberId, GITHUB_ID, LOGIN);
 
 		assertThat(fakeGrass.callCount()).isEqualTo(1);
 		assertThat(cache.find(memberId, TODAY)).contains(snapshot);
@@ -351,13 +352,13 @@ class GrassCacheServiceTest extends JudgmentIntegrationTest {
 				.set(anyString(), anyString(), any(Duration.class));
 		GrassCacheService service = new GrassCacheService(failing, fakeGrass, clock, objectMapper);
 
-		GrassSnapshot first = service.getOrFetch(memberId, LOGIN);
+		GrassSnapshot first = service.getOrFetch(memberId, GITHUB_ID, LOGIN);
 
 		assertThat(first.days()).hasSize(8);
 		assertThat(first.from()).isEqualTo(DEFAULT_FROM);
-		assertThatCode(() -> service.refresh(memberId, LOGIN)).doesNotThrowAnyException();
+		assertThatCode(() -> service.refresh(memberId, GITHUB_ID, LOGIN)).doesNotThrowAnyException();
 		assertThat(fakeGrass.callCount()).isEqualTo(2);
-		service.getOrFetch(memberId, LOGIN);
+		service.getOrFetch(memberId, GITHUB_ID, LOGIN);
 		assertThat(fakeGrass.callCount()).isEqualTo(3);
 	}
 
@@ -365,10 +366,10 @@ class GrassCacheServiceTest extends JudgmentIntegrationTest {
 
 	@Test
 	void 필요한_구간을_덮지_못하면_getOrFetchCovering이_더_넓게_다시_부른다() {
-		cache.getOrFetch(memberId, LOGIN);
+		cache.getOrFetch(memberId, GITHUB_ID, LOGIN);
 		LocalDate requiredFrom = LocalDate.of(2026, 9, 14);
 
-		GrassSnapshot wider = cache.getOrFetchCovering(memberId, LOGIN, requiredFrom);
+		GrassSnapshot wider = cache.getOrFetchCovering(memberId, GITHUB_ID, LOGIN, requiredFrom);
 
 		assertThat(fakeGrass.callCount()).isEqualTo(2);
 		assertThat(wider.from()).isEqualTo(requiredFrom);
@@ -380,21 +381,21 @@ class GrassCacheServiceTest extends JudgmentIntegrationTest {
 
 	@Test
 	void 넓힌_캐시는_그_구간과_더_좁은_구간_요청에_다시_부르지_않는다() {
-		cache.getOrFetch(memberId, LOGIN);
-		cache.getOrFetchCovering(memberId, LOGIN, LocalDate.of(2026, 9, 14));
+		cache.getOrFetch(memberId, GITHUB_ID, LOGIN);
+		cache.getOrFetchCovering(memberId, GITHUB_ID, LOGIN, LocalDate.of(2026, 9, 14));
 
-		cache.getOrFetchCovering(memberId, LOGIN, LocalDate.of(2026, 9, 14));
-		cache.getOrFetchCovering(memberId, LOGIN, LocalDate.of(2026, 9, 28));
-		cache.getOrFetch(memberId, LOGIN);
+		cache.getOrFetchCovering(memberId, GITHUB_ID, LOGIN, LocalDate.of(2026, 9, 14));
+		cache.getOrFetchCovering(memberId, GITHUB_ID, LOGIN, LocalDate.of(2026, 9, 28));
+		cache.getOrFetch(memberId, GITHUB_ID, LOGIN);
 
 		assertThat(fakeGrass.callCount()).isEqualTo(2);
 	}
 
 	@Test
 	void 필요한_구간이_이미_덮이면_다시_부르지_않는다() {
-		GrassSnapshot first = cache.getOrFetch(memberId, LOGIN);
+		GrassSnapshot first = cache.getOrFetch(memberId, GITHUB_ID, LOGIN);
 
-		GrassSnapshot again = cache.getOrFetchCovering(memberId, LOGIN, LocalDate.of(2026, 10, 1));
+		GrassSnapshot again = cache.getOrFetchCovering(memberId, GITHUB_ID, LOGIN, LocalDate.of(2026, 10, 1));
 
 		assertThat(again).isEqualTo(first);
 		assertThat(fakeGrass.callCount()).isEqualTo(1);
@@ -402,7 +403,7 @@ class GrassCacheServiceTest extends JudgmentIntegrationTest {
 
 	@Test
 	void 캐시가_없을_때_필요한_시작일이_기본_시작일보다_늦으면_기본_구간으로_부른다() {
-		cache.getOrFetchCovering(memberId, LOGIN, LocalDate.of(2026, 10, 1));
+		cache.getOrFetchCovering(memberId, GITHUB_ID, LOGIN, LocalDate.of(2026, 10, 1));
 
 		assertThat(fakeGrass.calls()).containsExactly(new FakeGrassClient.Call(LOGIN, DEFAULT_FROM, TODAY));
 	}
@@ -411,7 +412,7 @@ class GrassCacheServiceTest extends JudgmentIntegrationTest {
 	void 캐시가_없을_때_필요한_시작일이_더_이르면_그_시작일부터_부른다() {
 		LocalDate requiredFrom = LocalDate.of(2026, 9, 1);
 
-		GrassSnapshot snapshot = cache.getOrFetchCovering(memberId, LOGIN, requiredFrom);
+		GrassSnapshot snapshot = cache.getOrFetchCovering(memberId, GITHUB_ID, LOGIN, requiredFrom);
 
 		assertThat(snapshot.from()).isEqualTo(requiredFrom);
 		assertThat(fakeGrass.calls()).containsExactly(new FakeGrassClient.Call(LOGIN, requiredFrom, TODAY));
@@ -428,25 +429,25 @@ class GrassCacheServiceTest extends JudgmentIntegrationTest {
 
 	@Test
 	void refresh는_캐시를_무시하고_다시_불러_덮어쓴다() {
-		cache.getOrFetch(memberId, LOGIN);
+		cache.getOrFetch(memberId, GITHUB_ID, LOGIN);
 		fixClock(LocalDateTime.of(2026, 10, 5, 9, 15));
 
-		GrassSnapshot refreshed = cache.refresh(memberId, LOGIN);
+		GrassSnapshot refreshed = cache.refresh(memberId, GITHUB_ID, LOGIN);
 
 		assertThat(fakeGrass.callCount()).isEqualTo(2);
 		assertThat(refreshed.days()).extracting(GrassDay::count).containsOnly(2);
 		assertThat(refreshed.fetchedAt()).isEqualTo(LocalDateTime.of(2026, 10, 5, 9, 15));
 		assertThat(cache.find(memberId, TODAY)).contains(refreshed);
-		assertThat(cache.getOrFetch(memberId, LOGIN)).isEqualTo(refreshed);
+		assertThat(cache.getOrFetch(memberId, GITHUB_ID, LOGIN)).isEqualTo(refreshed);
 		assertThat(fakeGrass.callCount()).isEqualTo(2);
 	}
 
 	@Test
 	void refresh는_TTL을_26시간으로_다시_잡는다() {
-		cache.getOrFetch(memberId, LOGIN);
+		cache.getOrFetch(memberId, GITHUB_ID, LOGIN);
 		redis.expire(key(TODAY), Duration.ofSeconds(100));
 
-		cache.refresh(memberId, LOGIN);
+		cache.refresh(memberId, GITHUB_ID, LOGIN);
 
 		assertThat(redis.getExpire(key(TODAY), TimeUnit.SECONDS)).isBetween(26L * 3600 - 120, 26L * 3600);
 	}
@@ -455,7 +456,7 @@ class GrassCacheServiceTest extends JudgmentIntegrationTest {
 	void refresh는_깨진_캐시_위에도_정상으로_덮어쓴다() {
 		redis.opsForValue().set(key(TODAY), "{broken");
 
-		GrassSnapshot refreshed = cache.refresh(memberId, LOGIN);
+		GrassSnapshot refreshed = cache.refresh(memberId, GITHUB_ID, LOGIN);
 
 		assertThat(cache.find(memberId, TODAY)).contains(refreshed);
 	}
@@ -467,7 +468,7 @@ class GrassCacheServiceTest extends JudgmentIntegrationTest {
 	void GitHub_조회가_실패하면_사유를_그대로_던지고_캐시에_남기지_않는다(String reason) {
 		fakeGrass.failWith(HoldReason.valueOf(reason));
 
-		Throwable thrown = catchThrowable(() -> cache.getOrFetch(memberId, LOGIN));
+		Throwable thrown = catchThrowable(() -> cache.getOrFetch(memberId, GITHUB_ID, LOGIN));
 
 		assertThat(thrown).isInstanceOf(GrassFetchException.class);
 		assertThat(((GrassFetchException) thrown).getReason()).isEqualTo(HoldReason.valueOf(reason));
@@ -478,10 +479,10 @@ class GrassCacheServiceTest extends JudgmentIntegrationTest {
 	@Test
 	void 실패_뒤_다음_조회는_GitHub를_다시_부른다() {
 		fakeGrass.failWith(HoldReason.API_ERROR);
-		catchThrowable(() -> cache.getOrFetch(memberId, LOGIN));
+		catchThrowable(() -> cache.getOrFetch(memberId, GITHUB_ID, LOGIN));
 		fakeGrass.respondWith(FakeGrassClient.byCallNumber());
 
-		GrassSnapshot snapshot = cache.getOrFetch(memberId, LOGIN);
+		GrassSnapshot snapshot = cache.getOrFetch(memberId, GITHUB_ID, LOGIN);
 
 		assertThat(snapshot.days()).hasSize(8);
 		assertThat(fakeGrass.callCount()).isEqualTo(2);
@@ -489,10 +490,10 @@ class GrassCacheServiceTest extends JudgmentIntegrationTest {
 
 	@Test
 	void refresh가_실패하면_기존_캐시를_그대로_둔다() {
-		GrassSnapshot stored = cache.getOrFetch(memberId, LOGIN);
+		GrassSnapshot stored = cache.getOrFetch(memberId, GITHUB_ID, LOGIN);
 		fakeGrass.failWith(HoldReason.API_ERROR);
 
-		Throwable thrown = catchThrowable(() -> cache.refresh(memberId, LOGIN));
+		Throwable thrown = catchThrowable(() -> cache.refresh(memberId, GITHUB_ID, LOGIN));
 
 		assertThat(thrown).isInstanceOf(GrassFetchException.class);
 		assertThat(cache.find(memberId, TODAY)).contains(stored);
@@ -502,7 +503,7 @@ class GrassCacheServiceTest extends JudgmentIntegrationTest {
 	void 클라이언트가_요청_구간과_다른_결과를_주면_API_ERROR로_막고_저장하지_않는다() {
 		fakeGrass.respondWith((login, from, to, callNumber) -> FakeGrassClient.uniform(from, to.minusDays(1), 1));
 
-		Throwable thrown = catchThrowable(() -> cache.getOrFetch(memberId, LOGIN));
+		Throwable thrown = catchThrowable(() -> cache.getOrFetch(memberId, GITHUB_ID, LOGIN));
 
 		assertThat(thrown).isInstanceOf(GrassFetchException.class);
 		assertThat(((GrassFetchException) thrown).getReason()).isEqualTo(HoldReason.API_ERROR);
