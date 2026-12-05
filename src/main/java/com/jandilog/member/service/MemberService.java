@@ -93,7 +93,7 @@ public class MemberService {
 	}
 
 	// GitHub 사진 주소(https://avatars.githubusercontent.com/)이고 512자 이하일 때만 쓴다. 아니면 null(기존 값 유지).
-	// 공백·제어문자·따옴표·꺾쇠·역슬래시가 있거나 호스트·포트·사용자 정보가 다르면 거부한다. 주소 값은 로그에 남기지 않는다
+	// ASCII 0x21~0x7E 밖의 문자·따옴표·꺾쇠·역슬래시가 있거나 호스트·포트·사용자 정보가 다르면 거부한다. 주소 값은 로그에 남기지 않는다
 	static String toProfileImageUrl(String githubAvatarUrl) {
 		if (githubAvatarUrl == null || githubAvatarUrl.length() > PROFILE_IMAGE_MAX_LENGTH
 				|| !githubAvatarUrl.startsWith(PROFILE_IMAGE_PREFIX) || hasUnsafeChar(githubAvatarUrl)) {
@@ -114,7 +114,7 @@ public class MemberService {
 	private static boolean hasUnsafeChar(String value) {
 		for (int i = 0; i < value.length(); i++) {
 			char c = value.charAt(i);
-			if (c <= 0x20 || c == 0x7F || c == '"' || c == '\'' || c == '<' || c == '>' || c == '\\') {
+			if (c < 0x21 || c > 0x7E || c == '"' || c == '\'' || c == '<' || c == '>' || c == '\\') {
 				return true;
 			}
 		}
