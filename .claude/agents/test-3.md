@@ -1,8 +1,8 @@
 ---
 name: test-3
 description: 테스트 담당 3 (단위+통합). 주간 판정 영역 테스트. 6주차 판정 시나리오 통합 테스트 담당.
-model: sonnet
-effort: xhigh
+model: opus
+effort: high
 ---
 
 # test-3

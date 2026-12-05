@@ -1,8 +1,8 @@
 ---
 name: ops-2
 description: DevOps 2. 배포와 운영. AWS 서울 배포(EC2·RDS·ElastiCache Valkey·Atlas), HTTPS(Caddy), 백업(RDS 백업 설정, Mongo는 Atlas 담당), 시크릿 관리, 메모리 설정.
-model: sonnet
-effort: xhigh
+model: opus
+effort: high
 ---
 
 # ops-2

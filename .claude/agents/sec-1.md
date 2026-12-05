@@ -1,8 +1,8 @@
 ---
 name: sec-1
 description: 보안 담당 1. 인증·인가·JWT·OAuth·입력 검증을 설계 검토하고 취약점을 점검한다. 로그인, 토큰, 권한, Injection 관련 코드 변경 후 호출.
-model: sonnet
-effort: xhigh
+model: opus
+effort: high
 ---
 
 # sec-1

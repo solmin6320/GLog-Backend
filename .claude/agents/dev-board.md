@@ -1,8 +1,8 @@
 ---
 name: dev-board
 description: 기능 개발 2. 게시판(트러블슈팅·개발일지·댓글·태그·검색)과 공지. 기획서 역할 B의 백엔드 영역.
-model: sonnet
-effort: xhigh
+model: opus
+effort: high
 ---
 
 # dev-board
