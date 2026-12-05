@@ -116,17 +116,15 @@ public class GrassCacheService {
 		return state(memberId, today());
 	}
 
-	// findLatest가 보는 오늘·어제 키의 상태. 하나라도 있으면 PRESENT, 읽지 못한 키가 있으면 UNREADABLE
+	// findLatest가 보는 오늘·어제 키의 상태. 하나라도 있으면 PRESENT.
+	// 오늘 키를 읽지 못하면 어제 키는 읽지 않고 UNREADABLE (Redis 장애 때 타임아웃을 두 번 기다리지 않음)
 	public GrassCacheState latestState(long memberId) {
 		LocalDate today = today();
 		GrassCacheState todayState = state(memberId, today);
-		if (todayState == GrassCacheState.PRESENT) {
+		if (todayState != GrassCacheState.ABSENT) {
 			return todayState;
 		}
-		GrassCacheState yesterday = state(memberId, today.minusDays(1));
-		return todayState == GrassCacheState.UNREADABLE && yesterday == GrassCacheState.ABSENT
-				? GrassCacheState.UNREADABLE
-				: yesterday;
+		return state(memberId, today.minusDays(1));
 	}
 
 	private GrassCacheState state(long memberId, LocalDate date) {
@@ -226,19 +224,11 @@ public class GrassCacheService {
 	}
 
 	// 오늘 캐시가 있으면 그것을, 없으면 GitHub를 한 번 불러 저장한다. 판정은 오늘 캐시만 쓴다(어제 것은 일요일 잔디가 빠질 수 있다)
-	public GrassSnapshot getOrFetch(long memberId, String githubLogin) {
-		return getOrFetchCovering(memberId, githubLogin, defaultFrom(today()));
-	}
-
 	public GrassSnapshot getOrFetch(long memberId, Long githubId, String githubLogin) {
 		return getOrFetchCovering(memberId, githubId, githubLogin, defaultFrom(today()));
 	}
 
-	// requiredFrom부터 오늘까지 덮는 오늘 캐시를 돌려준다. 못 덮으면(서버가 오래 꺼졌다 뒤늦게 판정하는 경우) 더 넓게 다시 부른다
-	public GrassSnapshot getOrFetchCovering(long memberId, String githubLogin, LocalDate requiredFrom) {
-		return getOrFetchCovering(memberId, null, githubLogin, requiredFrom);
-	}
-
+	// requiredFrom부터 오늘까지 덮는 오늘 캐시를 돌려준다. 못 덮으면(서버가 오래 꺼졌다 뒤늦게 판정하는 경우) 더 넓게 다시 부른다.
 	// githubId: 회원의 GitHub 숫자 id. 있으면 아이디의 현재 주인이 같은 계정인지 확인한다 (판정·일괄 갱신은 항상 넘긴다)
 	public GrassSnapshot getOrFetchCovering(long memberId, Long githubId, String githubLogin, LocalDate requiredFrom) {
 		LocalDate today = today();
@@ -262,10 +252,6 @@ public class GrassCacheService {
 	}
 
 	// 캐시를 무시하고 다시 불러 덮어쓴다. 판정 보류 재시도·새벽 일괄 갱신이 쓴다
-	public GrassSnapshot refresh(long memberId, String githubLogin) {
-		return refresh(memberId, null, githubLogin);
-	}
-
 	public GrassSnapshot refresh(long memberId, Long githubId, String githubLogin) {
 		LocalDate today = today();
 		ReentrantLock lock = lockFor(memberId);

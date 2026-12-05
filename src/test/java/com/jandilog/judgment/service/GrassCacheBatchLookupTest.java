@@ -36,6 +36,7 @@ class GrassCacheBatchLookupTest extends JudgmentIntegrationTest {
 	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 	private static final LocalDate TODAY = LocalDate.of(2026, 10, 5);
 	private static final String LOGIN = "octocat";
+	private static final long GITHUB_ID = 1001L;
 
 	@Autowired
 	private GrassCacheService cache;
@@ -112,14 +113,14 @@ class GrassCacheBatchLookupTest extends JudgmentIntegrationTest {
 		long brokenOnly = fixture.redisMemberId();
 
 		at(LocalDateTime.of(2026, 10, 3, 6, 0));
-		cache.getOrFetch(twoDaysAgo, LOGIN);
+		cache.getOrFetch(twoDaysAgo, GITHUB_ID, LOGIN);
 		at(LocalDateTime.of(2026, 10, 4, 6, 0));
-		cache.getOrFetch(yesterdayOnly, LOGIN);
-		cache.getOrFetch(both, LOGIN);
-		cache.getOrFetch(brokenToday, LOGIN);
+		cache.getOrFetch(yesterdayOnly, GITHUB_ID, LOGIN);
+		cache.getOrFetch(both, GITHUB_ID, LOGIN);
+		cache.getOrFetch(brokenToday, GITHUB_ID, LOGIN);
 		at(LocalDateTime.of(2026, 10, 5, 6, 0));
-		cache.getOrFetch(todayOnly, LOGIN);
-		cache.getOrFetch(both, LOGIN);
+		cache.getOrFetch(todayOnly, GITHUB_ID, LOGIN);
+		cache.getOrFetch(both, GITHUB_ID, LOGIN);
 		redis.opsForValue().set(GrassCacheService.key(brokenToday, TODAY), "{broken");
 		redis.opsForValue().set(GrassCacheService.key(brokenOnly, TODAY), "not json");
 		at(LocalDateTime.of(2026, 10, 5, 7, 0));

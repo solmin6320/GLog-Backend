@@ -209,7 +209,8 @@ class ProfileIntegrationTest extends AdminIntegrationTest {
 
 	// 스텁 GitHub 응답으로 오늘 캐시를 채운다 (회원 로그인 기준)
 	private void grassCache(long memberId) {
-		grassCacheService.refresh(memberId, members.find(memberId).orElseThrow().githubLogin());
+		var row = members.find(memberId).orElseThrow();
+		grassCacheService.refresh(memberId, row.githubId(), row.githubLogin());
 	}
 
 }
