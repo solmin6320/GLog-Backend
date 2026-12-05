@@ -23,7 +23,7 @@ import com.jandilog.judgment.dto.GrassSnapshot;
 
 // 프로필 잔디 전체 이력 캐시 (2026-10-31 사용자 지시). Redis grasshistory:{memberId}, 값은 판정 캐시와 같은 JSON, TTL 26시간.
 // 판정·이번 주 화면은 기존 grass: 캐시(지난 주 월요일~오늘)를 그대로 쓰고 이 캐시는 프로필만 읽는다.
-// 화면은 find만 쓰고 GitHub를 부르지 않는다. refresh는 새벽 일괄 갱신(GrassHistoryScheduler)이 쓴다
+// 화면은 find만 쓰고 GitHub를 부르지 않는다. refresh는 새벽 일괄 갱신(GrassHistoryScheduler)과 기동 보충이 쓴다
 @Service
 public class GrassHistoryCacheService {
 
@@ -59,6 +59,10 @@ public class GrassHistoryCacheService {
 			log.warn("잔디 전체 이력 캐시를 읽지 못했어요 memberId={} type={}", memberId, e.getClass().getSimpleName());
 			return Optional.empty();
 		}
+		return parse(memberId, json);
+	}
+
+	private Optional<GrassSnapshot> parse(long memberId, String json) {
 		if (json == null) {
 			return Optional.empty();
 		}
@@ -69,6 +73,19 @@ public class GrassHistoryCacheService {
 			log.warn("잔디 전체 이력 캐시를 읽지 못했어요 key={}", key(memberId));
 			return Optional.empty();
 		}
+	}
+
+	// 기동 보충이 채울지 정할 때 쓴다. Redis를 읽지 못하면 UNREADABLE, 값이 깨졌으면 ABSENT
+	public GrassCacheState state(long memberId) {
+		String json;
+		try {
+			json = redis.opsForValue().get(key(memberId));
+		}
+		catch (DataAccessException e) {
+			log.warn("잔디 전체 이력 캐시를 읽지 못했어요 memberId={} type={}", memberId, e.getClass().getSimpleName());
+			return GrassCacheState.UNREADABLE;
+		}
+		return parse(memberId, json).isPresent() ? GrassCacheState.PRESENT : GrassCacheState.ABSENT;
 	}
 
 	// GitHub에서 가입일~오늘을 다시 불러 덮어쓴다. 저장이 실패해도 받은 값은 돌려준다

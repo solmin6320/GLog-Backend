@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,7 +31,8 @@ public class WeeklyJudgmentBatchService {
 	public record JudgmentSummary(int total, int created, int updated, int skippedConfirmed, int hold, int failed) {
 	}
 
-	public record GrassRefreshSummary(int total, int refreshed, int failed) {
+	// failureReasons: 실패 사유 분포 (예: API_ERROR/429=2, IDENTITY_MISMATCH=1)
+	public record GrassRefreshSummary(int total, int refreshed, int failed, Map<String, Integer> failureReasons) {
 	}
 
 	private final JudgmentSourceRepository sourceRepository;
@@ -59,6 +61,7 @@ public class WeeklyJudgmentBatchService {
 		List<MemberRef> members = sourceRepository.findActiveMembers();
 		int refreshed = 0;
 		int failed = 0;
+		GrassFailureTally tally = new GrassFailureTally();
 		for (MemberRef member : members) {
 			try {
 				grassCacheService.refresh(member.id(), member.githubId(), member.githubLogin());
@@ -67,15 +70,20 @@ public class WeeklyJudgmentBatchService {
 			catch (GrassFetchException e) {
 				// 조회 실패는 판정 때 그 회원만 보류된다. 여기서는 세고 넘어간다
 				failed++;
-				log.warn("잔디 갱신 실패 memberId={} reason={}", member.id(), e.getReason());
+				tally.add(e);
+				log.warn("잔디 갱신 실패 memberId={} reason={}", member.id(), e.failureKey());
 			}
 			catch (RuntimeException e) {
 				failed++;
+				tally.addUnexpected(e);
 				log.error("잔디 갱신 중 예기치 못한 오류 memberId={}", member.id(), e);
 			}
 		}
 		log.info("잔디 갱신 완료 total={} refreshed={} failed={}", members.size(), refreshed, failed);
-		return new GrassRefreshSummary(members.size(), refreshed, failed);
+		if (!tally.isEmpty()) {
+			log.warn("잔디 갱신 실패 사유 분포 {}", tally);
+		}
+		return new GrassRefreshSummary(members.size(), refreshed, failed, tally.counts());
 	}
 
 	public JudgmentSummary judgeLastWeek() {
