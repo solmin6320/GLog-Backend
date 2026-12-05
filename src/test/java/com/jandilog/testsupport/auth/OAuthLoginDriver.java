@@ -31,11 +31,19 @@ public class OAuthLoginDriver {
 	}
 
 	public LoginResult login(long githubId, String login, String name, LoginClient client) {
+		return loginWithAvatar(githubId, login, name, null, client);
+	}
+
+	// avatar_url까지 넣는다. null이면 속성을 넣지 않는다
+	public LoginResult loginWithAvatar(long githubId, String login, String name, String avatarUrl, LoginClient client) {
 		Map<String, Object> attributes = new HashMap<>();
 		attributes.put("id", githubId);
 		attributes.put("login", login);
 		if (name != null) {
 			attributes.put("name", name);
+		}
+		if (avatarUrl != null) {
+			attributes.put("avatar_url", avatarUrl);
 		}
 		MockHttpServletRequest request = new MockHttpServletRequest();
 		request.setAttribute(ClientAwareAuthorizationRequestRepository.CLIENT_ATTRIBUTE, client.name());

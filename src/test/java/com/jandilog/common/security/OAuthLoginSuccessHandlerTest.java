@@ -80,7 +80,7 @@ class OAuthLoginSuccessHandlerTest {
 
 	@Test
 	void 첫_로그인_저장이_유니크_충돌하면_한_번_다시_조회해서_코드를_발급한다() throws IOException {
-		when(memberService.loginWithGithub(100L, "octocat", "홍길동"))
+		when(memberService.loginWithGithub(100L, "octocat", "홍길동", null))
 				.thenThrow(new DataIntegrityViolationException("duplicate github_id"))
 				.thenReturn(member(7L, MemberStatus.PENDING));
 		when(authCodeService.issue(7L)).thenReturn("CODE");
@@ -88,12 +88,12 @@ class OAuthLoginSuccessHandlerTest {
 		String location = run(attributes());
 
 		assertThat(location).isEqualTo("https://jandi.example.com/auth/callback?code=CODE");
-		verify(memberService, times(2)).loginWithGithub(100L, "octocat", "홍길동");
+		verify(memberService, times(2)).loginWithGithub(100L, "octocat", "홍길동", null);
 	}
 
 	@Test
 	void 첫_로그인_저장이_데드락으로_실패하면_한_번_다시_조회해서_코드를_발급한다() throws IOException {
-		when(memberService.loginWithGithub(100L, "octocat", "홍길동"))
+		when(memberService.loginWithGithub(100L, "octocat", "홍길동", null))
 				.thenThrow(new CannotAcquireLockException("Deadlock found when trying to get lock"))
 				.thenReturn(member(7L, MemberStatus.ACTIVE));
 		when(authCodeService.issue(7L)).thenReturn("CODE");
@@ -101,49 +101,49 @@ class OAuthLoginSuccessHandlerTest {
 		String location = run(attributes());
 
 		assertThat(location).isEqualTo("https://jandi.example.com/auth/callback?code=CODE");
-		verify(memberService, times(2)).loginWithGithub(100L, "octocat", "홍길동");
+		verify(memberService, times(2)).loginWithGithub(100L, "octocat", "홍길동", null);
 	}
 
 	@Test
 	void 데드락이_재시도에서도_나면_failed로_돌려보내고_코드를_발급하지_않는다() throws IOException {
-		when(memberService.loginWithGithub(anyLong(), anyString(), anyString()))
+		when(memberService.loginWithGithub(anyLong(), anyString(), anyString(), isNull()))
 				.thenThrow(new CannotAcquireLockException("Deadlock found when trying to get lock"));
 
 		String location = run(attributes());
 
 		assertThat(location).isEqualTo("https://jandi.example.com/auth/callback?error=failed");
-		verify(memberService, times(2)).loginWithGithub(anyLong(), anyString(), anyString());
+		verify(memberService, times(2)).loginWithGithub(anyLong(), anyString(), anyString(), isNull());
 		verify(authCodeService, never()).issue(anyLong());
 	}
 
 	@Test
 	void 재시도까지_실패하면_failed로_돌려보내고_코드를_발급하지_않는다() throws IOException {
-		when(memberService.loginWithGithub(anyLong(), anyString(), anyString()))
+		when(memberService.loginWithGithub(anyLong(), anyString(), anyString(), isNull()))
 				.thenThrow(new DataIntegrityViolationException("duplicate"));
 
 		String location = run(attributes());
 
 		assertThat(location).isEqualTo("https://jandi.example.com/auth/callback?error=failed");
-		verify(memberService, times(2)).loginWithGithub(anyLong(), anyString(), anyString());
+		verify(memberService, times(2)).loginWithGithub(anyLong(), anyString(), anyString(), isNull());
 		verify(authCodeService, never()).issue(anyLong());
 	}
 
 	@Test
 	void 회원_처리_중_예상하지_못한_오류도_failed로_돌려보낸다() throws IOException {
-		when(memberService.loginWithGithub(anyLong(), anyString(), anyString()))
+		when(memberService.loginWithGithub(anyLong(), anyString(), anyString(), isNull()))
 				.thenThrow(new IllegalStateException("db down"));
 
 		String location = run(attributes());
 
 		assertThat(location).isEqualTo("https://jandi.example.com/auth/callback?error=failed");
 		// 충돌이 아닌 오류는 재시도하지 않는다
-		verify(memberService, times(1)).loginWithGithub(anyLong(), anyString(), anyString());
+		verify(memberService, times(1)).loginWithGithub(anyLong(), anyString(), anyString(), isNull());
 		verify(authCodeService, never()).issue(anyLong());
 	}
 
 	@Test
 	void 코드_발급이_실패해도_failed로_돌려보낸다() throws IOException {
-		when(memberService.loginWithGithub(100L, "octocat", "홍길동")).thenReturn(member(7L, MemberStatus.PENDING));
+		when(memberService.loginWithGithub(100L, "octocat", "홍길동", null)).thenReturn(member(7L, MemberStatus.PENDING));
 		when(authCodeService.issue(7L)).thenThrow(new IllegalStateException("redis down"));
 
 		assertThat(run(attributes())).isEqualTo("https://jandi.example.com/auth/callback?error=failed");
@@ -151,7 +151,7 @@ class OAuthLoginSuccessHandlerTest {
 
 	@Test
 	void 거절된_회원은_코드를_발급하지_않고_rejected로_돌려보낸다() throws IOException {
-		when(memberService.loginWithGithub(100L, "octocat", "홍길동")).thenReturn(member(7L, MemberStatus.REJECTED));
+		when(memberService.loginWithGithub(100L, "octocat", "홍길동", null)).thenReturn(member(7L, MemberStatus.REJECTED));
 
 		String location = run(attributes());
 
@@ -163,7 +163,7 @@ class OAuthLoginSuccessHandlerTest {
 	void 표시_이름이_없으면_null로_넘긴다() throws IOException {
 		Map<String, Object> attributes = attributes();
 		attributes.remove("name");
-		when(memberService.loginWithGithub(eq(100L), eq("octocat"), isNull())).thenReturn(member(7L, MemberStatus.ACTIVE));
+		when(memberService.loginWithGithub(eq(100L), eq("octocat"), isNull(), isNull())).thenReturn(member(7L, MemberStatus.ACTIVE));
 		when(authCodeService.issue(7L)).thenReturn("CODE");
 
 		assertThat(run(attributes)).endsWith("code=CODE");
@@ -173,7 +173,28 @@ class OAuthLoginSuccessHandlerTest {
 	void 표시_이름이_문자열이_아니어도_null로_넘긴다() throws IOException {
 		Map<String, Object> attributes = attributes();
 		attributes.put("name", 12345);
-		when(memberService.loginWithGithub(eq(100L), eq("octocat"), isNull())).thenReturn(member(7L, MemberStatus.ACTIVE));
+		when(memberService.loginWithGithub(eq(100L), eq("octocat"), isNull(), isNull())).thenReturn(member(7L, MemberStatus.ACTIVE));
+		when(authCodeService.issue(7L)).thenReturn("CODE");
+
+		assertThat(run(attributes)).endsWith("code=CODE");
+	}
+
+	@Test
+	void GitHub_사진_주소를_그대로_넘긴다() throws IOException {
+		Map<String, Object> attributes = attributes();
+		attributes.put("avatar_url", "https://avatars.githubusercontent.com/u/100?v=4");
+		when(memberService.loginWithGithub(100L, "octocat", "홍길동", "https://avatars.githubusercontent.com/u/100?v=4"))
+				.thenReturn(member(7L, MemberStatus.ACTIVE));
+		when(authCodeService.issue(7L)).thenReturn("CODE");
+
+		assertThat(run(attributes)).endsWith("code=CODE");
+	}
+
+	@Test
+	void 사진_주소가_문자열이_아니면_null로_넘기고_로그인은_계속한다() throws IOException {
+		Map<String, Object> attributes = attributes();
+		attributes.put("avatar_url", 12345);
+		when(memberService.loginWithGithub(100L, "octocat", "홍길동", null)).thenReturn(member(7L, MemberStatus.ACTIVE));
 		when(authCodeService.issue(7L)).thenReturn("CODE");
 
 		assertThat(run(attributes)).endsWith("code=CODE");

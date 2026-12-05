@@ -52,8 +52,9 @@ public class OAuthLoginSuccessHandler implements AuthenticationSuccessHandler {
 				return;
 			}
 			String githubName = user.getAttribute("name") instanceof String name ? name : null;
+			String githubAvatarUrl = user.getAttribute("avatar_url") instanceof String avatarUrl ? avatarUrl : null;
 
-			Member member = loginWithRetry(githubId.longValue(), githubLogin, githubName);
+			Member member = loginWithRetry(githubId.longValue(), githubLogin, githubName, githubAvatarUrl);
 			if (member.getStatus() == MemberStatus.REJECTED) {
 				// 거절된 계정은 코드를 만들지 않는다 (E-02)
 				redirector.sendError(request, response, "rejected");
@@ -67,11 +68,11 @@ public class OAuthLoginSuccessHandler implements AuthenticationSuccessHandler {
 	}
 
 	// 첫 로그인이 동시에 두 번 들어오면 github_id UNIQUE 충돌이나 INSERT 데드락이 나므로 한 번 더 조회한다
-	private Member loginWithRetry(long githubId, String githubLogin, String githubName) {
+	private Member loginWithRetry(long githubId, String githubLogin, String githubName, String githubAvatarUrl) {
 		try {
-			return memberService.loginWithGithub(githubId, githubLogin, githubName);
+			return memberService.loginWithGithub(githubId, githubLogin, githubName, githubAvatarUrl);
 		} catch (DataIntegrityViolationException | PessimisticLockingFailureException e) {
-			return memberService.loginWithGithub(githubId, githubLogin, githubName);
+			return memberService.loginWithGithub(githubId, githubLogin, githubName, githubAvatarUrl);
 		}
 	}
 
