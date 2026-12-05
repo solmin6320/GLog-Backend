@@ -26,7 +26,7 @@ class ProfileJudgmentHistoryIntegrationTest extends AdminIntegrationTest {
 			query($id: ID!, $after: String) {
 			  profile(memberId: $id) {
 			    judgmentHistory(after: $after) {
-			      items { weekStart weekEnd result verifiedDays recordCount }
+			      items { weekStart weekEnd result verifiedDays recordCount skipReason }
 			      nextCursor
 			    }
 			  }
@@ -88,6 +88,11 @@ class ProfileJudgmentHistoryIntegrationTest extends AdminIntegrationTest {
 			assertThat(items.get(i).path("recordCount").isNull()).isTrue();
 		}
 		assertThat(page.path("nextCursor").isNull()).isTrue();
+		// 사유는 제외 주(첫 참가 주)만 싣고 개인 면제 주는 면제 종류를 드러내지 않는다 (PM 결정 D-g)
+		assertThat(items.get(4).path("skipReason").asText()).isEqualTo("FIRST_WEEK");
+		for (int i : new int[] {0, 1, 2, 3, 5}) {
+			assertThat(items.get(i).path("skipReason").isNull()).isTrue();
+		}
 	}
 
 	@Test
