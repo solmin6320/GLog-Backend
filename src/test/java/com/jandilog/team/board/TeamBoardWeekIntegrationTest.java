@@ -99,7 +99,7 @@ class TeamBoardWeekIntegrationTest extends TeamBoardTestBase {
 		assertThat(sundayLeader.path("status").asText()).isEqualTo("PASS");
 		// 주가 끝나기 전에는 미달로 확정하지 않는다
 		assertThat(rowOf(sunday, mate).path("status").asText()).isEqualTo("NOT_YET");
-		assertThat(counts(summaryOf(myTeams(leader), team.id()))).containsExactly(1, 0, 1);
+		assertThat(counts(summaryOf(myTeams(leader), team.id()))).containsExactly(1, 0, 1, 0);
 
 		// 월요일 0시: 오늘 캐시가 아직 없어 어제 캐시를 쓰지만, 일요일의 잔디와 지난 주 글은 새 주에 들어오지 않는다
 		at("2026-12-14T00:00:00");
@@ -109,7 +109,7 @@ class TeamBoardWeekIntegrationTest extends TeamBoardTestBase {
 		assertThat(mondayLeader.path("status").asText()).isEqualTo("NOT_YET");
 		assertThat(mondayLeader.path("recordCount").asInt()).isZero();
 		assertThat(mondayLeader.path("days")).allSatisfy(day -> assertThat(day.path("hasGrass").asBoolean()).isFalse());
-		assertThat(counts(summaryOf(myTeams(leader), team.id()))).containsExactly(0, 0, 2);
+		assertThat(counts(summaryOf(myTeams(leader), team.id()))).containsExactly(0, 0, 2, 0);
 	}
 
 	@Test
@@ -146,7 +146,7 @@ class TeamBoardWeekIntegrationTest extends TeamBoardTestBase {
 		JsonNode monday = board(leader, team.id());
 		assertThat(rowOf(monday, sundayJoiner).path("status").asText()).isEqualTo("NOT_YET");
 		assertThat(rowOf(monday, mondayJoiner).path("status").asText()).isEqualTo("EXCLUDED");
-		assertThat(counts(summaryOf(myTeams(leader), team.id()))).containsExactly(0, 0, 3);
+		assertThat(counts(summaryOf(myTeams(leader), team.id()))).containsExactly(0, 0, 3, 1);
 
 		at("2026-12-21T00:00:00");
 		assertThat(rowOf(board(leader, team.id()), mondayJoiner).path("status").asText()).isEqualTo("NOT_YET");
@@ -166,7 +166,7 @@ class TeamBoardWeekIntegrationTest extends TeamBoardTestBase {
 		assertThat(rowOf(board, leader).path("status").asText()).isEqualTo("PASS");
 		assertThat(rowOf(board, leader).path("verifiedDays").asInt()).isEqualTo(3);
 		assertThat(rowOf(board, mate).path("status").asText()).isEqualTo("NOT_YET");
-		assertThat(counts(summaryOf(myTeams(leader), team.id()))).containsExactly(1, 0, 1);
+		assertThat(counts(summaryOf(myTeams(leader), team.id()))).containsExactly(1, 0, 1, 0);
 	}
 
 	@Test
@@ -204,8 +204,8 @@ class TeamBoardWeekIntegrationTest extends TeamBoardTestBase {
 		assertThat(rowOf(board, excluded).path("status").asText()).isEqualTo("EXCLUDED");
 		// 보류는 확정이 아니라 지금 값으로 본다
 		assertThat(rowOf(board, hold).path("status").asText()).isEqualTo("NOT_YET");
-		// 요약: 면제·제외는 어느 쪽에도 세지 않고 미달은 확정된 사람만
-		assertThat(counts(summaryOf(myTeams(leader), team.id()))).containsExactly(1, 1, 1);
+		// 요약: 면제·제외는 제외 인원으로 세고 미달은 확정된 사람만
+		assertThat(counts(summaryOf(myTeams(leader), team.id()))).containsExactly(1, 1, 1, 2);
 	}
 
 	// ----- 개인 면제 -----
@@ -234,7 +234,7 @@ class TeamBoardWeekIntegrationTest extends TeamBoardTestBase {
 		assertThat(rowOf(board, rejectedOne).path("status").asText()).isEqualTo("NOT_YET");
 		assertThat(rowOf(board, nextWeekOne).path("status").asText()).isEqualTo("NOT_YET");
 		assertThat(rowOf(board, lastWeekOne).path("status").asText()).isEqualTo("NOT_YET");
-		assertThat(counts(summaryOf(myTeams(leader), team.id()))).containsExactly(0, 0, 5);
+		assertThat(counts(summaryOf(myTeams(leader), team.id()))).containsExactly(0, 0, 5, 1);
 
 		// 면제 주가 지나면 다음 주는 다시 대상이다
 		at("2026-12-14T00:00:00");
