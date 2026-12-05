@@ -11,7 +11,7 @@ type Profile {
     "GitHub 계정 이름. 수정할 수 없다"
     nickname: String!
     githubLogin: String!
-    "S3 주소. null이면 기본 이미지"
+    "GitHub 프로필 사진 주소(로그인 때 갱신). null이면 기본 이미지"
     profileImageUrl: String
     "내 프로필인가 (프로필 수정 · 관리자 메뉴 버튼 노출 판단)"
     isMine: Boolean!

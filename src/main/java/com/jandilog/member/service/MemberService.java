@@ -1,5 +1,7 @@
 package com.jandilog.member.service;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Set;
@@ -20,6 +22,10 @@ public class MemberService {
 
 	private static final Logger log = LoggerFactory.getLogger(MemberService.class);
 	private static final int NICKNAME_MAX_LENGTH = 30;
+	// GitHub 프로필 사진만 받는다 (2026-12-05 사용자 결정). 컬럼 길이 512
+	private static final String PROFILE_IMAGE_HOST = "avatars.githubusercontent.com";
+	private static final String PROFILE_IMAGE_PREFIX = "https://" + PROFILE_IMAGE_HOST + "/";
+	private static final int PROFILE_IMAGE_MAX_LENGTH = 512;
 
 	private final MemberRepository memberRepository;
 	private final Clock clock;
@@ -32,26 +38,29 @@ public class MemberService {
 		this.adminGithubIds = adminProperties.githubIdSet();
 	}
 
-	// GitHub 숫자 id로 회원을 찾아 login·nickname을 갱신하고, 없으면 바로 쓰는 일반 활성 회원으로 만든다(가입 승인 없음).
+	// GitHub 숫자 id로 회원을 찾아 login·nickname·프로필 사진을 갱신하고, 없으면 바로 쓰는 일반 활성 회원으로 만든다(가입 승인 없음).
 	// 이미 있는 승인 대기·거절 회원의 상태는 로그인으로 바꾸지 않는다.
 	// ADMIN_GITHUB_IDS에 있는 id는 새 회원이면 처음부터 활성 관리자, 기존 회원이면 상태와 상관없이 활성 관리자로 올린다.
 	// 목록에서 빠져도 기존 관리자를 강등하지 않는다. admin_action_log에는 남기지 않고 로그에만 승격 사실을 남긴다
 	@Transactional
-	public Member loginWithGithub(long githubId, String githubLogin, String githubName) {
+	public Member loginWithGithub(long githubId, String githubLogin, String githubName, String githubAvatarUrl) {
 		String nickname = toNickname(githubName, githubLogin);
+		String profileImageUrl = toProfileImageUrl(githubAvatarUrl);
 		boolean listedAdmin = adminGithubIds.contains(githubId);
 		Member member = memberRepository.findByGithubId(githubId).orElse(null);
 		if (member == null) {
 			LocalDateTime now = LocalDateTime.now(clock);
-			Member created = memberRepository.saveAndFlush(listedAdmin
+			Member newMember = listedAdmin
 					? Member.createAdmin(githubId, githubLogin, nickname, now)
-					: Member.createActive(githubId, githubLogin, nickname, now));
+					: Member.createActive(githubId, githubLogin, nickname, now);
+			newMember.changeProfileImage(profileImageUrl);
+			Member created = memberRepository.saveAndFlush(newMember);
 			if (listedAdmin) {
 				log.info("관리자 목록의 GitHub 계정이라 처음부터 관리자로 만들었어요 (memberId={})", created.getId());
 			}
 			return created;
 		}
-		member.syncGithubProfile(githubLogin, nickname);
+		member.syncGithubProfile(githubLogin, nickname, profileImageUrl);
 		if (listedAdmin && !(member.getStatus() == MemberStatus.ACTIVE && member.getRole() == MemberRole.ADMIN)) {
 			return promoteToAdmin(member);
 		}
@@ -81,6 +90,35 @@ public class MemberService {
 			base = base.substring(0, base.offsetByCodePoints(0, NICKNAME_MAX_LENGTH));
 		}
 		return base;
+	}
+
+	// GitHub 사진 주소(https://avatars.githubusercontent.com/)이고 512자 이하일 때만 쓴다. 아니면 null(기존 값 유지).
+	// 공백·제어문자·따옴표·꺾쇠·역슬래시가 있거나 호스트·포트·사용자 정보가 다르면 거부한다. 주소 값은 로그에 남기지 않는다
+	static String toProfileImageUrl(String githubAvatarUrl) {
+		if (githubAvatarUrl == null || githubAvatarUrl.length() > PROFILE_IMAGE_MAX_LENGTH
+				|| !githubAvatarUrl.startsWith(PROFILE_IMAGE_PREFIX) || hasUnsafeChar(githubAvatarUrl)) {
+			return null;
+		}
+		try {
+			URI uri = new URI(githubAvatarUrl);
+			if (!"https".equals(uri.getScheme()) || !PROFILE_IMAGE_HOST.equals(uri.getHost())
+					|| uri.getRawUserInfo() != null || uri.getPort() != -1) {
+				return null;
+			}
+		} catch (URISyntaxException e) {
+			return null;
+		}
+		return githubAvatarUrl;
+	}
+
+	private static boolean hasUnsafeChar(String value) {
+		for (int i = 0; i < value.length(); i++) {
+			char c = value.charAt(i);
+			if (c <= 0x20 || c == 0x7F || c == '"' || c == '\'' || c == '<' || c == '>' || c == '\\') {
+				return true;
+			}
+		}
+		return false;
 	}
 
 }
