@@ -28,6 +28,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -64,6 +65,8 @@ class PostServiceTest {
 	private PostIndexService postIndexService;
 	@Mock
 	private TeamAccessService teamAccess;
+	@Mock
+	private PlatformTransactionManager transactionManager;
 
 	private MutableClock clock;
 	private PostService service;
@@ -72,7 +75,7 @@ class PostServiceTest {
 	void setUp() {
 		clock = new MutableClock();
 		clock.fixAt(Instant.parse("2026-10-01T03:00:00Z"));
-		service = new PostService(postRepository, postIndexService, teamAccess, clock);
+		service = new PostService(postRepository, postIndexService, teamAccess, transactionManager, clock);
 	}
 
 	private static CreatePostInput completeTroubleshooting() {
@@ -269,6 +272,22 @@ class PostServiceTest {
 	}
 
 	@Test
+	void 수정은_post_index_행을_먼저_잠근_뒤_글을_읽고_Mongo와_색인을_쓴다() {
+		Post current = alivePost();
+		String id = current.getId().toHexString();
+		when(postRepository.findById(current.getId())).thenReturn(Optional.of(current));
+		when(postRepository.replaceIfAlive(any())).thenReturn(Optional.of(current));
+
+		service.update(AUTHOR, id, updateInput());
+
+		InOrder order = inOrder(postIndexService, postRepository);
+		order.verify(postIndexService).lockForEdit(id);
+		order.verify(postRepository).findById(current.getId());
+		order.verify(postRepository).replaceIfAlive(any());
+		order.verify(postIndexService).sync(any());
+	}
+
+	@Test
 	void 수정해도_작성일_종류_작성자_생성_시각은_그대로이고_기록글_여부는_다시_계산한다() {
 		Post current = alivePost();
 		assertThat(current.isRecord()).isFalse();
@@ -335,7 +354,7 @@ class PostServiceTest {
 				ErrorCode.POST_TEAM_INVALID);
 
 		verify(postRepository, never()).replaceIfAlive(any());
-		verifyNoInteractions(postIndexService);
+		verify(postIndexService, never()).sync(any());
 	}
 
 	// 팀을 나간 뒤에도 글을 고칠 수 있게 이미 연결된 팀은 다시 보지 않는다 (CLAUDE.md 결정 표 "글 팀 연결")
@@ -381,7 +400,7 @@ class PostServiceTest {
 
 		assertCode(() -> service.update(AUTHOR, deleted.getId().toHexString(), updateInput()), ErrorCode.POST_DELETED);
 		verify(postRepository, never()).replaceIfAlive(any());
-		verifyNoInteractions(postIndexService);
+		verify(postIndexService, never()).sync(any());
 	}
 
 	@Test
@@ -391,7 +410,7 @@ class PostServiceTest {
 
 		assertCode(() -> service.update(OTHER, current.getId().toHexString(), updateInput()), ErrorCode.FORBIDDEN);
 		verify(postRepository, never()).replaceIfAlive(any());
-		verifyNoInteractions(postIndexService);
+		verify(postIndexService, never()).sync(any());
 	}
 
 	@Test
@@ -401,7 +420,7 @@ class PostServiceTest {
 		when(postRepository.replaceIfAlive(any())).thenReturn(Optional.empty());
 
 		assertCode(() -> service.update(AUTHOR, current.getId().toHexString(), updateInput()), ErrorCode.POST_DELETED);
-		verifyNoInteractions(postIndexService);
+		verify(postIndexService, never()).sync(any());
 	}
 
 	@Test

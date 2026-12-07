@@ -136,4 +136,35 @@ class PostConcurrencyIntegrationTest extends BoardIntegrationTest {
 		assertThat(violations).as("어긋난 라운드").isEmpty();
 	}
 
+	@Test
+	void 같은_글을_동시에_고쳐도_Mongo_본문과_post_index_기록글_여부가_같다() throws Exception {
+		long author = activeMember();
+		List<String> violations = new ArrayList<>();
+		for (int round = 0; round < ROUNDS; round++) {
+			String id = newPost(author, troubleshooting("원래 제목 " + round, "문제", "원인", ""));
+			// 하나는 기록글이 되는 수정, 하나는 기록글이 아니게 되는 수정
+			Map<String, Object> complete = Map.of("title", "완성 " + round,
+					"sections", Map.of("problem", "문제", "cause", "원인", "solution", "해결"));
+			Map<String, Object> incomplete = Map.of("title", "미완성 " + round,
+					"sections", Map.of("problem", "문제", "cause", "원인", "solution", ""));
+			List<Callable<GraphQlResponse>> tasks = List.of(
+					() -> gql(bearerFor(author), UPDATE_POST, vars("id", id, "input", complete)),
+					() -> gql(bearerFor(author), UPDATE_POST, vars("id", id, "input", incomplete)));
+
+			List<GraphQlResponse> responses = runTogether(tasks);
+
+			Document doc = mongoPost(id);
+			IndexRow index = indexRow(id).orElseThrow();
+			boolean mongoRecord = doc.getBoolean("isRecord");
+			String state = "round %d: 오류=%s/%s mongo(제목=%s, 기록글=%s) index(기록글=%s)".formatted(round,
+					responses.get(0).hasErrors(), responses.get(1).hasErrors(), doc.getString("title"), mongoRecord,
+					index.record());
+			if (responses.get(0).hasErrors() || responses.get(1).hasErrors() || index.record() != mongoRecord
+					|| mongoRecord != doc.getString("title").startsWith("완성")) {
+				violations.add(state);
+			}
+		}
+		assertThat(violations).as("어긋난 라운드").isEmpty();
+	}
+
 }

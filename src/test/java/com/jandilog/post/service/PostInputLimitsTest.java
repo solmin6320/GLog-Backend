@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -169,6 +170,40 @@ class PostInputLimitsTest {
 			assertThat(code.httpStatus()).isEqualTo(400);
 			assertThat(code.graphQlType()).isEqualTo(ErrorCode.INVALID_INPUT.graphQlType());
 		}
+	}
+
+
+	// ----- 정리 전 목록 길이 -----
+
+	@Test
+	void 태그_목록은_빈_값_중복을_섞어도_10개까지_받고_11개부터_정리_전에_INVALID_INPUT이다() {
+		assertThat(PostInputRules.tags(Collections.nCopies(10, "redis"))).containsExactly("redis");
+		assertCode(() -> PostInputRules.tags(Collections.nCopies(11, "redis")), ErrorCode.INVALID_INPUT);
+		assertCode(() -> PostInputRules.tags(Collections.nCopies(11, " ")), ErrorCode.INVALID_INPUT);
+	}
+
+	@Test
+	void 커밋_링크_목록도_10개까지_받고_11개부터_정리_전에_INVALID_INPUT이다() {
+		String url = commitUrls(1).get(0);
+		assertThat(PostInputRules.commitUrls(Collections.nCopies(10, url))).containsExactly(url);
+		assertCode(() -> PostInputRules.commitUrls(Collections.nCopies(11, url)), ErrorCode.INVALID_INPUT);
+		assertCode(() -> PostInputRules.commitUrls(Collections.nCopies(11, "")), ErrorCode.INVALID_INPUT);
+	}
+
+	@Test
+	void 중복_값_수십만_개는_하나씩_보지_않고_바로_거부한다() {
+		List<String> huge = Collections.nCopies(500_000, "x".repeat(21));
+
+		// 하나씩 봤다면 TAG_TOO_LONG이나 INVALID_COMMIT_URL이 먼저 났을 값이다
+		assertCode(() -> PostInputRules.tags(huge), ErrorCode.INVALID_INPUT);
+		assertCode(() -> PostInputRules.commitUrls(huge), ErrorCode.INVALID_INPUT);
+	}
+
+	@Test
+	void 길이_상한을_넘지_않으면_개수_오류는_전과_같다() {
+		assertCode(() -> PostInputRules.tags(List.of("a", "b", "c", "d", "e", "f", "g", "h", "i", "j")),
+				ErrorCode.TAG_LIMIT_EXCEEDED);
+		assertCode(() -> PostInputRules.commitUrls(commitUrls(10)), ErrorCode.POST_COMMIT_URLS_LIMIT_EXCEEDED);
 	}
 
 }
