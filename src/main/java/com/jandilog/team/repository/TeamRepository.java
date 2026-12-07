@@ -26,6 +26,11 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
 	@Query("select t from Team t where t.id = :id")
 	Optional<Team> findByIdForUpdate(@Param("id") long id);
 
+	// 팀 행 공유 잠금(FOR SHARE). 판정 저장·미달 정정이 회원 락보다 먼저 잡아 팀 삭제·추방과 팀 → 회원 순서로 직렬화한다
+	@Lock(LockModeType.PESSIMISTIC_READ)
+	@Query("select t from Team t where t.id = :id")
+	Optional<Team> findByIdForShare(@Param("id") long id);
+
 	List<Team> findByIdIn(Collection<Long> ids);
 
 	// 공개이고 삭제되지 않은 팀의 이름. 글에 붙는 팀 이름표용 (비공개·삭제된 팀은 빠진다)
