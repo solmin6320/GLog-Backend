@@ -537,8 +537,9 @@ class TeamAdminAccessIntegrationTest extends TeamIntegrationTest {
 		// 비공개 팀도 실제 이름이다
 		assertThat(run(admin, "team", teamB.id(), mate).data().path("team").path("name").asText())
 				.isEqualTo("관리자 확인 팀 B");
-		// 읽기라 서버 로그도 DB 기록도 남지 않는다
-		assertThat(logs.list).isEmpty();
+		// 조회는 서버 로그에만 남고 DB 기록은 없다
+		assertThat(logs.list).hasSize(3)
+				.allMatch(e -> e.getFormattedMessage().contains("action=팀 정보 조회"));
 		assertThat(adminLogs(admin)).isEmpty();
 	}
 
