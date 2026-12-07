@@ -122,10 +122,12 @@ public class JudgmentCorrectionService {
 				recalculationService.recalculate(judgment.getMemberId()));
 	}
 
-	// 회원 락을 먼저 잡고 판정을 읽는다. 다른 관리자가 먼저 바꾼 결과가 보인다
+	// 스냅샷 팀 행과 회원 락을 먼저 잡고 판정을 읽는다(팀 → 회원 순서). 다른 관리자가 먼저 바꾼 결과가 보인다
 	private WeeklyJudgment lockAndLoad(long judgmentId) {
 		long memberId = lookupRepository.findMemberIdById(judgmentId)
 				.orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+		teamWarningService.lockSnapshotTeams(judgmentTeamRepository.findByJudgmentId(judgmentId).stream()
+				.map(JudgmentTeam::getTeamId).toList());
 		recalculationService.lockMember(memberId);
 		return judgmentRepository.findById(judgmentId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
 	}

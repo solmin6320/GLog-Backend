@@ -1,5 +1,6 @@
 package com.jandilog.warning.repository;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.Lock;
@@ -18,5 +19,9 @@ public interface MemberLockRepository extends Repository<Member, Long> {
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select m from Member m where m.id = :id")
 	Optional<Member> findLockedById(@Param("id") long id);
+
+	// 모든 회원 id 오름차순. 전체 회원에 걸리는 변경(면제 기간 등록)이 lockMembers로 잠글 대상이다
+	@Query("select m.id from Member m order by m.id")
+	List<Long> findAllIds();
 
 }

@@ -33,6 +33,7 @@ import com.jandilog.warning.service.WarningRecalculationService;
 // 팀 변동이 경고에 미치는 영향 (기능명세서 6장, DB명세서 1-10·4-3·4-4).
 // 추방·팀 삭제는 그 팀 카테고리만 빼고 남은 카테고리가 없으면 경고를 소프트 삭제하며, 아이디 재초대 복귀는 되살린다 (Q-02).
 // 팀 변동 메서드는 호출한 쪽 트랜잭션 안에서 회원 행을 잠근 뒤(lockMember) 바꾸고 recalculate로 끝낸다 (Q-08).
+// 잠금 순서는 팀 행 → 회원 행(여러 회원은 id 오름차순)으로 통일한다.
 // 늦게 만든 경고에 변동을 반영하는 applyTeamChangesSince는 이미 락을 잡은 판정 저장·정정이 부르고, 재계산은 그쪽이 한다
 @Service
 public class TeamWarningService {
@@ -130,6 +131,13 @@ public class TeamWarningService {
 	}
 
 	private record Removal(LocalDateTime at, WarningDeleteReason reason) {
+	}
+
+	// 판정 저장·미달 정정용: 소속 스냅샷 팀 행을 id 오름차순으로 FOR SHARE 잠근다. 회원 락보다 먼저 불러 잠금 순서를 팀 → 회원으로 맞춘다.
+	// 팀 삭제·추방(팀 행 잠금 → 회원 락)과 겹치면 한쪽이 끝날 때까지 기다리므로, 새 경고에 삭제·추방이 빠짐없이 반영된다
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void lockSnapshotTeams(Collection<Long> teamIds) {
+		teamIds.stream().distinct().sorted().forEach(teamRepository::findByIdForShare);
 	}
 
 	// 추방: 그 회원 경고에서 이 팀 카테고리를 뺀다. 남은 카테고리가 없으면 KICKED로 소프트 삭제

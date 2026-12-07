@@ -29,6 +29,7 @@ import com.jandilog.exemption.repository.ExemptionPeriodRepository;
 import com.jandilog.exemption.repository.JudgmentLookupRepository;
 import com.jandilog.judgment.domain.JudgmentStatus;
 import com.jandilog.judgment.domain.SkipReason;
+import com.jandilog.warning.repository.MemberLockRepository;
 import com.jandilog.warning.service.WarningRecalculationService;
 
 // 면제 기간 관리 (관리자, 기능명세서 7장 · DB명세서 1-12). 주 단위로 등록·수정·삭제하고 전체 회원에게 적용된다.
@@ -44,15 +45,17 @@ public class ExemptionPeriodService {
 	private final JudgmentLookupRepository lookupRepository;
 	private final RetroactiveExemptionService retroactiveService;
 	private final WarningRecalculationService recalculationService;
+	private final MemberLockRepository memberLockRepository;
 	private final Clock clock;
 
 	public ExemptionPeriodService(ExemptionPeriodRepository periodRepository,
 			JudgmentLookupRepository lookupRepository, RetroactiveExemptionService retroactiveService,
-			WarningRecalculationService recalculationService, Clock clock) {
+			WarningRecalculationService recalculationService, MemberLockRepository memberLockRepository, Clock clock) {
 		this.periodRepository = periodRepository;
 		this.lookupRepository = lookupRepository;
 		this.retroactiveService = retroactiveService;
 		this.recalculationService = recalculationService;
+		this.memberLockRepository = memberLockRepository;
 		this.clock = clock;
 	}
 
@@ -110,8 +113,10 @@ public class ExemptionPeriodService {
 		periodRepository.delete(period);
 	}
 
-	// 그 주에 통과·미달 판정을 가진 회원을 id 오름차순으로 하나씩 잠그고 면제로 바꾼다
+	// 그 주에 통과·미달 판정을 가진 회원을 면제로 바꾼다. 면제 기간은 전체 회원에 걸리므로 판정 저장과 겹치지 않게
+	// 모든 회원 행을 id 오름차순으로 먼저 잠그고, 잠근 뒤 대상 판정을 읽는다 (Q-08)
 	private void applyRetroactively(LocalDate week) {
+		recalculationService.lockMembers(memberLockRepository.findAllIds());
 		for (long memberId : lookupRepository.findMemberIdsByWeekAndStatusIn(week, RETROACTIVE_TARGETS)) {
 			recalculationService.lockMember(memberId);
 			retroactiveService.apply(memberId, week, SkipReason.EXEMPTION_PERIOD);

@@ -83,6 +83,8 @@ public class JudgmentRecordService {
 	@Transactional
 	public Outcome record(long memberId, LocalDate weekStart, JudgmentResult computed, Set<Long> snapshotTeamIds,
 			boolean autoRetry, UnaryOperator<JudgmentResult> recheckUnderLock) {
+		// 팀 → 회원 순서로 잠근다. 보류 재실행의 snapshotTeamIds는 저장된 스냅샷이다
+		teamWarningService.lockSnapshotTeams(snapshotTeamIds);
 		recalculationService.lockMember(memberId);
 
 		Optional<WeeklyJudgment> existing = judgmentRepository.findByMemberIdAndWeekStart(memberId, weekStart);
