@@ -17,5 +17,7 @@ jandilog:
     # 가짜 클라이언트를 끼우지 않은 테스트가 본인 화면 잔디 채움으로 실제 GitHub를 부르지 않게 닫힌 로컬 포트를 쓴다
     github-graphql-url: http://127.0.0.1:9/graphql
   auth:
+    # code_challenge 없이 발급한 코드로 교환하는 기존 테스트용. 검증을 켠 흐름은 LoginCodeBindingIntegrationTest가 본다
+    require-code-verifier: false
     jwt:
       secret: test-only-jwt-secret-key-0123456789-abcdefghijklmnopqrstuvwxyz

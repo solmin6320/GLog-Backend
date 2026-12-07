@@ -60,7 +60,9 @@ public class OAuthLoginSuccessHandler implements AuthenticationSuccessHandler {
 				redirector.sendError(request, response, "rejected");
 				return;
 			}
-			redirector.sendCode(request, response, authCodeService.issue(member.getId()));
+			// 로그인을 시작한 쪽의 code_challenge를 코드에 묶는다
+			String challenge = ClientAwareAuthorizationRequestRepository.codeChallengeOf(request);
+			redirector.sendCode(request, response, authCodeService.issue(member.getId(), challenge));
 		} catch (RuntimeException e) {
 			log.error("로그인 후처리에 실패했어요", e);
 			redirector.sendError(request, response, "failed");

@@ -94,6 +94,8 @@ jandilog:
     web-base-url: ${WEB_BASE_URL:http://localhost:5173}
     # 앱 딥링크 (제안 상태). 다른 앱의 코드 가로채기를 줄이려고 고유 스킴(역도메인형)을 기본값으로 쓴다
     app-deep-link: ${APP_DEEP_LINK:com.jandilog.app://auth}
+    # 일회용 코드 교환 때 code_verifier 검증을 강제한다. 웹·앱이 code_challenge를 보내기 전 전환 기간에만 false
+    require-code-verifier: ${AUTH_REQUIRE_CODE_VERIFIER:true}
     jwt:
       # HS256 서명 키(43자 이상 무작위, openssl rand -base64 48). 기본값 없음, 환경변수로만 받는다
       secret: ${JWT_SECRET}

@@ -23,9 +23,16 @@ class ClientAwareAuthorizationRequestRepositoryTest {
 
 	// 시작 요청에서 저장하고, 같은 세션의 콜백 요청에서 꺼낸다
 	private MockHttpServletRequest startAndCallback(String clientParam, String state) {
+		return startAndCallback(clientParam, null, state);
+	}
+
+	private MockHttpServletRequest startAndCallback(String clientParam, String challenge, String state) {
 		MockHttpServletRequest start = new MockHttpServletRequest("GET", "/oauth2/authorization/github");
 		if (clientParam != null) {
 			start.setParameter("client", clientParam);
+		}
+		if (challenge != null) {
+			start.setParameter("code_challenge", challenge);
 		}
 		repository.saveAuthorizationRequest(authorizationRequest(state), start, new MockHttpServletResponse());
 
@@ -77,6 +84,34 @@ class ClientAwareAuthorizationRequestRepositoryTest {
 
 		assertThat(repository.removeAuthorizationRequest(first, new MockHttpServletResponse())).isNotNull();
 		assertThat(repository.removeAuthorizationRequest(second, new MockHttpServletResponse())).isNull();
+	}
+
+	@Test
+	void code_challenge를_시작_요청에서_콜백까지_들고_간다() {
+		String challenge = "Ab0_-".repeat(8) + "xyz";
+
+		MockHttpServletRequest callback = startAndCallback("web", challenge, "c1");
+
+		assertThat(ClientAwareAuthorizationRequestRepository.codeChallengeOf(callback)).isEqualTo(challenge);
+		assertThat(ClientAwareAuthorizationRequestRepository.clientOf(callback)).isEqualTo(LoginClient.WEB);
+	}
+
+	@Test
+	void 앱도_code_challenge를_들고_간다() {
+		String challenge = "B".repeat(43);
+
+		assertThat(ClientAwareAuthorizationRequestRepository.codeChallengeOf(startAndCallback("app", challenge, "c2")))
+				.isEqualTo(challenge);
+	}
+
+	@Test
+	void code_challenge가_없거나_형식이_틀리면_묶지_않는다() {
+		assertThat(ClientAwareAuthorizationRequestRepository.codeChallengeOf(startAndCallback("web", null, "c3"))).isNull();
+		// 42자, 44자, base64 표준 문자, 줄바꿈
+		for (String bad : new String[] {"A".repeat(42), "A".repeat(44), "+" + "A".repeat(42), "A".repeat(42) + "\n"}) {
+			assertThat(ClientAwareAuthorizationRequestRepository.codeChallengeOf(startAndCallback("web", bad, "c4-" + bad.length())))
+					.isNull();
+		}
 	}
 
 }

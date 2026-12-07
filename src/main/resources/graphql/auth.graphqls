@@ -6,8 +6,8 @@ type Query {
 }
 
 type Mutation {
-    "GitHub 로그인 뒤 받은 일회용 코드를 액세스 토큰으로 바꾼다. 코드는 한 번만 쓸 수 있다"
-    exchangeAuthCode(code: String!): AuthPayload!
+    "GitHub 로그인 뒤 받은 일회용 코드를 액세스 토큰으로 바꾼다. 코드는 한 번만 쓸 수 있다. codeVerifier는 로그인 시작 때 보낸 code_challenge의 원래 값"
+    exchangeAuthCode(code: String!, codeVerifier: String): AuthPayload!
 }
 
 enum MemberStatus {

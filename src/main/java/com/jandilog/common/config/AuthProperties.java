@@ -1,11 +1,18 @@
 package com.jandilog.common.config;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
 
 // 로그인 복귀 주소와 JWT 설정. webBaseUrl은 CORS 허용 출처에도 쓴다
+// requireCodeVerifier: code_challenge 없이 시작한 로그인의 코드 교환을 거부할지. 없으면 true
 @ConfigurationProperties(prefix = "jandilog.auth")
-public record AuthProperties(String webBaseUrl, String appDeepLink, Jwt jwt) {
+public record AuthProperties(String webBaseUrl, String appDeepLink, Jwt jwt, Boolean requireCodeVerifier) {
 
+	public AuthProperties(String webBaseUrl, String appDeepLink, Jwt jwt) {
+		this(webBaseUrl, appDeepLink, jwt, null);
+	}
+
+	@ConstructorBinding
 	public AuthProperties {
 		if (webBaseUrl == null || !(webBaseUrl.startsWith("http://") || webBaseUrl.startsWith("https://"))) {
 			throw new IllegalArgumentException("WEB_BASE_URL은 http:// 또는 https://로 시작해야 해요");
@@ -16,6 +23,7 @@ public record AuthProperties(String webBaseUrl, String appDeepLink, Jwt jwt) {
 		if (jwt == null) {
 			throw new IllegalArgumentException("jandilog.auth.jwt 설정이 없어요");
 		}
+		requireCodeVerifier = requireCodeVerifier == null || requireCodeVerifier;
 		webBaseUrl = webBaseUrl.endsWith("/") ? webBaseUrl.substring(0, webBaseUrl.length() - 1) : webBaseUrl;
 	}
 

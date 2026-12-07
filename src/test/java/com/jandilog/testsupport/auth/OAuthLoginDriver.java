@@ -36,6 +36,17 @@ public class OAuthLoginDriver {
 
 	// avatar_url까지 넣는다. null이면 속성을 넣지 않는다
 	public LoginResult loginWithAvatar(long githubId, String login, String name, String avatarUrl, LoginClient client) {
+		return loginWith(githubId, login, name, avatarUrl, client, null);
+	}
+
+	// 로그인 시작 때 code_challenge를 실어 보낸 경우
+	public LoginResult loginWithChallenge(long githubId, String login, String name, LoginClient client,
+			String codeChallenge) {
+		return loginWith(githubId, login, name, null, client, codeChallenge);
+	}
+
+	private LoginResult loginWith(long githubId, String login, String name, String avatarUrl, LoginClient client,
+			String codeChallenge) {
 		Map<String, Object> attributes = new HashMap<>();
 		attributes.put("id", githubId);
 		attributes.put("login", login);
@@ -47,6 +58,9 @@ public class OAuthLoginDriver {
 		}
 		MockHttpServletRequest request = new MockHttpServletRequest();
 		request.setAttribute(ClientAwareAuthorizationRequestRepository.CLIENT_ATTRIBUTE, client.name());
+		if (codeChallenge != null) {
+			request.setAttribute(ClientAwareAuthorizationRequestRepository.CODE_CHALLENGE_ATTRIBUTE, codeChallenge);
+		}
 		request.getSession(true);
 		MockHttpServletResponse response = new MockHttpServletResponse();
 		OAuth2User user = new DefaultOAuth2User(List.of(new SimpleGrantedAuthority("ROLE_USER")), attributes, "id");
