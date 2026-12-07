@@ -63,7 +63,7 @@ abstract class TeamBoardTestBase extends AuthIntegrationTest {
 			""";
 
 	protected static final String MY_TEAMS_QUERY = """
-			{ myTeams { id weekSummary { weekStart passCount failCount notYetCount } } }
+			{ myTeams { id weekSummary { weekStart passCount failCount notYetCount excludedCount } } }
 			""";
 
 	protected record TeamRef(long id, String code) {
@@ -359,9 +359,10 @@ abstract class TeamBoardTestBase extends AuthIntegrationTest {
 		return titles;
 	}
 
+	// 통과·미달·아직·제외 순
 	protected static int[] counts(JsonNode summary) {
 		return new int[] {summary.path("passCount").asInt(), summary.path("failCount").asInt(),
-				summary.path("notYetCount").asInt()};
+				summary.path("notYetCount").asInt(), summary.path("excludedCount").asInt()};
 	}
 
 }
