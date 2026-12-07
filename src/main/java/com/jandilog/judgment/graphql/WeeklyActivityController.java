@@ -9,22 +9,27 @@ import org.springframework.stereotype.Controller;
 import com.jandilog.common.security.AuthenticatedMember;
 import com.jandilog.judgment.dto.JudgmentHistoryPage;
 import com.jandilog.judgment.dto.WeeklyActivityResponse;
+import com.jandilog.judgment.service.GrassViewFillService;
 import com.jandilog.judgment.service.WeeklyActivityService;
 
-// 내 주간 활동·지난 판정 (기능명세서 5장, 홈·AC-01). 본인 것만 조회한다
+// 내 주간 활동·지난 판정 (기능명세서 5장, 홈·AC-01). 본인 것만 조회한다.
+// 이번 주를 볼 때 잔디 캐시가 없으면 조회 트랜잭션에 들어가기 전에 한 번 채운다 (2026-12-05 PM 결정 D-a·D-e)
 @Controller
 public class WeeklyActivityController {
 
 	private final WeeklyActivityService activityService;
+	private final GrassViewFillService grassViewFillService;
 
-	public WeeklyActivityController(WeeklyActivityService activityService) {
+	public WeeklyActivityController(WeeklyActivityService activityService, GrassViewFillService grassViewFillService) {
 		this.activityService = activityService;
+		this.grassViewFillService = grassViewFillService;
 	}
 
 	@QueryMapping
 	@PreAuthorize("hasRole('MEMBER')")
 	public WeeklyActivityResponse myWeeklyActivity(@AuthenticationPrincipal AuthenticatedMember member,
 			@Argument String weekStart) {
+		grassViewFillService.fillOwnWeek(member.id(), weekStart);
 		return activityService.weeklyActivity(member.id(), weekStart);
 	}
 

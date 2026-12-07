@@ -257,6 +257,9 @@ class GitHubGrassClientHttpTest {
 		assertThat(e.isRetryable()).isTrue();
 		assertThat(e.getMessage()).contains(String.valueOf(httpStatus)).doesNotContain("SECRET-BODY");
 		assertTokenAbsent(e);
+		// 실패 사유 분포 로그는 사유와 상태 숫자만 쓴다
+		assertThat(e.getHttpStatus()).isEqualTo(httpStatus);
+		assertThat(e.failureKey()).isEqualTo("API_ERROR/" + httpStatus);
 	}
 
 	@Test

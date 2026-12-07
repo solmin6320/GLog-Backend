@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
@@ -42,7 +43,8 @@ class GrassHistorySchedulerTest {
 
 		GrassHistoryScheduler.Summary summary = scheduler.refreshAll();
 
-		assertThat(summary).isEqualTo(new GrassHistoryScheduler.Summary(4, 2, 2));
+		assertThat(summary).isEqualTo(new GrassHistoryScheduler.Summary(4, 2, 2,
+				Map.of("IDENTITY_MISMATCH", 1, "UNEXPECTED/IllegalStateException", 1)));
 		verify(history).refresh(4, 104L, "four");
 	}
 
@@ -50,7 +52,7 @@ class GrassHistorySchedulerTest {
 	void 회원이_없으면_아무것도_부르지_않는다() {
 		when(sources.findActiveMembers()).thenReturn(List.of());
 
-		assertThat(scheduler.refreshAll()).isEqualTo(new GrassHistoryScheduler.Summary(0, 0, 0));
+		assertThat(scheduler.refreshAll()).isEqualTo(new GrassHistoryScheduler.Summary(0, 0, 0, Map.of()));
 		verify(history, never()).refresh(1, 101L, "one");
 	}
 

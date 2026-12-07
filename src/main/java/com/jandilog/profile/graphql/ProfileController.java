@@ -54,7 +54,7 @@ public class ProfileController {
 
 	@SchemaMapping(typeName = "Profile", field = "grass")
 	public ProfileGrass grass(ProfileView profile) {
-		return profileService.grass(profile.id());
+		return profileService.grass(profile);
 	}
 
 	@SchemaMapping(typeName = "Profile", field = "warning")

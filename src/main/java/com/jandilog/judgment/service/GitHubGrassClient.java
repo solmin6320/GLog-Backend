@@ -98,7 +98,8 @@ public class GitHubGrassClient implements GrassClient {
 		catch (RestClientResponseException e) {
 			// 401(토큰 문제)·403·429(레이트리밋)·5xx 모두 재시도 대상 오류로 본다
 			log.warn("GitHub 잔디 조회 HTTP 오류 status={}", e.getStatusCode().value());
-			throw new GrassFetchException(HoldReason.API_ERROR, "GitHub 응답 상태 " + e.getStatusCode().value(), e);
+			int status = e.getStatusCode().value();
+			throw new GrassFetchException(HoldReason.API_ERROR, status, "GitHub 응답 상태 " + status, e);
 		}
 		catch (RestClientException e) {
 			log.warn("GitHub 잔디 조회 통신 실패 type={}", e.getClass().getSimpleName());

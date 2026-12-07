@@ -68,11 +68,13 @@ class ProfileGrassHistoryIntegrationTest extends AdminIntegrationTest {
 
 	private void history(long memberId) {
 		touched.add(memberId);
-		writer.refresh(memberId, null, members.find(memberId).orElseThrow().githubLogin());
+		var row = members.find(memberId).orElseThrow();
+		writer.refresh(memberId, row.githubId(), row.githubLogin());
 	}
 
 	private void twoWeeks(long memberId) {
-		grassCacheService.refresh(memberId, members.find(memberId).orElseThrow().githubLogin());
+		var row = members.find(memberId).orElseThrow();
+		grassCacheService.refresh(memberId, row.githubId(), row.githubLogin());
 	}
 
 	private JsonNode grassOf(long viewer, long target) {

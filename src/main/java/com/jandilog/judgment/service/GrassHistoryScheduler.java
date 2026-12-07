@@ -1,6 +1,7 @@
 package com.jandilog.judgment.service;
 
 import java.util.List;
+import java.util.Map;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,7 +27,8 @@ public class GrassHistoryScheduler {
 		this.historyCacheService = historyCacheService;
 	}
 
-	public record Summary(int total, int refreshed, int failed) {
+	// failureReasons: 실패 사유 분포 (예: API_ERROR/429=2, IDENTITY_MISMATCH=1)
+	public record Summary(int total, int refreshed, int failed, Map<String, Integer> failureReasons) {
 	}
 
 	@Scheduled(cron = "${jandilog.judgment.grass-refresh-cron:0 0 6 * * *}", zone = "Asia/Seoul")
@@ -43,6 +45,7 @@ public class GrassHistoryScheduler {
 		List<MemberRef> members = sourceRepository.findActiveMembers();
 		int refreshed = 0;
 		int failed = 0;
+		GrassFailureTally tally = new GrassFailureTally();
 		for (MemberRef member : members) {
 			try {
 				historyCacheService.refresh(member.id(), member.githubId(), member.githubLogin());
@@ -50,15 +53,20 @@ public class GrassHistoryScheduler {
 			}
 			catch (GrassFetchException e) {
 				failed++;
-				log.warn("잔디 전체 이력 갱신 실패 memberId={} reason={}", member.id(), e.getReason());
+				tally.add(e);
+				log.warn("잔디 전체 이력 갱신 실패 memberId={} reason={}", member.id(), e.failureKey());
 			}
 			catch (RuntimeException e) {
 				failed++;
+				tally.addUnexpected(e);
 				log.error("잔디 전체 이력 갱신 중 예기치 못한 오류 memberId={}", member.id(), e);
 			}
 		}
 		log.info("잔디 전체 이력 갱신 완료 total={} refreshed={} failed={}", members.size(), refreshed, failed);
-		return new Summary(members.size(), refreshed, failed);
+		if (!tally.isEmpty()) {
+			log.warn("잔디 전체 이력 갱신 실패 사유 분포 {}", tally);
+		}
+		return new Summary(members.size(), refreshed, failed, tally.counts());
 	}
 
 }

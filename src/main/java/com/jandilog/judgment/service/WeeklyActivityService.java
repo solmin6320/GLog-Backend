@@ -37,6 +37,7 @@ import com.jandilog.member.domain.Member;
 import com.jandilog.member.repository.MemberRepository;
 
 // 본인 주간 활동 조회 (CM-01 이번 주 진행, AC-01). 잔디는 캐시만 읽고 GitHub를 부르지 않는다(기능명세서 5장).
+// 캐시가 없을 때의 채움은 리졸버가 이 트랜잭션 밖에서 먼저 한다(GrassViewFillService).
 // 기록글 수는 실시간(post_index), 인증일·잔디는 새벽 갱신 시점 값이다 (화면설계서 5-2-6).
 // 판정이 끝난 주는 판정 시점에 저장한 judgment_day를 보여준다
 @Service
