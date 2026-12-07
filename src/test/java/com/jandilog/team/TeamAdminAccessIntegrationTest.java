@@ -48,6 +48,7 @@ class TeamAdminAccessIntegrationTest extends TeamIntegrationTest {
 	private static final LocalDate WEEK_1 = LocalDate.of(2026, 9, 7);
 	private static final LocalDate WEEK_2 = LocalDate.of(2026, 9, 14);
 	private static final long MISSING_ID = 987_654_321L;
+	private static final String TEAM_BOARD = "query($id: ID!) { teamBoard(teamId: $id) { weekStart } }";
 
 	@Autowired
 	private PlatformTransactionManager txManager;
@@ -458,11 +459,44 @@ class TeamAdminAccessIntegrationTest extends TeamIntegrationTest {
 		assertGraphQlOk(run(admin, "teamMembers", teamB.id(), otherMate));
 
 		List<String> messages = logs.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
-		assertThat(messages).hasSize(2);
+		assertThat(messages).hasSize(3);
 		assertThat(messages.get(0)).contains("action=추방", "adminId=" + admin, "teamId=" + teamA.id(), "targetId=" + mate);
 		assertThat(messages.get(1)).contains("action=초대코드 확인", "adminId=" + admin, "teamId=" + teamB.id());
+		assertThat(messages.get(2)).contains("action=팀원 목록 조회", "adminId=" + admin, "teamId=" + teamB.id());
 		assertThat(messages).noneMatch(m -> m.contains(teamA.inviteCode()) || m.contains(teamB.inviteCode()));
 		assertThat(logs.list).allMatch(e -> e.getLevel() == Level.INFO);
+	}
+
+	@Test
+	void 소속이_아닌_관리자의_팀_조회는_초대코드_확인과_같은_형식으로_서버_로그에_남는다() {
+		assertGraphQlOk(run(admin, "team", teamB.id(), otherMate));
+		assertGraphQlOk(run(admin, "teamMembers", teamB.id(), otherMate));
+		assertGraphQlOk(run(admin, "sentTeamInvitations", teamA.id(), mate));
+		assertGraphQlOk(gql(admin, TEAM_BOARD, Map.of("id", Long.toString(teamB.id()))));
+
+		List<String> messages = logs.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
+		assertThat(messages).containsExactly(
+				"관리자 팀 기능 사용: action=팀 정보 조회, adminId=" + admin + ", teamId=" + teamB.id() + ", targetId=null",
+				"관리자 팀 기능 사용: action=팀원 목록 조회, adminId=" + admin + ", teamId=" + teamB.id() + ", targetId=null",
+				"관리자 팀 기능 사용: action=보낸 초대 조회, adminId=" + admin + ", teamId=" + teamA.id() + ", targetId=null",
+				"관리자 팀 기능 사용: action=팀 현황판 조회, adminId=" + admin + ", teamId=" + teamB.id() + ", targetId=null");
+		assertThat(logs.list).allMatch(e -> e.getLevel() == Level.INFO);
+	}
+
+	@Test
+	void 팀장과_팀원의_조회와_팀원인_관리자의_조회는_관리자_로그가_남지_않는다() {
+		assertGraphQlOk(run(leader, "team", teamA.id(), mate));
+		assertGraphQlOk(run(leader, "teamMembers", teamA.id(), mate));
+		assertGraphQlOk(run(leader, "sentTeamInvitations", teamA.id(), mate));
+		assertGraphQlOk(gql(leader, TEAM_BOARD, Map.of("id", Long.toString(teamA.id()))));
+		assertGraphQlOk(run(mate, "team", teamA.id(), mate));
+		assertGraphQlOk(gql(mate, TEAM_BOARD, Map.of("id", Long.toString(teamA.id()))));
+		joinService.joinByCode(admin, teamB.inviteCode());
+		assertGraphQlOk(run(admin, "team", teamB.id(), otherMate));
+		assertGraphQlOk(run(admin, "teamMembers", teamB.id(), otherMate));
+		assertGraphQlOk(gql(admin, TEAM_BOARD, Map.of("id", Long.toString(teamB.id()))));
+
+		assertThat(logs.list).isEmpty();
 	}
 
 	@Test
