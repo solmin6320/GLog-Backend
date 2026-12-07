@@ -88,11 +88,15 @@ public class TeamAccessService {
 		throw new ApiException(ErrorCode.FORBIDDEN);
 	}
 
-	// 팀원 전용 조회의 검사. 그 팀의 현재 팀원이거나 시스템 관리자면 통과한다
-	public void requireMemberOrAdmin(long teamId, long memberId) {
-		if (!teamMemberRepository.existsByTeamIdAndMemberIdAndLeftAtIsNull(teamId, memberId) && !isAdmin(memberId)) {
-			throw new ApiException(ErrorCode.FORBIDDEN);
+	// 팀원 전용 조회의 검사. 그 팀의 현재 팀원이거나 시스템 관리자면 통과하고, 팀원이 아닌 관리자로 통과했으면 true
+	public boolean requireMemberOrAdmin(long teamId, long memberId) {
+		if (teamMemberRepository.existsByTeamIdAndMemberIdAndLeftAtIsNull(teamId, memberId)) {
+			return false;
 		}
+		if (isAdmin(memberId)) {
+			return true;
+		}
+		throw new ApiException(ErrorCode.FORBIDDEN);
 	}
 
 	// 응답에 싣는 "내가 참가한 시각". 팀원이면 실제 시각, 팀원이 아닌 시스템 관리자는 null, 그 밖은 E-09

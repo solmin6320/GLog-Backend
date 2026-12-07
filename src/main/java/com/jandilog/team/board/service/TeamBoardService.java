@@ -73,7 +73,9 @@ public class TeamBoardService {
 	@Transactional(readOnly = true)
 	public TeamBoardResponse teamBoard(long viewerId, long teamId) {
 		Team team = access.requireAlive(teamId);
-		access.requireMemberOrAdmin(teamId, viewerId);
+		if (access.requireMemberOrAdmin(teamId, viewerId)) {
+			access.logAdminUse("팀 현황판 조회", viewerId, teamId, null);
+		}
 		LocalDate weekStart = currentWeekStart();
 
 		List<BoardMemberRow> rows = leaderFirst(repository.findCurrentMembers(List.of(teamId)), team);
