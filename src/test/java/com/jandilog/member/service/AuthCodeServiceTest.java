@@ -26,11 +26,16 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 
+import com.jandilog.member.service.AuthCodeService.AuthCode;
+
 // Redis는 mock으로 대신하고 코드 형식·키·TTL·소비 규칙만 본다 (E-05, E-06)
 @ExtendWith(MockitoExtension.class)
 class AuthCodeServiceTest {
 
 	private static final String VALID_CODE = "A".repeat(43);
+	// Python hashlib로 따로 계산한 verifier와 base64url(SHA-256) 값
+	private static final String VERIFIER = "dBjftJeZ4CVP-mJ92K27uhbUJU1p1r_wW1gFWFOEjXk";
+	private static final String CHALLENGE = "ngF5GsXcbwljx6u133FFr3Xht9xooA_DuaX_3QwODtc";
 
 	@Mock
 	private StringRedisTemplate redis;
@@ -98,7 +103,7 @@ class AuthCodeServiceTest {
 		when(redis.opsForValue()).thenReturn(ops);
 		when(ops.getAndDelete("authcode:" + VALID_CODE)).thenReturn("42");
 
-		assertThat(service.consume(VALID_CODE)).isEqualTo(Optional.of(42L));
+		assertThat(service.consume(VALID_CODE)).isEqualTo(Optional.of(new AuthCode(42L, null)));
 
 		// 조회와 삭제는 getAndDelete 한 번이어야 두 번째 교환이 항상 빈 값이다 (E-05)
 		verify(ops).getAndDelete(anyString());
@@ -119,6 +124,73 @@ class AuthCodeServiceTest {
 		when(ops.getAndDelete("authcode:" + VALID_CODE)).thenReturn("not-a-number");
 
 		assertThat(service.consume(VALID_CODE)).isEmpty();
+	}
+
+	@Test
+	void code_challenge를_받으면_회원_id_뒤에_묶어_저장한다() {
+		when(redis.opsForValue()).thenReturn(ops);
+
+		String code = service.issue(42L, CHALLENGE);
+
+		verify(ops).set(eq("authcode:" + code), eq("42:" + CHALLENGE), eq(Duration.ofSeconds(60)));
+	}
+
+	@ParameterizedTest
+	@MethodSource("형식이_틀린_코드")
+	void 형식이_틀린_code_challenge는_묶지_않는다(String challenge) {
+		when(redis.opsForValue()).thenReturn(ops);
+
+		String code = service.issue(42L, challenge);
+
+		verify(ops).set(eq("authcode:" + code), eq("42"), any(Duration.class));
+	}
+
+	@Test
+	void 묶인_코드를_소비하면_회원_id와_challenge를_함께_돌려준다() {
+		when(redis.opsForValue()).thenReturn(ops);
+		when(ops.getAndDelete("authcode:" + VALID_CODE)).thenReturn("42:" + CHALLENGE);
+
+		assertThat(service.consume(VALID_CODE)).isEqualTo(Optional.of(new AuthCode(42L, CHALLENGE)));
+	}
+
+	@Test
+	void 저장된_challenge가_깨졌으면_빈_값이다() {
+		when(redis.opsForValue()).thenReturn(ops);
+		when(ops.getAndDelete("authcode:" + VALID_CODE)).thenReturn("42:broken");
+
+		assertThat(service.consume(VALID_CODE)).isEmpty();
+	}
+
+	@Test
+	void verifier의_SHA256이_challenge와_같을_때만_통과한다() {
+		assertThat(AuthCodeService.verifies(CHALLENGE, VERIFIER)).isTrue();
+
+		assertThat(AuthCodeService.verifies(CHALLENGE, VERIFIER.substring(1) + "A")).isFalse();
+		assertThat(AuthCodeService.verifies(CHALLENGE, null)).isFalse();
+		assertThat(AuthCodeService.verifies(CHALLENGE, "")).isFalse();
+		// verifier를 그대로 challenge로 보낸 경우(plain 방식)는 받지 않는다
+		assertThat(AuthCodeService.verifies(VERIFIER, VERIFIER)).isFalse();
+		assertThat(AuthCodeService.verifies(null, VERIFIER)).isFalse();
+	}
+
+	@Test
+	void verifier는_43자부터_128자까지_unreserved_문자만_받는다() {
+		assertThat(AuthCodeService.verifies(challengeOf("a".repeat(42)), "a".repeat(42))).isFalse();
+		assertThat(AuthCodeService.verifies(challengeOf("a".repeat(43)), "a".repeat(43))).isTrue();
+		assertThat(AuthCodeService.verifies(challengeOf("a".repeat(128)), "a".repeat(128))).isTrue();
+		assertThat(AuthCodeService.verifies(challengeOf("a".repeat(129)), "a".repeat(129))).isFalse();
+		assertThat(AuthCodeService.verifies(challengeOf("a.b_c~d-" + "e".repeat(40)), "a.b_c~d-" + "e".repeat(40))).isTrue();
+		assertThat(AuthCodeService.verifies(challengeOf("+" + "a".repeat(42)), "+" + "a".repeat(42))).isFalse();
+	}
+
+	private static String challengeOf(String verifier) {
+		try {
+			byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+					.digest(verifier.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+			return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(digest);
+		} catch (java.security.NoSuchAlgorithmException e) {
+			throw new IllegalStateException(e);
+		}
 	}
 
 }

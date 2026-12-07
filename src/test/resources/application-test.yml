@@ -15,5 +15,7 @@ jandilog:
   grass:
     github-api-token: test-only-github-api-token
   auth:
+    # code_challenge 없이 발급한 코드로 교환하는 기존 테스트용. 검증을 켠 흐름은 LoginCodeBindingIntegrationTest가 본다
+    require-code-verifier: false
     jwt:
       secret: test-only-jwt-secret-key-0123456789-abcdefghijklmnopqrstuvwxyz

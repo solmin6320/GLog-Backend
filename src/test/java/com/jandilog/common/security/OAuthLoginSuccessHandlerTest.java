@@ -1,6 +1,7 @@
 package com.jandilog.common.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -83,7 +84,7 @@ class OAuthLoginSuccessHandlerTest {
 		when(memberService.loginWithGithub(100L, "octocat", "홍길동", null))
 				.thenThrow(new DataIntegrityViolationException("duplicate github_id"))
 				.thenReturn(member(7L, MemberStatus.PENDING));
-		when(authCodeService.issue(7L)).thenReturn("CODE");
+		when(authCodeService.issue(7L, null)).thenReturn("CODE");
 
 		String location = run(attributes());
 
@@ -96,7 +97,7 @@ class OAuthLoginSuccessHandlerTest {
 		when(memberService.loginWithGithub(100L, "octocat", "홍길동", null))
 				.thenThrow(new CannotAcquireLockException("Deadlock found when trying to get lock"))
 				.thenReturn(member(7L, MemberStatus.ACTIVE));
-		when(authCodeService.issue(7L)).thenReturn("CODE");
+		when(authCodeService.issue(7L, null)).thenReturn("CODE");
 
 		String location = run(attributes());
 
@@ -113,7 +114,7 @@ class OAuthLoginSuccessHandlerTest {
 
 		assertThat(location).isEqualTo("https://jandi.example.com/auth/callback?error=failed");
 		verify(memberService, times(2)).loginWithGithub(anyLong(), anyString(), anyString(), isNull());
-		verify(authCodeService, never()).issue(anyLong());
+		verify(authCodeService, never()).issue(anyLong(), any());
 	}
 
 	@Test
@@ -125,7 +126,7 @@ class OAuthLoginSuccessHandlerTest {
 
 		assertThat(location).isEqualTo("https://jandi.example.com/auth/callback?error=failed");
 		verify(memberService, times(2)).loginWithGithub(anyLong(), anyString(), anyString(), isNull());
-		verify(authCodeService, never()).issue(anyLong());
+		verify(authCodeService, never()).issue(anyLong(), any());
 	}
 
 	@Test
@@ -138,13 +139,13 @@ class OAuthLoginSuccessHandlerTest {
 		assertThat(location).isEqualTo("https://jandi.example.com/auth/callback?error=failed");
 		// 충돌이 아닌 오류는 재시도하지 않는다
 		verify(memberService, times(1)).loginWithGithub(anyLong(), anyString(), anyString(), isNull());
-		verify(authCodeService, never()).issue(anyLong());
+		verify(authCodeService, never()).issue(anyLong(), any());
 	}
 
 	@Test
 	void 코드_발급이_실패해도_failed로_돌려보낸다() throws IOException {
 		when(memberService.loginWithGithub(100L, "octocat", "홍길동", null)).thenReturn(member(7L, MemberStatus.PENDING));
-		when(authCodeService.issue(7L)).thenThrow(new IllegalStateException("redis down"));
+		when(authCodeService.issue(7L, null)).thenThrow(new IllegalStateException("redis down"));
 
 		assertThat(run(attributes())).isEqualTo("https://jandi.example.com/auth/callback?error=failed");
 	}
@@ -156,7 +157,7 @@ class OAuthLoginSuccessHandlerTest {
 		String location = run(attributes());
 
 		assertThat(location).isEqualTo("https://jandi.example.com/auth/callback?error=rejected");
-		verify(authCodeService, never()).issue(anyLong());
+		verify(authCodeService, never()).issue(anyLong(), any());
 	}
 
 	@Test
@@ -164,7 +165,7 @@ class OAuthLoginSuccessHandlerTest {
 		Map<String, Object> attributes = attributes();
 		attributes.remove("name");
 		when(memberService.loginWithGithub(eq(100L), eq("octocat"), isNull(), isNull())).thenReturn(member(7L, MemberStatus.ACTIVE));
-		when(authCodeService.issue(7L)).thenReturn("CODE");
+		when(authCodeService.issue(7L, null)).thenReturn("CODE");
 
 		assertThat(run(attributes)).endsWith("code=CODE");
 	}
@@ -174,7 +175,7 @@ class OAuthLoginSuccessHandlerTest {
 		Map<String, Object> attributes = attributes();
 		attributes.put("name", 12345);
 		when(memberService.loginWithGithub(eq(100L), eq("octocat"), isNull(), isNull())).thenReturn(member(7L, MemberStatus.ACTIVE));
-		when(authCodeService.issue(7L)).thenReturn("CODE");
+		when(authCodeService.issue(7L, null)).thenReturn("CODE");
 
 		assertThat(run(attributes)).endsWith("code=CODE");
 	}
@@ -185,7 +186,7 @@ class OAuthLoginSuccessHandlerTest {
 		attributes.put("avatar_url", "https://avatars.githubusercontent.com/u/100?v=4");
 		when(memberService.loginWithGithub(100L, "octocat", "홍길동", "https://avatars.githubusercontent.com/u/100?v=4"))
 				.thenReturn(member(7L, MemberStatus.ACTIVE));
-		when(authCodeService.issue(7L)).thenReturn("CODE");
+		when(authCodeService.issue(7L, null)).thenReturn("CODE");
 
 		assertThat(run(attributes)).endsWith("code=CODE");
 	}
@@ -195,9 +196,25 @@ class OAuthLoginSuccessHandlerTest {
 		Map<String, Object> attributes = attributes();
 		attributes.put("avatar_url", 12345);
 		when(memberService.loginWithGithub(100L, "octocat", "홍길동", null)).thenReturn(member(7L, MemberStatus.ACTIVE));
-		when(authCodeService.issue(7L)).thenReturn("CODE");
+		when(authCodeService.issue(7L, null)).thenReturn("CODE");
 
 		assertThat(run(attributes)).endsWith("code=CODE");
+	}
+
+	@Test
+	void 시작_때_실어_둔_code_challenge를_코드에_묶는다() throws IOException {
+		String challenge = "C".repeat(43);
+		when(memberService.loginWithGithub(100L, "octocat", "홍길동", null)).thenReturn(member(7L, MemberStatus.ACTIVE));
+		when(authCodeService.issue(7L, challenge)).thenReturn("CODE");
+		MockHttpServletRequest request = new MockHttpServletRequest();
+		request.setAttribute(ClientAwareAuthorizationRequestRepository.CODE_CHALLENGE_ATTRIBUTE, challenge);
+		MockHttpServletResponse response = new MockHttpServletResponse();
+		OAuth2User user = new DefaultOAuth2User(List.of(new SimpleGrantedAuthority("ROLE_USER")), attributes(), "id");
+
+		handler.onAuthenticationSuccess(request, response, new OAuth2AuthenticationToken(user, user.getAuthorities(), "github"));
+
+		assertThat(response.getHeader("Location")).endsWith("code=CODE");
+		verify(authCodeService).issue(7L, challenge);
 	}
 
 }
