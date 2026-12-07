@@ -4,14 +4,18 @@ import org.springframework.security.oauth2.client.web.AuthorizationRequestReposi
 import org.springframework.security.oauth2.client.web.HttpSessionOAuth2AuthorizationRequestRepository;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
 
+import com.jandilog.member.service.AuthCodeService;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-// 시작 요청의 client 파라미터를 인증 요청에 실어 두었다가, 콜백 때 request 속성으로 꺼내 준다
+// 시작 요청의 client·code_challenge 파라미터를 인증 요청에 실어 두었다가, 콜백 때 request 속성으로 꺼내 준다
 public class ClientAwareAuthorizationRequestRepository
 		implements AuthorizationRequestRepository<OAuth2AuthorizationRequest> {
 
 	public static final String CLIENT_ATTRIBUTE = LoginClient.class.getName();
+	public static final String CODE_CHALLENGE_ATTRIBUTE = ClientAwareAuthorizationRequestRepository.class.getName()
+			+ ".codeChallenge";
 
 	private final HttpSessionOAuth2AuthorizationRequestRepository delegate =
 			new HttpSessionOAuth2AuthorizationRequestRepository();
@@ -19,6 +23,12 @@ public class ClientAwareAuthorizationRequestRepository
 	public static LoginClient clientOf(HttpServletRequest request) {
 		Object value = request.getAttribute(CLIENT_ATTRIBUTE);
 		return LoginClient.from(value instanceof String s ? s : null);
+	}
+
+	// 형식에 맞는 S256 challenge만 돌려준다. 없으면 null
+	public static String codeChallengeOf(HttpServletRequest request) {
+		Object value = request.getAttribute(CODE_CHALLENGE_ATTRIBUTE);
+		return value instanceof String s && AuthCodeService.isValidChallenge(s) ? s : null;
 	}
 
 	@Override
@@ -34,8 +44,14 @@ public class ClientAwareAuthorizationRequestRepository
 			return;
 		}
 		LoginClient client = LoginClient.from(request.getParameter("client"));
+		String challenge = request.getParameter("code_challenge");
 		OAuth2AuthorizationRequest withClient = OAuth2AuthorizationRequest.from(authorizationRequest)
-				.attributes(attributes -> attributes.put(CLIENT_ATTRIBUTE, client.name()))
+				.attributes(attributes -> {
+					attributes.put(CLIENT_ATTRIBUTE, client.name());
+					if (AuthCodeService.isValidChallenge(challenge)) {
+						attributes.put(CODE_CHALLENGE_ATTRIBUTE, challenge);
+					}
+				})
 				.build();
 		delegate.saveAuthorizationRequest(withClient, request, response);
 	}
@@ -50,6 +66,7 @@ public class ClientAwareAuthorizationRequestRepository
 			HttpServletRequest request) {
 		if (authorizationRequest != null) {
 			request.setAttribute(CLIENT_ATTRIBUTE, authorizationRequest.getAttribute(CLIENT_ATTRIBUTE));
+			request.setAttribute(CODE_CHALLENGE_ATTRIBUTE, authorizationRequest.getAttribute(CODE_CHALLENGE_ATTRIBUTE));
 		}
 		return authorizationRequest;
 	}
