@@ -1,5 +1,8 @@
 package com.jandilog.profile.service;
 
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -12,15 +15,21 @@ import org.springframework.stereotype.Service;
 import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.common.validation.InputRules;
+import com.jandilog.judgment.domain.HoldReason;
+import com.jandilog.judgment.domain.JudgmentWeek;
+import com.jandilog.judgment.dto.GrassDay;
 import com.jandilog.judgment.dto.GrassSnapshot;
+import com.jandilog.judgment.repository.JudgmentSourceRepository;
 import com.jandilog.judgment.service.GrassCacheService;
 import com.jandilog.judgment.service.GrassCacheState;
+import com.jandilog.judgment.service.GrassFetchFailures;
 import com.jandilog.judgment.service.GrassHistoryCacheService;
 import com.jandilog.judgment.service.GrassViewFillService;
 import com.jandilog.member.domain.Member;
 import com.jandilog.member.domain.MemberStatus;
 import com.jandilog.member.repository.MemberRepository;
 import com.jandilog.profile.dto.ProfileGrass;
+import com.jandilog.profile.dto.ProfileGrassStatus;
 import com.jandilog.profile.dto.ProfileTeam;
 import com.jandilog.profile.dto.ProfileView;
 import com.jandilog.profile.dto.ProfileWarning;
@@ -36,6 +45,7 @@ import com.jandilog.warning.service.WarningRecalculationService;
 public class ProfileService {
 
 	private static final Logger log = LoggerFactory.getLogger(ProfileService.class);
+	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
 	private final MemberRepository memberRepository;
 	private final ProfileActivityRepository activityRepository;
@@ -44,11 +54,15 @@ public class ProfileService {
 	private final WarningRecalculationService recalculationService;
 	private final TeamReadModel teamReadModel;
 	private final GrassViewFillService grassViewFillService;
+	private final GrassFetchFailures grassFetchFailures;
+	private final JudgmentSourceRepository sourceRepository;
+	private final Clock clock;
 
 	public ProfileService(MemberRepository memberRepository, ProfileActivityRepository activityRepository,
 			GrassCacheService grassCacheService, GrassHistoryCacheService grassHistoryCacheService,
 			WarningRecalculationService recalculationService, TeamReadModel teamReadModel,
-			GrassViewFillService grassViewFillService) {
+			GrassViewFillService grassViewFillService, GrassFetchFailures grassFetchFailures,
+			JudgmentSourceRepository sourceRepository, Clock clock) {
 		this.memberRepository = memberRepository;
 		this.activityRepository = activityRepository;
 		this.grassCacheService = grassCacheService;
@@ -56,6 +70,9 @@ public class ProfileService {
 		this.recalculationService = recalculationService;
 		this.teamReadModel = teamReadModel;
 		this.grassViewFillService = grassViewFillService;
+		this.grassFetchFailures = grassFetchFailures;
+		this.sourceRepository = sourceRepository;
+		this.clock = clock;
 	}
 
 	// 없는 회원과 승인되지 않은 회원(승인 대기 · 거절)은 모두 없는 내용(E-53)으로 본다
@@ -89,6 +106,54 @@ public class ProfileService {
 			grassViewFillService.fillOwn(memberId);
 		}
 		return latestGrass(memberId);
+	}
+
+	// 잔디 상태용. 전체 이력 캐시가 확실히 없을 때만 채운다(Redis를 읽지 못하면 채우지 않음)
+	private void fillIfMine(ProfileView profile) {
+		if (profile.isMine() && grassHistoryCacheService.state(profile.id()) == GrassCacheState.ABSENT) {
+			grassViewFillService.fillOwn(profile.id());
+		}
+	}
+
+	// 잔디 상태 (PR-01 ⑦, E-08·E-32·E-39). 본인·타인이 같은 값이고 순서는 ProfileGrassStatus 주석대로다.
+	// 아이디 변경은 이 서버가 그 회원의 지금 아이디로 마지막에 부른 잔디 조회가 IDENTITY_MISMATCH였을 때만이다
+	public ProfileGrassStatus grassStatus(ProfileView profile) {
+		fillIfMine(profile);
+		long memberId = profile.id();
+		try {
+			if (grassFetchFailures.lastFailure(memberId, profile.githubLogin())
+					.filter(reason -> reason == HoldReason.IDENTITY_MISMATCH)
+					.isPresent()) {
+				return ProfileGrassStatus.IDENTITY_MISMATCH;
+			}
+			Optional<GrassSnapshot> twoWeeks = grassCacheService.findLatest(memberId);
+			Optional<GrassSnapshot> history = grassHistoryCacheService.find(memberId);
+			if (twoWeeks.isEmpty() && history.isEmpty()) {
+				return ProfileGrassStatus.NOT_LOADED;
+			}
+			LocalDate today = LocalDate.now(clock.withZone(KST));
+			int contributions = twoWeeks.map(GrassSnapshot::totalContributions)
+					.orElseGet(() -> recentContributions(history.get(), GrassCacheService.defaultFrom(today)));
+			return contributions == 0 && thisWeekRecordCount(memberId, today) > 0
+					? ProfileGrassStatus.CONTRIBUTIONS_HIDDEN
+					: ProfileGrassStatus.OK;
+		}
+		catch (DataAccessException e) {
+			log.warn("프로필 잔디 상태를 읽지 못했어요 memberId={} type={}", memberId, e.getClass().getSimpleName());
+			return ProfileGrassStatus.NOT_LOADED;
+		}
+	}
+
+	// 2주 캐시가 없을 때 전체 이력에서 같은 구간(지난 주 월요일~)의 기여 합
+	private static int recentContributions(GrassSnapshot history, LocalDate from) {
+		return history.days().stream().filter(day -> !day.date().isBefore(from)).mapToInt(GrassDay::count).sum();
+	}
+
+	// 주간 활동 배너와 같은 집계: 이번 주 기록글 수(post_index)
+	private int thisWeekRecordCount(long memberId, LocalDate today) {
+		LocalDate monday = JudgmentWeek.mondayOf(today);
+		return sourceRepository.countRecordPostsByDay(memberId, monday, monday.plusDays(6)).values().stream()
+				.mapToInt(Integer::intValue).sum();
 	}
 
 	// 캐시가 없거나 Redis를 읽지 못하면 null: 화면이 "잔디를 불러오지 못했어요"(E-32)를 보여준다

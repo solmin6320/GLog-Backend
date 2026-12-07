@@ -30,6 +30,7 @@ import org.springframework.data.redis.core.ValueOperations;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.jandilog.judgment.repository.JudgmentSourceRepository;
 import com.jandilog.judgment.service.GrassCacheService;
 import com.jandilog.judgment.service.GrassCacheState;
 import com.jandilog.judgment.service.GrassFetchFailures;
@@ -80,7 +81,8 @@ class ProfileGrassRedisFailureTest {
 		GrassHistoryCacheService history = new GrassHistoryCacheService(redis, historyClient, clock, objectMapper);
 		fill = mock(GrassViewFillService.class);
 		service = new ProfileService(mock(MemberRepository.class), mock(ProfileActivityRepository.class), grass,
-				history, mock(WarningRecalculationService.class), mock(TeamReadModel.class), fill);
+				history, mock(WarningRecalculationService.class), mock(TeamReadModel.class), fill,
+				new GrassFetchFailures(clock), mock(JudgmentSourceRepository.class), clock);
 	}
 
 	@AfterEach

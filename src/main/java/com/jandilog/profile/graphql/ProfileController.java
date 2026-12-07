@@ -11,6 +11,7 @@ import org.springframework.stereotype.Controller;
 
 import com.jandilog.common.security.AuthenticatedMember;
 import com.jandilog.profile.dto.ProfileGrass;
+import com.jandilog.profile.dto.ProfileGrassStatus;
 import com.jandilog.profile.dto.ProfileJudgmentPage;
 import com.jandilog.profile.dto.ProfileTeam;
 import com.jandilog.profile.dto.ProfileTeamWarnings;
@@ -55,6 +56,11 @@ public class ProfileController {
 	@SchemaMapping(typeName = "Profile", field = "grass")
 	public ProfileGrass grass(ProfileView profile) {
 		return profileService.grass(profile);
+	}
+
+	@SchemaMapping(typeName = "Profile", field = "grassStatus")
+	public ProfileGrassStatus grassStatus(ProfileView profile) {
+		return profileService.grassStatus(profile);
 	}
 
 	@SchemaMapping(typeName = "Profile", field = "warning")
