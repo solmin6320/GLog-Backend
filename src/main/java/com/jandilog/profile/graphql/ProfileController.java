@@ -21,7 +21,7 @@ import com.jandilog.profile.service.ProfileJudgmentHistoryService;
 import com.jandilog.profile.service.ProfileService;
 import com.jandilog.profile.service.ProfileTeamWarningService;
 
-// 프로필 조회 (PR-01, 기능명세서 8장). 사진 변경(S3 업로드)은 보류 중이라 여기에 없다.
+// 프로필 조회 (PR-01, 기능명세서 8장). 사진은 GitHub 프로필 사진만 쓴다(로그인 때 갱신, 업로드 없음).
 // 잔디 · 경고 · 팀별 경고 · 활동 수 · 판정 이력 · 소속 팀은 요청한 필드만 계산하도록 SchemaMapping으로 나눴다
 @Controller
 public class ProfileController {

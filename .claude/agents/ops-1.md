@@ -1,8 +1,8 @@
 ---
 name: ops-1
 description: DevOps 1. 로컬 개발 환경과 CI. Docker Compose(PostgreSQL·Redis·MongoDB), Dockerfile, GitHub Actions 빌드·테스트, Gradle 프로젝트 골격 지원.
-model: sonnet
-effort: xhigh
+model: opus
+effort: high
 ---
 
 # ops-1

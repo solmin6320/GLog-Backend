@@ -82,10 +82,18 @@ public class Member {
 		return member;
 	}
 
-// 로그인마다 GitHub 최신값으로 덮어쓴다 (DB명세서 1-1)
-	public void syncGithubProfile(String githubLogin, String nickname) {
+	// 로그인마다 GitHub 최신값으로 덮어쓴다 (DB명세서 1-1). 프로필 사진은 받은 값이 있을 때만 바꾼다
+	public void syncGithubProfile(String githubLogin, String nickname, String profileImageUrl) {
 		this.githubLogin = githubLogin;
 		this.nickname = nickname;
+		changeProfileImage(profileImageUrl);
+	}
+
+	// GitHub 프로필 사진 주소. null이면 기존 값을 그대로 둔다 (2026-12-05 사용자 결정)
+	public void changeProfileImage(String profileImageUrl) {
+		if (profileImageUrl != null) {
+			this.profileImageUrl = profileImageUrl;
+		}
 	}
 
 	public Long getId() {

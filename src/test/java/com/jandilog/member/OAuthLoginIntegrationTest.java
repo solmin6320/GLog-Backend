@@ -21,6 +21,7 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -93,6 +94,17 @@ class OAuthLoginIntegrationTest extends AuthIntegrationTest {
 
 	private LoginResult login(long githubId, String login, String name) {
 		return login(githubId, login, name, LoginClient.WEB);
+	}
+
+	private LoginResult loginWithAvatar(long githubId, String login, Object avatarUrl) {
+		Map<String, Object> attributes = new HashMap<>();
+		attributes.put("id", githubId);
+		attributes.put("login", login);
+		attributes.put("name", "홍길동");
+		if (avatarUrl != null) {
+			attributes.put("avatar_url", avatarUrl);
+		}
+		return loginWith(attributes, LoginClient.WEB);
 	}
 
 	@Test
@@ -343,7 +355,7 @@ class OAuthLoginIntegrationTest extends AuthIntegrationTest {
 			// 승인 대기로 읽은 엔티티를 쥔 채로, 같은 행이 승인(ACTIVE)된다
 			Member member = memberRepository.findById(id).orElseThrow();
 			jdbc.update("update member set status = 'ACTIVE' where id = ?", id);
-			member.syncGithubProfile("synced-login", "동기화");
+			member.syncGithubProfile("synced-login", "동기화", null);
 		});
 
 		MemberRow row = members.find(id).orElseThrow();
@@ -376,6 +388,77 @@ class OAuthLoginIntegrationTest extends AuthIntegrationTest {
 		} finally {
 			pool.shutdownNow();
 		}
+	}
+
+	// ----- GitHub 프로필 사진 (2026-12-05 사용자 결정) -----
+
+	private static final String AVATAR = "https://avatars.githubusercontent.com/u/583231?v=4";
+	private static final String NEW_AVATAR = "https://avatars.githubusercontent.com/u/583231?v=5";
+
+	@Test
+	void 첫_로그인은_GitHub_프로필_사진_주소를_저장한다() {
+		long githubId = members.nextGithubId();
+
+		LoginResult result = loginWithAvatar(githubId, "octocat", AVATAR);
+
+		assertThat(result.code()).isNotNull();
+		assertThat(members.findByGithubId(githubId).orElseThrow().profileImageUrl()).isEqualTo(AVATAR);
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = MemberStatus.class, names = {"PENDING", "ACTIVE"})
+	void 기존_회원은_로그인할_때_프로필_사진이_채워지고_바뀌면_갱신된다(MemberStatus status) {
+		long id = members.insert(status, MemberRole.MEMBER, members.uniqueLogin(), "옛 이름",
+				LocalDateTime.of(2026, 1, 2, 3, 4, 5), status == MemberStatus.ACTIVE ? LocalDateTime.of(2026, 1, 3, 0, 0) : null);
+		long githubId = members.find(id).orElseThrow().githubId();
+		assertThat(members.find(id).orElseThrow().profileImageUrl()).isNull();
+
+		loginWithAvatar(githubId, "octocat", AVATAR);
+		assertThat(members.find(id).orElseThrow().profileImageUrl()).isEqualTo(AVATAR);
+
+		loginWithAvatar(githubId, "octocat", NEW_AVATAR);
+		MemberRow row = members.find(id).orElseThrow();
+		assertThat(row.profileImageUrl()).isEqualTo(NEW_AVATAR);
+		assertThat(row.status()).isEqualTo(status);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"", "   ", "https://example.com/a.png", "http://avatars.githubusercontent.com/u/1",
+			"https://avatars.githubusercontent.com.evil.com/u/1", "https://avatars.githubusercontent.com/u/1\"x"})
+	void 잘못된_사진_주소로_재로그인하면_기존_사진을_덮어쓰지_않는다(String badUrl) {
+		long githubId = members.nextGithubId();
+		loginWithAvatar(githubId, "octocat", AVATAR);
+
+		LoginResult result = loginWithAvatar(githubId, "octocat", badUrl);
+
+		assertThat(result.code()).isNotNull();
+		assertThat(members.findByGithubId(githubId).orElseThrow().profileImageUrl()).isEqualTo(AVATAR);
+	}
+
+	@Test
+	void 사진_주소가_없거나_문자열이_아니면_기존_사진을_덮어쓰지_않는다() {
+		long githubId = members.nextGithubId();
+		loginWithAvatar(githubId, "octocat", AVATAR);
+
+		LoginResult missing = loginWithAvatar(githubId, "octocat", null);
+		LoginResult notString = loginWithAvatar(githubId, "octocat", 12345);
+
+		assertThat(missing.code()).isNotNull();
+		assertThat(notString.code()).isNotNull();
+		assertThat(members.findByGithubId(githubId).orElseThrow().profileImageUrl()).isEqualTo(AVATAR);
+	}
+
+	@Test
+	void 사진_주소가_512자를_넘어도_로그인은_되고_저장하지_않는다() {
+		long githubId = members.nextGithubId();
+		String tooLong = "https://avatars.githubusercontent.com/u/" + "1".repeat(480);
+
+		LoginResult result = loginWithAvatar(githubId, "octocat", tooLong);
+
+		assertThat(tooLong.length()).isGreaterThan(512);
+		assertThat(result.error()).isNull();
+		assertThat(result.code()).isNotNull();
+		assertThat(members.findByGithubId(githubId).orElseThrow().profileImageUrl()).isNull();
 	}
 
 }

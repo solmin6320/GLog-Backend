@@ -1,8 +1,8 @@
 ---
 name: sec-2
 description: 보안 담당 2. 설정·시크릿·의존성·예외 처리·데이터 노출을 점검한다. 설정 파일, 의존성, 배포 파일 변경 후 호출.
-model: sonnet
-effort: xhigh
+model: opus
+effort: high
 ---
 
 # sec-2

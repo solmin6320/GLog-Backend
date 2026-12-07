@@ -21,12 +21,12 @@ public class SystemNoticeService {
 	static final String TITLE = "잔디 인정 규칙";
 	// 기능명세서 4장 표 6줄 그대로 ("항목: 규칙")
 	static final String CONTENT = String.join("\n",
-			"기본 브랜치: 기본 브랜치(main)에 들어간 커밋만 잔디에 표시된다",
-			"브랜치 작업: 다른 브랜치의 커밋은 머지되기 전까지 표시되지 않는다",
-			"스쿼시 머지: 여러 날의 작업이 머지한 하루로 합쳐진다",
-			"포크 레포: 포크한 레포의 커밋은 표시되지 않는다",
-			"비공개 레포: GitHub 설정에서 비공개 기여 표시를 켜야 반영된다",
-			"PR · 이슈: PR과 이슈 작성도 잔디 1칸으로 인정된다");
+			"기본 브랜치: 기본 브랜치(main)에 들어간 커밋만 잔디에 표시돼요.",
+			"브랜치 작업: 다른 브랜치의 커밋은 머지되기 전까지 표시되지 않아요.",
+			"스쿼시 머지: 여러 날의 작업이 머지한 하루로 합쳐져요.",
+			"포크 레포: 포크한 레포의 커밋은 표시되지 않아요.",
+			"비공개 레포: GitHub 설정에서 비공개 기여 표시를 켜야 반영돼요.",
+			"PR · 이슈: PR과 이슈 작성도 기여 1회로 인정돼요.");
 
 	private static final Logger log = LoggerFactory.getLogger(SystemNoticeService.class);
 

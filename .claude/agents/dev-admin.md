@@ -1,8 +1,8 @@
 ---
 name: dev-admin
 description: 기능 개발 4. 면제·정정(미리보기 포함), 프로필(S3 업로드), 관리자 기능 6개 대메뉴. 기획서 역할 C의 나머지 영역.
-model: sonnet
-effort: xhigh
+model: opus
+effort: high
 ---
 
 # dev-admin
