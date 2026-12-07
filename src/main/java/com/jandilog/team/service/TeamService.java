@@ -114,14 +114,20 @@ public class TeamService {
 	@Transactional(readOnly = true)
 	public TeamResponse get(long viewerId, long teamId) {
 		Team team = access.requireAlive(teamId);
-		return response(team, viewerId, access.requireJoinedAtOrAdmin(teamId, viewerId));
+		LocalDateTime joinedAt = access.requireJoinedAtOrAdmin(teamId, viewerId);
+		if (joinedAt == null) {
+			access.logAdminUse("팀 정보 조회", viewerId, teamId, null);
+		}
+		return response(team, viewerId, joinedAt);
 	}
 
 	// 팀원 목록: 팀장이 맨 앞, 나머지는 참가한 순서. 그 팀의 팀원·팀장과 시스템 관리자만. 커서 기반 20개 (Q-06)
 	@Transactional(readOnly = true)
 	public CursorPage<TeamMemberResponse> members(long viewerId, long teamId, String cursor) {
 		Team team = access.requireAlive(teamId);
-		access.requireMemberOrAdmin(teamId, viewerId);
+		if (access.requireMemberOrAdmin(teamId, viewerId)) {
+			access.logAdminUse("팀원 목록 조회", viewerId, teamId, null);
+		}
 		TeamCursor after = TeamCursor.parse(cursor);
 
 		// 한 건 더 읽어서 다음 페이지가 있는지 판단한다. 팀장은 첫 페이지에만 나온다

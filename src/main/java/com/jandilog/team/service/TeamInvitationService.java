@@ -95,7 +95,9 @@ public class TeamInvitationService {
 	@Transactional(readOnly = true)
 	public CursorPage<SentInvitationResponse> sent(long actorId, long teamId, String cursor) {
 		Team team = access.requireAlive(teamId);
-		access.requireLeaderOrAdmin(team, actorId);
+		if (access.requireLeaderOrAdmin(team, actorId)) {
+			access.logAdminUse("보낸 초대 조회", actorId, teamId, null);
+		}
 		TeamCursor after = TeamCursor.parse(cursor);
 
 		List<TeamInvitation> rows = after == null
