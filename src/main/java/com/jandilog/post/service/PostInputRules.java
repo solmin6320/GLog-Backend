@@ -23,6 +23,8 @@ final class PostInputRules {
 	// 필수 항목 항목당 5000자, 관련 커밋 링크 5개 (사용자 확정 2026-10-06)
 	static final int SECTION_MAX_LENGTH = 5000;
 	static final int COMMIT_URLS_MAX_COUNT = 5;
+	// 정리 전 입력 목록의 길이 상한. 명세 상한 5개의 두 배까지는 빈 값·중복이 섞여도 받아 주고, 넘으면 정리 전에 거부한다
+	static final int RAW_LIST_MAX_SIZE = 10;
 	// BD-03 ⑫ 댓글 1~500자 (제안)
 	static final int COMMENT_MAX_LENGTH = 500;
 	// E-61, E-63 검색어 2자 이상 50자 이하
@@ -64,6 +66,7 @@ final class PostInputRules {
 
 	// 앞뒤 공백을 지우고 소문자로 통일해 같은 태그가 갈라지지 않게 한다. 빈 태그와 중복은 버린다
 	static List<String> tags(List<String> raw) {
+		requireRawSize(raw);
 		LinkedHashSet<String> tags = new LinkedHashSet<>();
 		if (raw != null) {
 			for (String value : raw) {
@@ -92,6 +95,7 @@ final class PostInputRules {
 	}
 
 	static List<String> commitUrls(List<String> raw) {
+		requireRawSize(raw);
 		LinkedHashSet<String> urls = new LinkedHashSet<>();
 		if (raw != null) {
 			for (String value : raw) {
@@ -110,6 +114,12 @@ final class PostInputRules {
 			}
 		}
 		return new ArrayList<>(urls);
+	}
+
+	private static void requireRawSize(List<String> raw) {
+		if (raw != null && raw.size() > RAW_LIST_MAX_SIZE) {
+			throw new ApiException(ErrorCode.INVALID_INPUT);
+		}
 	}
 
 	// 팀 연결은 id만 읽는다. 소속·삭제 여부 검증은 PostService가 TeamAccessService로 한다

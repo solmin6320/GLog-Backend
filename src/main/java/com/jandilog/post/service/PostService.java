@@ -12,6 +12,8 @@ import org.bson.types.ObjectId;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
@@ -43,13 +45,15 @@ public class PostService {
 	private final PostRepository postRepository;
 	private final PostIndexService postIndexService;
 	private final TeamAccessService teamAccess;
+	private final TransactionTemplate transaction;
 	private final Clock clock;
 
 	public PostService(PostRepository postRepository, PostIndexService postIndexService,
-			TeamAccessService teamAccess, Clock clock) {
+			TeamAccessService teamAccess, PlatformTransactionManager transactionManager, Clock clock) {
 		this.postRepository = postRepository;
 		this.postIndexService = postIndexService;
 		this.teamAccess = teamAccess;
+		this.transaction = new TransactionTemplate(transactionManager);
 		this.clock = clock;
 	}
 
@@ -81,7 +85,25 @@ public class PostService {
 
 	// 수정해도 작성일·종류는 그대로이고, 기록글 여부는 새 본문 기준으로 다시 계산한다 (Q-11).
 	// 작성자 본인 또는 그 글이 연결된 팀의 현재 팀장이 고칠 수 있다 (기능명세서 2장, BD-04)
+	// 같은 글의 수정은 post_index 행 잠금 안에서 읽고 쓴다. 동시 수정이 Mongo와 is_record를 서로 다른 순서로 쓰지 않게 한다
 	public PostResponse update(long memberId, String postId, UpdatePostInput input) {
+		String mongoPostId = parseId(postId).toHexString();
+		Edit edit = new Edit();
+		try {
+			return transaction.execute(status -> {
+				postIndexService.lockForEdit(mongoPostId);
+				return updateLocked(memberId, postId, input, edit);
+			});
+		} catch (RuntimeException e) {
+			// 커밋 실패처럼 잠금 안에서 되돌리지 못한 경우
+			if (edit.previous != null && !edit.undone) {
+				undoUpdate(edit.previous);
+			}
+			throw e;
+		}
+	}
+
+	private PostResponse updateLocked(long memberId, String postId, UpdatePostInput input, Edit edit) {
 		Post current = loadAlive(postId);
 		requireEditor(current, memberId);
 
@@ -97,13 +119,21 @@ public class PostService {
 		if (previous.isEmpty()) {
 			throw new ApiException(ErrorCode.POST_DELETED);
 		}
+		edit.previous = previous.get();
 		try {
 			postIndexService.sync(replacement);
 		} catch (RuntimeException e) {
-			undoUpdate(previous.get());
+			undoUpdate(edit.previous);
+			edit.undone = true;
 			throw e;
 		}
 		return PostResponse.from(replacement);
+	}
+
+	// 수정 중 바꾸기 전 글과 되돌림 여부
+	private static final class Edit {
+		private Post previous;
+		private boolean undone;
 	}
 
 	// 소프트 삭제: Mongo deletedAt 먼저, post_index.deleted_at 나중

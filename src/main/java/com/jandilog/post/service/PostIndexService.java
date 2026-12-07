@@ -29,6 +29,12 @@ public class PostIndexService {
 				post.getType(), post.isRecord(), post.writtenLocalDate(), LocalDateTime.now(clock)));
 	}
 
+	// 수정 전에 그 글의 post_index 행을 잠근다. 색인이 빠진 글은 잠글 행이 없어 그대로 지나간다
+	@Transactional
+	public void lockForEdit(String mongoPostId) {
+		postIndexRepository.findByMongoPostIdForUpdate(mongoPostId);
+	}
+
 	// 수정: 기록글 여부와 팀 연결을 다시 적는다. 작성일은 그대로. 색인이 빠져 있던 글은 이때 채운다
 	@Transactional
 	public void sync(Post post) {
