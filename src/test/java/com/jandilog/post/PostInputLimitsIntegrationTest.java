@@ -3,6 +3,7 @@ package com.jandilog.post;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -128,6 +129,21 @@ class PostInputLimitsIntegrationTest extends AuthIntegrationTest {
 	}
 
 	// ----- 작성 -----
+
+	@Test
+	void 태그나_커밋_링크_목록이_11개를_넘으면_정리_전에_INVALID_INPUT이고_저장되지_않는다() {
+		String id = createdId(create(troubleshooting("문제", "원인", "해결", List.of())));
+		long saved = postCount();
+		Map<String, Object> manyUrls = troubleshooting("문제", "원인", "해결", Collections.nCopies(11, commitUrls(1).get(0)));
+		Map<String, Object> manyTags = troubleshooting("문제", "원인", "해결", List.of());
+		manyTags.put("tags", Collections.nCopies(11, "redis"));
+
+		assertRejected(create(manyUrls), ErrorCode.INVALID_INPUT);
+		assertRejected(create(manyTags), ErrorCode.INVALID_INPUT);
+		assertRejected(update(id, editOf(manyUrls)), ErrorCode.INVALID_INPUT);
+		assertRejected(update(id, editOf(manyTags)), ErrorCode.INVALID_INPUT);
+		assertThat(postCount()).isEqualTo(saved);
+	}
 
 	@Test
 	void 작성할_때_항목이_5000자면_저장되고_5001자면_항목별_오류로_저장되지_않는다() {
