@@ -483,4 +483,31 @@ class AdminBootstrapIntegrationTest extends AuthIntegrationTest {
 		assertThat(adminLogs().get(0)).contains("memberId=" + listedRow().id()).doesNotContain(result.code());
 	}
 
+	// ----- GitHub 프로필 사진 (2026-12-05 사용자 결정) -----
+
+	@Test
+	void 목록의_새_회원도_첫_로그인에서_프로필_사진을_저장한다() {
+		String avatar = "https://avatars.githubusercontent.com/u/7100000000001?v=4";
+
+		driver.loginWithAvatar(LISTED, "octocat", "홍길동", avatar, LoginClient.WEB);
+
+		MemberRow row = listedRow();
+		assertActiveAdmin(row, NOW_KST);
+		assertThat(row.profileImageUrl()).isEqualTo(avatar);
+	}
+
+	@Test
+	void 목록의_기존_회원이_승격될_때도_프로필_사진을_저장한다() {
+		long id = insertListed(MemberStatus.PENDING, MemberRole.MEMBER, null);
+		String avatar = "https://avatars.githubusercontent.com/u/7100000000001?v=4";
+
+		LoginResult result = driver.loginWithAvatar(LISTED, "octocat", "홍길동", avatar, LoginClient.WEB);
+
+		MemberRow row = members.find(id).orElseThrow();
+		assertActiveAdmin(row, NOW_KST);
+		assertThat(row.profileImageUrl()).isEqualTo(avatar);
+		assertThat(row.githubLogin()).isEqualTo("octocat");
+		assertThat(result.code()).isNotNull();
+	}
+
 }

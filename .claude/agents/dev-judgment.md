@@ -1,8 +1,8 @@
 ---
 name: dev-judgment
 description: 기능 개발 3. 잔디 조회·캐시, 주간 판정 스케줄러, 경고·벌칙, 재계산. 기획서 역할 C의 핵심 영역.
-model: sonnet
-effort: xhigh
+model: opus
+effort: high
 ---
 
 # dev-judgment

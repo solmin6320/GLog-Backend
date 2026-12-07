@@ -89,17 +89,16 @@ class SystemNoticeServiceTest {
 	}
 
 	@Test
-	void 공지_내용은_기능명세서_4장_잔디_인정_규칙_6줄이다() {
+	void 공지_내용은_기능명세서_4장_잔디_인정_규칙_6줄_해요체다() {
 		String content = SystemNoticeService.CONTENT;
 
-		assertThat(content.split("\n")).hasSize(6);
-		assertThat(content)
-				.contains("기본 브랜치(main)에 들어간 커밋만 잔디에 표시된다")
-				.contains("다른 브랜치의 커밋은 머지되기 전까지 표시되지 않는다")
-				.contains("여러 날의 작업이 머지한 하루로 합쳐진다")
-				.contains("포크한 레포의 커밋은 표시되지 않는다")
-				.contains("GitHub 설정에서 비공개 기여 표시를 켜야 반영된다")
-				.contains("PR과 이슈 작성도 잔디 1칸으로 인정된다");
+		assertThat(content.split("\n")).containsExactly(
+				"기본 브랜치: 기본 브랜치(main)에 들어간 커밋만 잔디에 표시돼요.",
+				"브랜치 작업: 다른 브랜치의 커밋은 머지되기 전까지 표시되지 않아요.",
+				"스쿼시 머지: 여러 날의 작업이 머지한 하루로 합쳐져요.",
+				"포크 레포: 포크한 레포의 커밋은 표시되지 않아요.",
+				"비공개 레포: GitHub 설정에서 비공개 기여 표시를 켜야 반영돼요.",
+				"PR · 이슈: PR과 이슈 작성도 기여 1회로 인정돼요.");
 		assertThat(SystemNoticeService.TITLE).isEqualTo("잔디 인정 규칙");
 	}
 

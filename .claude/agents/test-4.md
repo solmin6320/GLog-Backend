@@ -1,8 +1,8 @@
 ---
 name: test-4
 description: 테스트 담당 4 (단위+통합). 경고·면제·정정·관리자 영역 테스트.
-model: sonnet
-effort: xhigh
+model: opus
+effort: high
 ---
 
 # test-4
