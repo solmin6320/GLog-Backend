@@ -18,7 +18,6 @@ import com.jandilog.judgment.domain.JudgmentCalculator;
 import com.jandilog.judgment.domain.JudgmentInput;
 import com.jandilog.judgment.domain.JudgmentResult;
 import com.jandilog.judgment.domain.JudgmentTeam;
-import com.jandilog.judgment.domain.JudgmentWeek;
 import com.jandilog.judgment.domain.WeeklyJudgment;
 import com.jandilog.judgment.dto.GrassSnapshot;
 import com.jandilog.judgment.repository.JudgmentSourceRepository;
@@ -70,11 +69,11 @@ public class MemberJudgmentService {
 		}
 		Member member = memberRepository.findById(memberId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
 
-		// 소속은 주 종료 시각 스냅샷 (Q-04). 보류 재실행은 처음 박아둔 스냅샷을 그대로 쓴다
+		// 소속은 그 주에 하루라도 속했던 팀 (Q-04, 2026-12-09 변경). 보류 재실행은 처음 박아둔 스냅샷을 그대로 쓴다
 		Set<Long> teamIds = existing != null
 				? teamRepository.findByJudgmentId(existing.getId()).stream().map(JudgmentTeam::getTeamId)
 						.collect(Collectors.toSet())
-				: sourceRepository.findTeamIdsAt(memberId, JudgmentWeek.endExclusive(weekStart).minusSeconds(1));
+				: sourceRepository.findTeamIdsDuringWeek(memberId, weekStart);
 		Map<LocalDate, Integer> recordPosts = sourceRepository.countRecordPostsByDay(memberId, weekStart,
 				weekStart.plusDays(6));
 
@@ -97,7 +96,7 @@ public class MemberJudgmentService {
 		if (result.skipReason() != null) {
 			return result;
 		}
-		JudgmentInput latest = new JudgmentInput(input.weekStart(), input.teamIdsAtWeekEnd(), input.firstTeamJoinedAt(),
+		JudgmentInput latest = new JudgmentInput(input.weekStart(), input.teamIdsInWeek(), input.firstTeamJoinedAt(),
 				sourceRepository.isExemptionPeriod(input.weekStart()),
 				sourceRepository.hasApprovedPersonalExemption(memberId, input.weekStart()), input.grass(),
 				input.recordPostCounts());

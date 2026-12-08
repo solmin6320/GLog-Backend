@@ -65,7 +65,7 @@ public class JudgmentRecordService {
 		this.teamWarningService = teamWarningService;
 	}
 
-	// snapshotTeamIds: 주 종료 시각 소속 스냅샷. 처음 저장할 때만 쓰고 보류 재실행에서는 저장된 스냅샷을 그대로 쓴다
+	// snapshotTeamIds: 그 주에 하루라도 속했던 팀 스냅샷. 처음 저장할 때만 쓰고 보류 재실행에서는 저장된 스냅샷을 그대로 쓴다
 	@Transactional
 	public Outcome record(long memberId, LocalDate weekStart, JudgmentResult result, Set<Long> snapshotTeamIds) {
 		return record(memberId, weekStart, result, snapshotTeamIds, false);
@@ -120,7 +120,7 @@ public class JudgmentRecordService {
 		return new Outcome(type, judgment);
 	}
 
-	// 미달이면 경고 1개(사람당 1개)를 부여하고 스냅샷 소속 팀 전부를 카테고리로 붙인다 (E-38)
+	// 미달이면 경고 1개(사람당 1개)를 부여하고 스냅샷 팀 전부를 카테고리로 붙인다 (E-38)
 	private void grantWarning(WeeklyJudgment judgment, JudgmentResult result) {
 		if (warningRepository.findByMemberIdAndWeekStart(judgment.getMemberId(), judgment.getWeekStart()).isPresent()) {
 			return;
@@ -135,9 +135,8 @@ public class JudgmentRecordService {
 		for (JudgmentTeam team : teams) {
 			categories.add(warningTeamRepository.save(WarningTeam.of(warning.getId(), team.getTeamId())));
 		}
-		// 주가 끝난 뒤 판정 전에 추방·팀 삭제가 있었으면 그 카테고리를 뺀다
-		teamWarningService.applyTeamChangesSince(warning, categories,
-				JudgmentWeek.endExclusive(judgment.getWeekStart()).minusSeconds(1));
+		// 그 주가 시작된 뒤 판정 전까지 추방·팀 삭제가 있었으면 그 카테고리를 뺀다
+		teamWarningService.applyTeamChangesSince(warning, categories, JudgmentWeek.start(judgment.getWeekStart()));
 	}
 
 }

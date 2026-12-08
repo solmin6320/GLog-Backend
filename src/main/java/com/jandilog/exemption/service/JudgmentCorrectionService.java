@@ -175,7 +175,7 @@ public class JudgmentCorrectionService {
 		List<Long> teamIds = judgmentTeamRepository.findByJudgmentId(judgment.getId()).stream()
 				.map(JudgmentTeam::getTeamId).toList();
 		return teamWarningService.wouldRemoveAllCategories(judgment.getMemberId(), teamIds,
-				JudgmentWeek.endExclusive(judgment.getWeekStart()).minusSeconds(1));
+				JudgmentWeek.start(judgment.getWeekStart()));
 	}
 
 	// 미달로 정정하면 그 주 경고를 부여한다 (E-49). 이미 레코드가 있으면(삭제 표시 포함) 새로 만들지 않는다:
@@ -191,9 +191,8 @@ public class JudgmentCorrectionService {
 		for (JudgmentTeam team : teams) {
 			categories.add(warningTeamRepository.save(WarningTeam.of(warning.getId(), team.getTeamId())));
 		}
-		// 그 주가 끝난 뒤 추방·팀 삭제로 빠졌을 카테고리는 빼고, 남은 팀이 없으면 삭제 표시로 둔다
-		teamWarningService.applyTeamChangesSince(warning, categories,
-				JudgmentWeek.endExclusive(judgment.getWeekStart()).minusSeconds(1));
+		// 그 주가 시작된 뒤 추방·팀 삭제로 빠졌을 카테고리는 빼고, 남은 팀이 없으면 삭제 표시로 둔다
+		teamWarningService.applyTeamChangesSince(warning, categories, JudgmentWeek.start(judgment.getWeekStart()));
 	}
 
 }

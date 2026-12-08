@@ -18,8 +18,10 @@ import com.jandilog.team.domain.Team;
 import com.jandilog.team.domain.TeamLeaveType;
 import com.jandilog.team.domain.TeamMember;
 import com.jandilog.team.dto.TeamResponse;
+import com.jandilog.team.repository.TeamInvitationRepository;
 import com.jandilog.team.repository.TeamMemberRepository;
 import com.jandilog.team.repository.TeamRepository;
+import com.jandilog.team.repository.TeamWarningRepository;
 
 // 팀원 추방·자진 탈퇴·팀장 위임·팀 삭제 (기능명세서 2·6장, 화면설계서 TM-05·TM-06, E-19~E-22).
 // 모두 팀 행 잠금부터 잡는다. 경고를 바꾸는 흐름(추방·팀 삭제)은 그 안에서 회원 행을 잠그고 재계산까지 같은 트랜잭션으로 끝낸다
@@ -32,6 +34,8 @@ public class TeamLeaveService {
 
 	private final TeamRepository teamRepository;
 	private final TeamMemberRepository teamMemberRepository;
+	private final TeamInvitationRepository invitationRepository;
+	private final TeamWarningRepository teamWarningRepository;
 	private final TeamAccessService access;
 	private final TeamService teamService;
 	private final TeamBanService banService;
@@ -41,11 +45,14 @@ public class TeamLeaveService {
 	private final Clock clock;
 
 	public TeamLeaveService(TeamRepository teamRepository, TeamMemberRepository teamMemberRepository,
+			TeamInvitationRepository invitationRepository, TeamWarningRepository teamWarningRepository,
 			TeamAccessService access, TeamService teamService, TeamBanService banService,
 			TeamWarningService warningService, TeamPostLinkService postLinkService,
 			AdminActionLogRepository actionLogRepository, Clock clock) {
 		this.teamRepository = teamRepository;
 		this.teamMemberRepository = teamMemberRepository;
+		this.invitationRepository = invitationRepository;
+		this.teamWarningRepository = teamWarningRepository;
 		this.access = access;
 		this.teamService = teamService;
 		this.banService = banService;
@@ -103,6 +110,8 @@ public class TeamLeaveService {
 
 		target.leave(now, TeamLeaveType.KICKED);
 		teamMemberRepository.flush();
+		// 추방 전에 보낸 대기 중 아이디 초대는 닫는다. 다시 부르려면 새로 초대한다 (S2-05)
+		invitationRepository.deletePending(teamId, targetId);
 		warningService.removeCategoryOnKick(targetId, teamId, now);
 		// 관리자 권한으로 추방했으면 같은 트랜잭션에 기록한다 (대상은 끝난 소속 행). Redis 앞에 둬서 DB 실패가 키를 남기지 않게 한다
 		if (asAdmin) {
@@ -117,11 +126,15 @@ public class TeamLeaveService {
 
 	// 팀 삭제(팀장 또는 시스템 관리자): 팀 행은 deleted_at만 찍고 남긴다. 소속은 TEAM_DELETED로 닫고,
 	// 경고 카테고리를 빼고, 글의 팀 연결은 Mongo·post_index 모두 끊는다 (DB명세서 4-4, E-21·E-22).
-	// 대기 중인 초대는 그대로 두고, 수락 시점에 E-18로 정리한다
+	// 대기 중인 초대는 그대로 두고, 수락 시점에 E-18로 정리한다.
+	// 이 팀 카테고리의 유효 경고가 남아 있으면 팀장은 지울 수 없고 시스템 관리자만 지운다 (S2-06)
 	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public void delete(long actorId, long teamId) {
 		Team team = access.requireAliveForUpdate(teamId);
 		boolean asAdmin = access.requireLeaderOrAdmin(team, actorId);
+		if (!asAdmin && teamWarningRepository.existsValidWarningOfTeam(teamId) && !access.isAdmin(actorId)) {
+			throw new ApiException(ErrorCode.CONFLICT);
+		}
 		LocalDateTime now = now();
 
 		team.markDeleted(now);

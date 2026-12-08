@@ -54,7 +54,8 @@ public class TeamWarningService {
 		this.teamMemberRepository = teamMemberRepository;
 	}
 
-	// 소속 스냅샷 시각(snapshotAt) 뒤에 만든 경고(월요일 판정 전 변동, 보류 재실행, 기동 시 보충, 미달 정정)에 그 사이 팀 변동을 반영한다.
+	// snapshotAt(판정 주 시작 시각) 뒤에 만든 경고(정기 판정, 보류 재실행, 기동 시 보충, 미달 정정)에 그 사이 팀 변동을 반영한다.
+	// 주 중간 추방·팀 삭제도 여기서 빠진다. 자진 탈퇴한 팀은 남는다.
 	// 경고가 그때 있었다면 추방·팀 삭제가 뺐을 카테고리를 빼고, 아이디 재초대 복귀가 되살렸을 카테고리는 남긴다.
 	// 남은 카테고리가 없으면 마지막으로 뺀 사유와 시각으로 소프트 삭제한다. 호출한 쪽이 회원 락을 잡은 트랜잭션 안에서 부른다
 	@Transactional(propagation = Propagation.MANDATORY)

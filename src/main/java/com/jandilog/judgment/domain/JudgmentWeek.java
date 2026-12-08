@@ -19,6 +19,11 @@ public final class JudgmentWeek {
 		return date.getDayOfWeek() == DayOfWeek.MONDAY;
 	}
 
+	// 주가 시작하는 순간(월요일 00:00)
+	public static LocalDateTime start(LocalDate weekStart) {
+		return weekStart.atStartOfDay();
+	}
+
 	// 주가 끝나는 순간(다음 주 월요일 00:00). 이 시각 직전이 일요일 23:59:59다
 	public static LocalDateTime endExclusive(LocalDate weekStart) {
 		return weekStart.plusDays(7).atStartOfDay();
