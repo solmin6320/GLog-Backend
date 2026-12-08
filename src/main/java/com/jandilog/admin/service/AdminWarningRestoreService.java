@@ -127,7 +127,8 @@ public class AdminWarningRestoreService {
 	public AdminRestoredWarning restore(long adminId, String warningId) {
 		long id = InputRules.id(warningId);
 		long memberId = queryRepository.findMemberIdById(id).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
-		recalculationService.lockMember(memberId);
+		// 행동 기록의 관리자 FK도 쓰므로 대상과 관리자 행을 id 오름차순으로 함께 잠근다
+		recalculationService.lockMembers(List.of(memberId, adminId));
 		Warning warning = warningRepository.findById(id).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
 		if (warning.isAlive()) {
 			throw new ApiException(ErrorCode.ALREADY_HANDLED);
