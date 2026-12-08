@@ -1,0 +1,56 @@
+# 운영 EC2 구성: 앱과 Caddy만 둔다. DB는 RDS PostgreSQL·ElastiCache Valkey·MongoDB Atlas(모두 서울)를 쓴다
+# 실행(저장소 루트에서): docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env up -d --build
+# 보안 그룹은 SSH(관리자 IP)·80·443만 연다. 앱 8080은 호스트에 열지 않고 Caddy만 붙는다
+name: jandilog
+
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: jandilog-backend:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SERVER_PORT: "8080"
+      # 힙은 768MB 안쪽. 컨테이너 메모리 상한(mem_limit)은 힙 + 메타스페이스·스레드 여유
+      JAVA_OPTS: ${JAVA_OPTS:--Xms256m -Xmx768m}
+    expose:
+      - "8080"
+    mem_limit: 1200m
+    # 로그 파일이 디스크를 채우지 않게 순환한다 (S2-07)
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  caddy:
+    build:
+      context: ./caddy
+    image: jandilog-caddy:latest
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?deploy/.env에 DOMAIN이 필요해요}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # 발급한 인증서를 재시작 뒤에도 쓴다
+      - caddy_data:/data
+      - caddy_config:/config
+    mem_limit: 256m
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+volumes:
+  caddy_data:
+  caddy_config:
