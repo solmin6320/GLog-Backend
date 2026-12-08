@@ -65,22 +65,29 @@ public class PostService {
 		List<String> tags = PostInputRules.tags(input.tags());
 		List<String> commitUrls = PostInputRules.commitUrls(input.commitUrls());
 		Long teamId = PostInputRules.teamId(input.teamId());
-		// 지금 내가 소속인 삭제되지 않은 팀만 연결할 수 있다
-		teamAccess.requireLinkable(teamId, memberId);
 
 		Instant now = now();
 		// ObjectId 시각을 서버 시계에 맞춰 _id 순서와 createdAt 순서가 같게 한다
 		Post post = Post.create(new ObjectId(Date.from(now)), memberId, teamId, type, title, sections, tags, commitUrls,
 				LocalDate.now(clock), now);
 
-		postRepository.insert(post);
+		// 팀 행 잠금을 쥔 채 Mongo와 post_index를 쓴다. 팀 삭제는 이 트랜잭션이 끝난 뒤 이 글까지 연결을 끊는다 (S2-01)
+		boolean[] inserted = {false};
 		try {
-			postIndexService.register(post);
+			return transaction.execute(status -> {
+				// 지금 내가 소속인 삭제되지 않은 팀만 연결할 수 있다
+				teamAccess.requireLinkable(teamId, memberId);
+				postRepository.insert(post);
+				inserted[0] = true;
+				postIndexService.register(post);
+				return PostResponse.from(post);
+			});
 		} catch (RuntimeException e) {
-			undoCreate(post);
+			if (inserted[0]) {
+				undoCreate(post);
+			}
 			throw e;
 		}
-		return PostResponse.from(post);
 	}
 
 	// 수정해도 작성일·종류는 그대로이고, 기록글 여부는 새 본문 기준으로 다시 계산한다 (Q-11).
@@ -91,6 +98,8 @@ public class PostService {
 		Edit edit = new Edit();
 		try {
 			return transaction.execute(status -> {
+				// 새로 연결할 수 있는 팀 행을 글 색인보다 먼저 잠근다 (S2-01)
+				teamAccess.lockForLink(requestedTeamId(input));
 				postIndexService.lockForEdit(mongoPostId);
 				return updateLocked(memberId, postId, input, edit);
 			});
@@ -159,7 +168,7 @@ public class PostService {
 
 	// 최신순 커서 기반 20개. 검색어는 2~50자(E-61, E-63), 태그는 정확히 일치하는 글만
 	public PostPageResponse list(PostType type, String tag, String query, String cursor) {
-		PostSearchCondition condition = new PostSearchCondition(type, PostInputRules.normalizeTag(tag),
+		PostSearchCondition condition = new PostSearchCondition(type, PostInputRules.tagFilter(tag),
 				PostInputRules.searchTerms(query));
 		ObjectId after = decodeCursor(cursor);
 
@@ -224,6 +233,15 @@ public class PostService {
 	}
 
 	// 수정 뒤의 팀 연결. 작성자는 입력대로 바꿀 수 있고, 팀장은 남의 글의 팀 연결을 바꾸지 못한다
+	// 잠금용으로만 읽는 입력의 팀 id. 형식이 틀리면 null이고 오류는 teamIdAfterEdit가 낸다
+	private static Long requestedTeamId(UpdatePostInput input) {
+		try {
+			return PostInputRules.teamId(input.teamId());
+		} catch (ApiException e) {
+			return null;
+		}
+	}
+
 	private Long teamIdAfterEdit(Post current, long memberId, UpdatePostInput input) {
 		if (!isAuthor(current, memberId)) {
 			// 입력의 teamId는 읽지 않고 기존 연결을 유지한다 (BD-04 ⑨ 비활성)

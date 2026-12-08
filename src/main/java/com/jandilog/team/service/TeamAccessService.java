@@ -6,6 +6,8 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
@@ -116,6 +118,14 @@ public class TeamAccessService {
 		log.info("관리자 팀 기능 사용: action={}, adminId={}, teamId={}, targetId={}", action, adminId, teamId, targetId);
 	}
 
+	// 글 수정 전에 입력의 팀 행을 FOR SHARE로 먼저 잠근다. 잠금 순서를 팀 → 글 색인 → 회원으로 맞춘다
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void lockForLink(Long teamId) {
+		if (teamId != null) {
+			teamRepository.findByIdForShare(teamId);
+		}
+	}
+
 	// 글·댓글 수정용 팀장 권한: 연결된 팀이 삭제되지 않았고 내가 지금 그 팀의 팀장일 때만 true (기능명세서 2장, BD-03·BD-04).
 	// 연결이 없거나 팀이 삭제됐으면 권한도 없고, 위임으로 팀장이 바뀌면 읽는 시점의 새 팀장에게 옮겨간다
 	public boolean isLeaderOfAliveTeam(Long teamId, long memberId) {
@@ -123,12 +133,15 @@ public class TeamAccessService {
 				.map(team -> team.isLeader(memberId)).orElse(false);
 	}
 
-	// 글에 연결하는 팀: 지금 내가 소속인 삭제되지 않은 팀만 (기능명세서 2장·3장, E-23과 같은 쪽의 입력 검증)
+	// 글에 연결하는 팀: 지금 내가 소속인 삭제되지 않은 팀만 (기능명세서 2장·3장, E-23과 같은 쪽의 입력 검증).
+	// 팀 행을 FOR SHARE로 잠근 뒤 확인한다. 팀 삭제(FOR UPDATE)와 겹치면 한쪽이 커밋될 때까지 기다려
+	// 삭제된 팀에 글이 연결된 채 남지 않는다 (S2-01). 글 저장과 같은 트랜잭션 안에서 부른다
+	@Transactional(propagation = Propagation.MANDATORY)
 	public void requireLinkable(Long teamId, long memberId) {
 		if (teamId == null) {
 			return;
 		}
-		Optional<Team> team = teamRepository.findById(teamId).filter(t -> !t.isDeleted());
+		Optional<Team> team = teamRepository.findByIdForShare(teamId).filter(t -> !t.isDeleted());
 		if (team.isEmpty() || !teamMemberRepository.existsByTeamIdAndMemberIdAndLeftAtIsNull(teamId, memberId)) {
 			throw new ApiException(ErrorCode.POST_TEAM_INVALID);
 		}

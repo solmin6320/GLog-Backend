@@ -1,5 +1,7 @@
 package com.jandilog.post.domain;
 
+import com.jandilog.common.validation.InputRules;
+
 // 종류별 본문 항목. 트러블슈팅은 problem·cause·solution, 개발일지는 did·learned만 채우고 나머지는 null (DB명세서 3-1)
 public record PostSections(String problem, String cause, String solution, String did, String learned) {
 
@@ -12,7 +14,7 @@ public record PostSections(String problem, String cause, String solution, String
 	}
 
 	private static boolean filled(String value) {
-		return value != null && !value.isBlank();
+		return !InputRules.isBlank(value);
 	}
 
 }
