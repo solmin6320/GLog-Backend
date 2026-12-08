@@ -104,7 +104,7 @@ public class WarningRecalculationService {
 	}
 
 	// 정정 미리보기: deletedNewWarningWeeks에 든 주는 새로 생길 경고가 삭제 표시로 만들어진다고 가정한다
-	// (그 주가 끝난 뒤 추방·팀 삭제로 남는 카테고리가 없을 때)
+	// (그 주가 시작된 뒤 추방으로 남는 카테고리가 없을 때)
 	@Transactional(readOnly = true)
 	public WarningRecalcPreview preview(long memberId, Map<LocalDate, JudgmentStatus> hypothetical,
 			Set<LocalDate> restoredWarningWeeks, Set<LocalDate> deletedNewWarningWeeks) {

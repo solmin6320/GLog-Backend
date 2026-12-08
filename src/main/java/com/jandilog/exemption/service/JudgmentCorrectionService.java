@@ -166,7 +166,7 @@ public class JudgmentCorrectionService {
 		}
 	}
 
-	// 미달로 정정하면 새로 만들 경고가 그 사이 추방·팀 삭제로 삭제 표시가 되는가. 반영(ensureWarning)과 같은 규칙이다
+	// 미달로 정정하면 새로 만들 경고가 그 사이 추방으로 삭제 표시가 되는가. 반영(ensureWarning)과 같은 규칙이다(팀 삭제는 빼지 않음, S2-06c)
 	private boolean newWarningDeleted(WeeklyJudgment judgment, JudgmentStatus target) {
 		if (target != JudgmentStatus.FAIL
 				|| warningRepository.findByMemberIdAndWeekStart(judgment.getMemberId(), judgment.getWeekStart()).isPresent()) {
@@ -191,7 +191,7 @@ public class JudgmentCorrectionService {
 		for (JudgmentTeam team : teams) {
 			categories.add(warningTeamRepository.save(WarningTeam.of(warning.getId(), team.getTeamId())));
 		}
-		// 그 주가 시작된 뒤 추방·팀 삭제로 빠졌을 카테고리는 빼고, 남은 팀이 없으면 삭제 표시로 둔다
+		// 그 주가 시작된 뒤 추방으로 빠졌을 카테고리는 빼고, 남은 팀이 없으면 삭제 표시로 둔다. 삭제된 팀 카테고리는 남긴다(S2-06c)
 		teamWarningService.applyTeamChangesSince(warning, categories, JudgmentWeek.start(judgment.getWeekStart()));
 	}
 

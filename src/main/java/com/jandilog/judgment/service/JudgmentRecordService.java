@@ -135,7 +135,7 @@ public class JudgmentRecordService {
 		for (JudgmentTeam team : teams) {
 			categories.add(warningTeamRepository.save(WarningTeam.of(warning.getId(), team.getTeamId())));
 		}
-		// 그 주가 시작된 뒤 판정 전까지 추방·팀 삭제가 있었으면 그 카테고리를 뺀다
+		// 그 주가 시작된 뒤 판정 전까지 추방이 있었으면 그 카테고리를 뺀다. 삭제된 팀 카테고리는 남긴다(S2-06c)
 		teamWarningService.applyTeamChangesSince(warning, categories, JudgmentWeek.start(judgment.getWeekStart()));
 	}
 
