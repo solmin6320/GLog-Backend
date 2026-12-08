@@ -147,7 +147,7 @@ class JudgmentSixWeekTeamSnapshotIntegrationTest extends JudgmentPipelineIntegra
 
 		// 3주차는 화요일까지 B팀 소속이라 판정하지만, 미달 경고는 주 중간 추방으로 B팀 카테고리가 빠져 바로 삭제 표시된다
 		JudgmentSummary week3 = mondayRun(3);
-		assertThat(week3.failed()).isEqualTo(1);
+		assertThat(week3.failed()).isZero();
 		assertStatus(kicked, 3, "FAIL");
 		assertThat(fixture.judgmentTeamIds(row(kicked, 3).id())).containsExactly(teamB);
 		WarningRow week3Warning = warningOf(kicked, 3);

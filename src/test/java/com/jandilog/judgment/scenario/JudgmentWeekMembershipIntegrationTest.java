@@ -7,7 +7,6 @@ import java.time.LocalDateTime;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import com.jandilog.team.service.TeamJoinService;
 import com.jandilog.team.service.TeamLeaveService;
 import com.jandilog.testsupport.judgment.JudgmentFixture.WarningRow;
 import com.jandilog.testsupport.judgment.JudgmentPipelineIntegrationTest;
@@ -18,8 +17,6 @@ class JudgmentWeekMembershipIntegrationTest extends JudgmentPipelineIntegrationT
 
 	@Autowired
 	private TeamLeaveService teamLeaveService;
-	@Autowired
-	private TeamJoinService teamJoinService;
 
 	@Test
 	void 일요일_밤에_탈퇴하고_월요일에_초대코드로_다시_들어와도_그_주는_판정되고_미달_경고를_받는다() {
@@ -29,8 +26,7 @@ class JudgmentWeekMembershipIntegrationTest extends JudgmentPipelineIntegrationT
 
 		clockAt(at(0, 6, 23, 50));
 		teamLeaveService.leave(attacker.id(), teamA);
-		clockAt(at(1, 0, 0, 1));
-		teamJoinService.joinByCode(attacker.id(), inviteCode(teamA));
+		join(attacker, teamA, at(1, 0, 0, 1));
 
 		mondayRun(0);
 
@@ -95,8 +91,7 @@ class JudgmentWeekMembershipIntegrationTest extends JudgmentPipelineIntegrationT
 
 		clockAt(at(0, 2, 10, 0));
 		teamLeaveService.leave(mover.id(), teamA);
-		clockAt(at(0, 3, 10, 0));
-		teamJoinService.joinByCode(mover.id(), inviteCode(teamB));
+		join(mover, teamB, at(0, 3, 10, 0));
 
 		mondayRun(0);
 
@@ -157,12 +152,10 @@ class JudgmentWeekMembershipIntegrationTest extends JudgmentPipelineIntegrationT
 
 		clockAt(at(0, 4, 9, 0));
 		teamLeaveService.leave(hopper.id(), teamA);
-		clockAt(at(1, 0, 9, 0));
-		teamJoinService.joinByCode(hopper.id(), inviteCode(teamA));
+		join(hopper, teamA, at(1, 0, 9, 0));
 		clockAt(at(1, 4, 9, 0));
 		teamLeaveService.leave(hopper.id(), teamA);
-		clockAt(at(2, 0, 9, 0));
-		teamJoinService.joinByCode(hopper.id(), inviteCode(teamA));
+		join(hopper, teamA, at(2, 0, 9, 0));
 
 		mondayRuns(0, 2);
 
@@ -170,10 +163,6 @@ class JudgmentWeekMembershipIntegrationTest extends JudgmentPipelineIntegrationT
 		assertStatus(hopper, 1, "FAIL");
 		assertStatus(hopper, 2, "FAIL");
 		assertState("w2", hopper, 2, 0);
-	}
-
-	private String inviteCode(long teamId) {
-		return jdbc.queryForObject("select invite_code from team where id = ?", String.class, teamId);
 	}
 
 	private void insertMembership(long teamId, Person person, LocalDateTime joinedAt, LocalDateTime leftAt) {
