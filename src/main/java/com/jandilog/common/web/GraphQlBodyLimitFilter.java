@@ -37,7 +37,6 @@ public class GraphQlBodyLimitFilter extends OncePerRequestFilter {
 	static final Duration READ_DEADLINE = Duration.ofSeconds(10);
 
 	private static final Logger log = LoggerFactory.getLogger(GraphQlBodyLimitFilter.class);
-	private static final String PATH = "/graphql";
 
 	private final SecurityErrorResponder errorResponder;
 	private final Clock clock;
@@ -47,10 +46,10 @@ public class GraphQlBodyLimitFilter extends OncePerRequestFilter {
 		this.clock = clock;
 	}
 
+	// 경로는 등록(WebFilterConfig, 디코딩된 경로 /graphql)이 거른다. 디코딩 전 URI와 비교하면 /%67raphql로 우회된다
 	@Override
 	protected boolean shouldNotFilter(HttpServletRequest request) {
-		return !"POST".equalsIgnoreCase(request.getMethod())
-				|| !PATH.equals(request.getRequestURI().substring(request.getContextPath().length()));
+		return !"POST".equalsIgnoreCase(request.getMethod());
 	}
 
 	@Override

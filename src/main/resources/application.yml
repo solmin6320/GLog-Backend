@@ -90,8 +90,10 @@ server:
   tomcat:
     # 연결 뒤 요청 줄·본문 한 번 읽기를 기다리는 상한(기본 60초). 본문 전체 마감 10초는 GraphQlBodyLimitFilter (S2-03)
     connection-timeout: 10s
-    # 거부한 큰 본문을 버리며 읽는 양. /graphql 본문 상한과 같은 1MB
-    max-swallow-size: 1MB
+    # 응답 뒤 남은 본문을 버리며 읽지 않고 연결을 닫는다. 느린 본문을 거부한 뒤에도 스레드를 붙잡던 문제 (S2-03)
+    # 정상 /graphql 요청은 GraphQlBodyLimitFilter가 본문을 끝까지 읽어 남는 본문이 없다
+    # 0은 Spring Boot가 적용하지 않아(기본 2MB 유지) 1바이트로 둔다. 남은 본문이 1바이트를 넘으면 바로 닫는다
+    max-swallow-size: 1B
 
 jandilog:
   auth:
