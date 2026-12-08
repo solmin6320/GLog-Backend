@@ -2,15 +2,28 @@ package com.jandilog.common.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Clock;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
 
+import jakarta.servlet.http.Cookie;
+
 // 로그인 시작 때의 client 값을 콜백까지 들고 간다 (기능명세서 1장: 웹·앱 한 콜백)
 class ClientAwareAuthorizationRequestRepositoryTest {
 
-	private final ClientAwareAuthorizationRequestRepository repository = new ClientAwareAuthorizationRequestRepository();
+	private final ClientAwareAuthorizationRequestRepository repository = new ClientAwareAuthorizationRequestRepository(
+			new EncryptedCookieAuthorizationRequestRepository("test-only-jwt-secret-key-0123456789-abcdefghijklmnopqrstuvwxyz",
+					true, Clock.systemUTC()));
+
+	// 시작 응답의 쿠키를 다음 요청에 싣는다 (브라우저 동작)
+	private static void carryCookie(MockHttpServletResponse startResponse, MockHttpServletRequest next) {
+		Cookie cookie = startResponse.getCookie(EncryptedCookieAuthorizationRequestRepository.COOKIE_NAME);
+		assertThat(cookie).isNotNull();
+		next.setCookies(new Cookie(cookie.getName(), cookie.getValue()));
+	}
 
 	private OAuth2AuthorizationRequest authorizationRequest(String state) {
 		return OAuth2AuthorizationRequest.authorizationCode()
@@ -21,7 +34,7 @@ class ClientAwareAuthorizationRequestRepositoryTest {
 				.build();
 	}
 
-	// 시작 요청에서 저장하고, 같은 세션의 콜백 요청에서 꺼낸다
+	// 시작 요청에서 저장하고, 쿠키를 실은 콜백 요청에서 꺼낸다. 세션은 만들지 않는다
 	private MockHttpServletRequest startAndCallback(String clientParam, String state) {
 		return startAndCallback(clientParam, null, state);
 	}
@@ -34,10 +47,12 @@ class ClientAwareAuthorizationRequestRepositoryTest {
 		if (challenge != null) {
 			start.setParameter("code_challenge", challenge);
 		}
-		repository.saveAuthorizationRequest(authorizationRequest(state), start, new MockHttpServletResponse());
+		MockHttpServletResponse startResponse = new MockHttpServletResponse();
+		repository.saveAuthorizationRequest(authorizationRequest(state), start, startResponse);
+		assertThat(start.getSession(false)).isNull();
 
 		MockHttpServletRequest callback = new MockHttpServletRequest("GET", "/login/oauth2/code/github");
-		callback.setSession(start.getSession());
+		carryCookie(startResponse, callback);
 		callback.setParameter("state", state);
 		OAuth2AuthorizationRequest removed = repository.removeAuthorizationRequest(callback, new MockHttpServletResponse());
 		assertThat(removed).isNotNull();
@@ -69,20 +84,24 @@ class ClientAwareAuthorizationRequestRepositoryTest {
 		assertThat(ClientAwareAuthorizationRequestRepository.clientOf(callback)).isEqualTo(LoginClient.WEB);
 	}
 
+	// 쿠키 저장소는 꺼낼 때 브라우저 쿠키를 지운다. 브라우저가 지운 쿠키를 다시 보내지 않으므로 두 번째 콜백은 요청을 찾지 못한다
 	@Test
-	void 한_번_꺼낸_인증_요청은_다시_꺼낼_수_없다() {
+	void 한_번_꺼내면_쿠키를_지우고_쿠키_없는_다음_콜백은_요청을_찾지_못한다() {
 		MockHttpServletRequest start = new MockHttpServletRequest("GET", "/oauth2/authorization/github");
 		start.setParameter("client", "app");
-		repository.saveAuthorizationRequest(authorizationRequest("once"), start, new MockHttpServletResponse());
+		MockHttpServletResponse startResponse = new MockHttpServletResponse();
+		repository.saveAuthorizationRequest(authorizationRequest("once"), start, startResponse);
 
 		MockHttpServletRequest first = new MockHttpServletRequest();
-		first.setSession(start.getSession());
+		carryCookie(startResponse, first);
 		first.setParameter("state", "once");
-		MockHttpServletRequest second = new MockHttpServletRequest();
-		second.setSession(start.getSession());
-		second.setParameter("state", "once");
+		MockHttpServletResponse firstResponse = new MockHttpServletResponse();
+		assertThat(repository.removeAuthorizationRequest(first, firstResponse)).isNotNull();
+		assertThat(firstResponse.getCookie(EncryptedCookieAuthorizationRequestRepository.COOKIE_NAME).getMaxAge())
+				.isZero();
 
-		assertThat(repository.removeAuthorizationRequest(first, new MockHttpServletResponse())).isNotNull();
+		MockHttpServletRequest second = new MockHttpServletRequest();
+		second.setParameter("state", "once");
 		assertThat(repository.removeAuthorizationRequest(second, new MockHttpServletResponse())).isNull();
 	}
 
