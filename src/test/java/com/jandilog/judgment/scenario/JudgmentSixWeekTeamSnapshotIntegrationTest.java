@@ -321,7 +321,8 @@ class JudgmentSixWeekTeamSnapshotIntegrationTest extends JudgmentPipelineIntegra
 		clockAt(at(3, 1, 11, 0));
 		correctionService.correct(adminId,
 				new JudgmentCorrectionInput(Long.toString(week0), JudgmentStatus.PASS, "내용 확인", null));
-		assertState("통과 정정 뒤", kicked, 0, 0);
+		// 삭제 표시된 1·2주차는 연속을 끊지 않아 0주차 통과 하나가 연속으로 남는다 (Q-17)
+		assertState("통과 정정 뒤", kicked, 0, 1);
 		correctionService.correct(adminId,
 				new JudgmentCorrectionInput(Long.toString(week0), JudgmentStatus.FAIL, "다시 확인", null));
 
