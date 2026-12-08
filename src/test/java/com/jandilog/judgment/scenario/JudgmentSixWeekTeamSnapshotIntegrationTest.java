@@ -21,7 +21,8 @@ import com.jandilog.testsupport.judgment.JudgmentPipelineIntegrationTest;
 import com.jandilog.warning.domain.WarningRecalcResult.Calculated;
 
 // 팀 소속이 판정과 경고에 미치는 영향을 주를 건너 확인하는 시나리오 (기능명세서 5·6장, Q-04, E-36, E-38).
-// 소속은 주 종료 시각(일요일 23:59) 스냅샷이고, 경고 카테고리는 판정 시점 소속 팀 전부다
+// 소속은 그 주(월 00:00~일 23:59:59)에 하루라도 속했던 팀이고(Q-04, 2026-12-09 변경), 경고 카테고리는 그 팀 전부다.
+// 주 중간 추방·팀 삭제된 팀은 카테고리에서 빠지고 자진 탈퇴한 팀은 남는다
 class JudgmentSixWeekTeamSnapshotIntegrationTest extends JudgmentPipelineIntegrationTest {
 
 	@Autowired
@@ -32,7 +33,7 @@ class JudgmentSixWeekTeamSnapshotIntegrationTest extends JudgmentPipelineIntegra
 	private JudgmentCorrectionService correctionService;
 
 	@Test
-	void 주_종료_시각의_소속이_판정_소속과_경고_카테고리가_되고_여러_팀이어도_판정과_경고는_하나다() {
+	void 그_주에_하루라도_속한_팀이_판정_소속과_경고_카테고리가_되고_여러_팀이어도_판정과_경고는_하나다() {
 		long teamA = team(outsider());
 		long teamB = team(outsider());
 		Person mover = settled("mover", teamA);
@@ -45,7 +46,7 @@ class JudgmentSixWeekTeamSnapshotIntegrationTest extends JudgmentPipelineIntegra
 		assertThat(fixture.warningTeamIds(warningOf(mover, 0).id())).containsExactly(teamA);
 		assertState("w0", mover, 1, 0);
 
-		// 1주차 일요일 낮에 A팀을 자진 탈퇴하고 저녁에 B팀에 들어간다: 주 종료 시각에는 B팀 소속이다 (Q-04)
+		// 1주차 일요일 낮에 A팀을 자진 탈퇴하고 저녁에 B팀에 들어간다: 1주차에는 A·B 두 팀 소속이었다 (Q-04)
 		clockAt(at(1, 6, 12, 0));
 		teamLeaveService.leave(mover.id(), teamA);
 		join(mover, teamB, at(1, 6, 20, 0));
@@ -55,8 +56,12 @@ class JudgmentSixWeekTeamSnapshotIntegrationTest extends JudgmentPipelineIntegra
 		assertState("탈퇴 직후", mover, 1, 0);
 
 		mondayRun(1);
-		assertThat(fixture.judgmentTeamIds(row(mover, 1).id())).as("1주차 소속 스냅샷").containsExactly(teamB);
-		assertThat(fixture.warningTeamIds(warningOf(mover, 1).id())).as("1주차 경고 카테고리").containsExactly(teamB);
+		assertThat(fixture.judgmentTeamIds(row(mover, 1).id())).as("1주차 소속 스냅샷")
+				.containsExactlyInAnyOrder(teamA, teamB);
+		// 자진 탈퇴한 A팀도 카테고리로 남는다
+		assertThat(fixture.warningTeamIds(warningOf(mover, 1).id())).as("1주차 경고 카테고리")
+				.containsExactlyInAnyOrder(teamA, teamB);
+		assertThat(fixture.countRemovedWarningTeams(warningOf(mover, 1).id())).isZero();
 		assertThat(fixture.judgmentTeamIds(row(mover, 0).id())).as("0주차 스냅샷은 그대로").containsExactly(teamA);
 		assertState("w1", mover, 2, 0);
 
@@ -116,14 +121,18 @@ class JudgmentSixWeekTeamSnapshotIntegrationTest extends JudgmentPipelineIntegra
 		assertState("추방(A) 직후", kicked, 2, 0);
 		assertState("자진 탈퇴 직후", leaver, 2, 0);
 
-		// 2주차 판정: kicked는 B팀 소속이라 미달 경고(B팀 카테고리), leaver는 팀이 없어 제외
+		// 2주차 판정: 둘 다 2주차에 A팀 소속이었던 날이 있어 판정한다(Q-04).
+		// kicked의 경고는 주 중간에 추방된 A팀 카테고리가 빠지고 B팀만 남는다. leaver는 탈퇴해도 미달 경고(A팀 카테고리)를 받는다
 		mondayRun(2);
-		assertThat(fixture.judgmentTeamIds(row(kicked, 2).id())).containsExactly(teamB);
+		assertThat(fixture.judgmentTeamIds(row(kicked, 2).id())).containsExactlyInAnyOrder(teamA, teamB);
+		assertThat(fixture.warningTeamIds(warningOf(kicked, 2).id())).containsExactlyInAnyOrder(teamA, teamB);
+		assertThat(fixture.countRemovedWarningTeams(warningOf(kicked, 2).id())).as("A팀 카테고리만 빠진다").isEqualTo(1);
 		assertState("w2", kicked, 3, 0);
 		assertThat(state(kicked).penaltyTarget()).isTrue();
-		assertStatus(leaver, 2, "EXCLUDED");
-		assertThat(row(leaver, 2).skipReason()).isEqualTo("NO_TEAM");
-		assertState("w2", leaver, 2, 0);
+		assertStatus(leaver, 2, "FAIL");
+		assertThat(fixture.judgmentTeamIds(row(leaver, 2).id())).containsExactly(teamA);
+		assertThat(fixture.warningTeamIds(warningOf(leaver, 2).id())).containsExactly(teamA);
+		assertState("w2", leaver, 3, 0);
 
 		// 3주차 화요일: B팀에서도 추방 → 남은 카테고리가 없어 세 경고가 모두 삭제 표시되고 벌칙 대상에서도 빠진다
 		clockAt(at(3, 1, 10, 0));
@@ -136,19 +145,32 @@ class JudgmentSixWeekTeamSnapshotIntegrationTest extends JudgmentPipelineIntegra
 		});
 		assertState("추방(B) 직후", kicked, 0, 0);
 
+		// 3주차는 화요일까지 B팀 소속이라 판정하지만, 미달 경고는 주 중간 추방으로 B팀 카테고리가 빠져 바로 삭제 표시된다
+		JudgmentSummary week3 = mondayRun(3);
+		assertThat(week3.failed()).isEqualTo(1);
+		assertStatus(kicked, 3, "FAIL");
+		assertThat(fixture.judgmentTeamIds(row(kicked, 3).id())).containsExactly(teamB);
+		WarningRow week3Warning = warningOf(kicked, 3);
+		assertThat(week3Warning.deletedAt()).isNotNull();
+		assertThat(week3Warning.deleteReason()).isEqualTo("KICKED");
+		assertStatus(leaver, 3, "EXCLUDED");
+		assertThat(row(leaver, 3).skipReason()).isEqualTo("NO_TEAM");
+
 		// 이후 주는 팀이 없어 제외되고, 삭제된 경고는 판정·재계산에서 되살아나지 않는다 (E-60)
 		for (int w = 3; w <= 5; w++) {
-			JudgmentSummary summary = mondayRun(w);
-			assertThat(summary.failed()).isZero();
-			assertStatus(kicked, w, "EXCLUDED");
-			assertThat(row(kicked, w).skipReason()).isEqualTo("NO_TEAM");
+			if (w > 3) {
+				JudgmentSummary summary = mondayRun(w);
+				assertThat(summary.failed()).isZero();
+				assertStatus(kicked, w, "EXCLUDED");
+				assertThat(row(kicked, w).skipReason()).isEqualTo("NO_TEAM");
+			}
 			assertThat(aliveWarningWeeks(kicked)).as("w%d 살아 있는 경고", w).isEmpty();
 			assertState("w" + w, kicked, 0, 0);
 			// 자진 탈퇴한 leaver의 경고는 계속 유지된다
-			assertThat(aliveWarningWeeks(leaver)).containsExactly(week(0), week(1));
-			assertState("w" + w, leaver, 2, 0);
+			assertThat(aliveWarningWeeks(leaver)).containsExactly(week(0), week(1), week(2));
+			assertState("w" + w, leaver, 3, 0);
 		}
-		assertThat(fixture.warnings(kicked.id())).hasSize(3);
+		assertThat(fixture.warnings(kicked.id())).hasSize(4);
 		assertThat(fixture.warningTeamIds(warningOf(leaver, 0).id())).containsExactly(teamA);
 		assertThat(fixture.countRemovedWarningTeams(warningOf(leaver, 0).id())).isZero();
 	}
@@ -162,7 +184,7 @@ class JudgmentSixWeekTeamSnapshotIntegrationTest extends JudgmentPipelineIntegra
 		Person newcomer = person("newcomer", newcomerJoined);
 		join(newcomer, teamA, newcomerJoined);
 		plan(newcomer, "PP--PP");
-		// 0주차 화요일 첫 참가 → 1주차 수요일 탈퇴 → 3주차 화요일 다른 팀에 재가입
+		// 0주차 화요일 첫 참가 → 0주차 목요일 탈퇴 → 3주차 화요일 다른 팀에 재가입
 		LocalDateTime rejoinerJoined = at(0, 1, 9, 0);
 		Person rejoiner = person("rejoiner", rejoinerJoined);
 		join(rejoiner, teamA, rejoinerJoined);
@@ -176,6 +198,10 @@ class JudgmentSixWeekTeamSnapshotIntegrationTest extends JudgmentPipelineIntegra
 		grass.failFor(login(rejoiner), HoldReason.API_ERROR);
 		grass.failFor(login(outsiderPerson), HoldReason.API_ERROR);
 
+		// 0주차 목요일 탈퇴(0주차 진행 중에 clock을 맞춰 실제 탈퇴 흐름을 탄다)
+		clockAt(at(0, 3, 9, 0));
+		teamLeaveService.leave(rejoiner.id(), teamA);
+
 		mondayRun(0);
 		assertStatus(newcomer, 0, "EXCLUDED");
 		assertThat(row(newcomer, 0).skipReason()).isEqualTo("NO_TEAM");
@@ -183,9 +209,6 @@ class JudgmentSixWeekTeamSnapshotIntegrationTest extends JudgmentPipelineIntegra
 		assertThat(row(rejoiner, 0).skipReason()).isEqualTo("FIRST_WEEK");
 		assertThat(fixture.judgmentTeamIds(row(rejoiner, 0).id())).containsExactly(teamA);
 
-		// 1주차 수요일 탈퇴(1주차 진행 중에 clock을 맞춰 실제 탈퇴 흐름을 탄다)
-		clockAt(at(1, 2, 9, 0));
-		teamLeaveService.leave(rejoiner.id(), teamA);
 		mondayRun(1);
 		assertThat(row(newcomer, 1).skipReason()).isEqualTo("NO_TEAM");
 		assertThat(row(rejoiner, 1).skipReason()).isEqualTo("NO_TEAM");
@@ -248,8 +271,10 @@ class JudgmentSixWeekTeamSnapshotIntegrationTest extends JudgmentPipelineIntegra
 		assertThat(aliveWarningWeeks(kicked)).isEmpty();
 		assertState("추방 직후", kicked, 0, 0);
 
+		// 3주차는 화요일까지 소속이라 판정하고, 미달 경고는 주 중간 추방으로 바로 삭제 표시된다
 		mondayRuns(3, 4);
-		assertStatus(kicked, 3, "EXCLUDED");
+		assertStatus(kicked, 3, "FAIL");
+		assertThat(warningOf(kicked, 3).deleteReason()).isEqualTo("KICKED");
 		assertStatus(kicked, 4, "EXCLUDED");
 		assertState("w4", kicked, 0, 0);
 
@@ -258,14 +283,15 @@ class JudgmentSixWeekTeamSnapshotIntegrationTest extends JudgmentPipelineIntegra
 		SentInvitationResponse invitation = invitationService.invite(leaderId, teamA, login(kicked));
 		invitationService.accept(kicked.id(), invitation.id());
 
-		assertThat(aliveWarningWeeks(kicked)).containsExactly(week(0), week(1), week(2));
+		// 추방된 주(3주차)의 경고도 함께 되살아난다
+		assertThat(aliveWarningWeeks(kicked)).containsExactly(week(0), week(1), week(2), week(3));
 		for (WarningRow warning : fixture.warnings(kicked.id())) {
 			assertThat(warning.deletedAt()).isNull();
 			assertThat(warning.deleteReason()).isNull();
 			assertThat(fixture.countRemovedWarningTeams(warning.id())).isZero();
 		}
 		Calculated restored = state(kicked);
-		assertThat(restored.warningCount()).isEqualTo(3);
+		assertThat(restored.warningCount()).isEqualTo(4);
 		assertThat(restored.penaltyTarget()).isTrue();
 		assertThat(restored.penaltyReachedWeek()).isEqualTo(week(2));
 
@@ -273,7 +299,7 @@ class JudgmentSixWeekTeamSnapshotIntegrationTest extends JudgmentPipelineIntegra
 		mondayRun(5);
 		assertStatus(kicked, 5, "PASS");
 		assertThat(fixture.judgmentTeamIds(row(kicked, 5).id())).containsExactly(teamA);
-		assertState("w5", kicked, 3, 0);
+		assertState("w5", kicked, 4, 0);
 	}
 
 	@Test
@@ -303,8 +329,11 @@ class JudgmentSixWeekTeamSnapshotIntegrationTest extends JudgmentPipelineIntegra
 		assertThat(aliveWarningWeeks(kicked)).isEmpty();
 		assertThat(fixture.warnings(kicked.id())).hasSize(3)
 				.allSatisfy(warning -> assertThat(warning.deletedAt()).isNotNull());
+		// 3주차는 화요일까지 소속이라 미달이지만 경고는 주 중간 추방으로 바로 삭제 표시된다
 		mondayRun(3);
-		assertStatus(kicked, 3, "EXCLUDED");
+		assertStatus(kicked, 3, "FAIL");
+		assertThat(fixture.warnings(kicked.id())).hasSize(4)
+				.allSatisfy(warning -> assertThat(warning.deletedAt()).isNotNull());
 		assertState("w3", kicked, 0, 0);
 	}
 

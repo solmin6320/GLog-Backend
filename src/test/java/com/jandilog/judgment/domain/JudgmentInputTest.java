@@ -45,7 +45,7 @@ class JudgmentInputTest {
 	void 소속_스냅샷_팀_목록은_여러_팀도_그대로_보존한다() {
 		JudgmentInput input = input(MONDAY, Set.of(11L, 22L, 33L), Map.of());
 
-		assertThat(input.teamIdsAtWeekEnd()).containsExactlyInAnyOrder(11L, 22L, 33L);
+		assertThat(input.teamIdsInWeek()).containsExactlyInAnyOrder(11L, 22L, 33L);
 	}
 
 	@Test
@@ -56,21 +56,21 @@ class JudgmentInputTest {
 		teams.add(33L);
 		teams.remove(11L);
 
-		assertThat(input.teamIdsAtWeekEnd()).containsExactlyInAnyOrder(11L, 22L);
+		assertThat(input.teamIdsInWeek()).containsExactlyInAnyOrder(11L, 22L);
 	}
 
 	@Test
 	void 입력의_팀_집합은_바꿀_수_없다() {
 		JudgmentInput input = input(MONDAY, Set.of(11L), Map.of());
 
-		assertThatThrownBy(() -> input.teamIdsAtWeekEnd().add(99L)).isInstanceOf(UnsupportedOperationException.class);
+		assertThatThrownBy(() -> input.teamIdsInWeek().add(99L)).isInstanceOf(UnsupportedOperationException.class);
 	}
 
 	@Test
 	void 팀_목록과_기록글_맵이_null이면_빈_값으로_다룬다() {
 		JudgmentInput input = input(MONDAY, null, null);
 
-		assertThat(input.teamIdsAtWeekEnd()).isEmpty();
+		assertThat(input.teamIdsInWeek()).isEmpty();
 		assertThat(input.recordPostCounts()).isEmpty();
 	}
 

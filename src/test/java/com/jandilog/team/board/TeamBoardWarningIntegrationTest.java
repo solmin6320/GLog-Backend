@@ -86,7 +86,8 @@ class TeamBoardWarningIntegrationTest extends TeamBoardTestBase {
 		warning(alpha, W1, team.id(), otherTeam.id());
 		warning(beta, W2, otherTeam.id());
 
-		leaveService.delete(otherLeader, otherTeam.id());
+		// 유효 경고가 남은 팀은 시스템 관리자만 지울 수 있다 (S2-06)
+		leaveService.delete(admin(), otherTeam.id());
 
 		assertThat(warningCount(leader, team.id(), alpha)).isEqualTo(1);
 		assertThat(warningCount(leader, team.id(), beta)).isZero();
