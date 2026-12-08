@@ -1,0 +1,208 @@
+package com.jandilog.common.web;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.EOFException;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.mock.web.MockFilterChain;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jandilog.common.security.SecurityErrorResponder;
+
+import jakarta.servlet.ServletInputStream;
+
+// /graphql 본문 상한 1MB(S2-04), 본문 읽기 마감 10초(S2-03), 끊긴 요청 조용히 처리(S2-07)
+@ExtendWith(OutputCaptureExtension.class)
+class GraphQlBodyLimitFilterTest {
+
+	private static final ObjectMapper JSON = new ObjectMapper();
+
+	private final GraphQlBodyLimitFilter filter = filterWith(Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
+
+	private static GraphQlBodyLimitFilter filterWith(Clock clock) {
+		return new GraphQlBodyLimitFilter(new SecurityErrorResponder(JSON), clock);
+	}
+
+	private static MockHttpServletRequest post(byte[] body) {
+		MockHttpServletRequest request = new MockHttpServletRequest("POST", "/graphql");
+		request.setContentType("application/json");
+		request.setContent(body);
+		return request;
+	}
+
+	private static void assertInvalidInput(MockHttpServletResponse response) throws Exception {
+		assertThat(response.getStatus()).isEqualTo(400);
+		assertThat(response.getHeader("Connection")).isEqualTo("close");
+		JsonNode error = JSON.readTree(response.getContentAsString(StandardCharsets.UTF_8)).path("errors").path(0);
+		assertThat(error.path("extensions").path("code").asText()).isEqualTo("INVALID_INPUT");
+	}
+
+	// millis()를 부를 때마다 step만큼 흐르는 시계
+	private static Clock steppingClock(long stepMillis) {
+		return new Clock() {
+			private long now;
+
+			@Override
+			public long millis() {
+				long current = now;
+				now += stepMillis;
+				return current;
+			}
+
+			@Override
+			public Instant instant() {
+				return Instant.ofEpochMilli(millis());
+			}
+
+			@Override
+			public ZoneId getZone() {
+				return ZoneOffset.UTC;
+			}
+
+			@Override
+			public Clock withZone(ZoneId zone) {
+				return this;
+			}
+		};
+	}
+
+	@Test
+	void 상한_이하_본문은_그대로_다음_단계로_넘긴다() throws Exception {
+		byte[] body = "{\"query\":\"{ me { id } }\"}".getBytes(StandardCharsets.UTF_8);
+		MockFilterChain chain = new MockFilterChain();
+
+		filter.doFilter(post(body), new MockHttpServletResponse(), chain);
+
+		assertThat(chain.getRequest()).isNotNull();
+		assertThat(chain.getRequest().getInputStream().readAllBytes()).isEqualTo(body);
+		assertThat(chain.getRequest().getContentLength()).isEqualTo(body.length);
+	}
+
+	@Test
+	void 정확히_1MB_본문은_통과한다() throws Exception {
+		MockFilterChain chain = new MockFilterChain();
+
+		filter.doFilter(post(new byte[GraphQlBodyLimitFilter.MAX_BODY_BYTES]), new MockHttpServletResponse(), chain);
+
+		assertThat(chain.getRequest()).isNotNull();
+	}
+
+	@Test
+	void Content_Length가_1MB를_넘으면_본문을_읽지_않고_INVALID_INPUT이다() throws Exception {
+		MockHttpServletRequest request = new MockHttpServletRequest("POST", "/graphql") {
+			@Override
+			public long getContentLengthLong() {
+				return 19L * 1024 * 1024;
+			}
+
+			@Override
+			public ServletInputStream getInputStream() {
+				throw new AssertionError("본문을 읽으면 안 된다");
+			}
+		};
+		MockHttpServletResponse response = new MockHttpServletResponse();
+		MockFilterChain chain = new MockFilterChain();
+
+		filter.doFilter(request, response, chain);
+
+		assertThat(chain.getRequest()).isNull();
+		assertInvalidInput(response);
+	}
+
+	@Test
+	void 길이를_밝히지_않은_본문도_1MB를_넘으면_INVALID_INPUT이다() throws Exception {
+		MockHttpServletRequest request = post(new byte[GraphQlBodyLimitFilter.MAX_BODY_BYTES + 1]);
+		request.removeHeader("Content-Length");
+		MockHttpServletRequest chunked = new MockHttpServletRequest("POST", "/graphql") {
+			@Override
+			public long getContentLengthLong() {
+				return -1;
+			}
+
+			@Override
+			public ServletInputStream getInputStream() {
+				return request.getInputStream();
+			}
+		};
+		MockHttpServletResponse response = new MockHttpServletResponse();
+		MockFilterChain chain = new MockFilterChain();
+
+		filter.doFilter(chunked, response, chain);
+
+		assertThat(chain.getRequest()).isNull();
+		assertInvalidInput(response);
+	}
+
+	@Test
+	void 본문을_10초_안에_다_보내지_않으면_끊는다() throws Exception {
+		// 읽기 사이마다 6초씩 흐른다. 20,000바이트는 세 번에 나눠 읽혀 두 번째 읽기 뒤 마감을 넘는다
+		GraphQlBodyLimitFilter slow = filterWith(steppingClock(6_000));
+		MockHttpServletResponse response = new MockHttpServletResponse();
+		MockFilterChain chain = new MockFilterChain();
+
+		slow.doFilter(post(new byte[20_000]), response, chain);
+
+		assertThat(chain.getRequest()).isNull();
+		assertInvalidInput(response);
+	}
+
+	@Test
+	void 본문_도중_끊긴_요청은_다음_단계로_넘기지_않고_스택_로그를_남기지_않는다(CapturedOutput output) throws Exception {
+		MockHttpServletRequest request = new MockHttpServletRequest("POST", "/graphql") {
+			@Override
+			public ServletInputStream getInputStream() {
+				return new ServletInputStream() {
+					@Override
+					public int read() throws java.io.IOException {
+						throw new EOFException();
+					}
+
+					@Override
+					public boolean isFinished() {
+						return false;
+					}
+
+					@Override
+					public boolean isReady() {
+						return true;
+					}
+
+					@Override
+					public void setReadListener(jakarta.servlet.ReadListener listener) {
+					}
+				};
+			}
+		};
+		MockHttpServletResponse response = new MockHttpServletResponse();
+		MockFilterChain chain = new MockFilterChain();
+
+		filter.doFilter(request, response, chain);
+
+		assertThat(chain.getRequest()).isNull();
+		assertThat(response.getHeader("Connection")).isEqualTo("close");
+		assertThat(output.getAll()).doesNotContain("EOFException").doesNotContain("\tat ");
+	}
+
+	@Test
+	void graphql_POST가_아니면_건드리지_않는다() throws Exception {
+		for (MockHttpServletRequest request : new MockHttpServletRequest[] {
+				new MockHttpServletRequest("GET", "/graphql"), new MockHttpServletRequest("POST", "/login/oauth2/code/github")}) {
+			MockFilterChain chain = new MockFilterChain();
+			filter.doFilter(request, new MockHttpServletResponse(), chain);
+			assertThat(chain.getRequest()).isSameAs(request);
+		}
+	}
+
+}
