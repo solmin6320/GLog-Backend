@@ -60,7 +60,7 @@ class TeamAccessServiceLinkableTest {
 
 	@Test
 	void 살아_있는_팀의_현재_팀원이면_통과한다() {
-		when(teamRepository.findById(TEAM_ID)).thenReturn(Optional.of(aliveTeam()));
+		when(teamRepository.findByIdForShare(TEAM_ID)).thenReturn(Optional.of(aliveTeam()));
 		when(teamMemberRepository.existsByTeamIdAndMemberIdAndLeftAtIsNull(TEAM_ID, MEMBER_ID)).thenReturn(true);
 
 		assertThatCode(() -> access.requireLinkable(TEAM_ID, MEMBER_ID)).doesNotThrowAnyException();
@@ -68,21 +68,21 @@ class TeamAccessServiceLinkableTest {
 
 	@Test
 	void 없는_팀이면_POST_TEAM_INVALID다() {
-		when(teamRepository.findById(TEAM_ID)).thenReturn(Optional.empty());
+		when(teamRepository.findByIdForShare(TEAM_ID)).thenReturn(Optional.empty());
 
 		assertInvalid(TEAM_ID);
 	}
 
 	@Test
 	void 삭제된_팀이면_팀원이었어도_POST_TEAM_INVALID다() {
-		when(teamRepository.findById(TEAM_ID)).thenReturn(Optional.of(deletedTeam()));
+		when(teamRepository.findByIdForShare(TEAM_ID)).thenReturn(Optional.of(deletedTeam()));
 
 		assertInvalid(TEAM_ID);
 	}
 
 	@Test
 	void 지금_소속이_아니면_POST_TEAM_INVALID다() {
-		when(teamRepository.findById(TEAM_ID)).thenReturn(Optional.of(aliveTeam()));
+		when(teamRepository.findByIdForShare(TEAM_ID)).thenReturn(Optional.of(aliveTeam()));
 		when(teamMemberRepository.existsByTeamIdAndMemberIdAndLeftAtIsNull(TEAM_ID, MEMBER_ID)).thenReturn(false);
 
 		assertInvalid(TEAM_ID);
