@@ -42,7 +42,8 @@ public class SecurityErrorResponder implements AuthenticationEntryPoint, AccessD
 		write(response, ErrorCode.forAccessDenied(SecurityContextHolder.getContext().getAuthentication()));
 	}
 
-	private void write(HttpServletResponse response, ErrorCode code) throws IOException {
+	// 필터 단계의 다른 오류(본문 상한 등)도 같은 모양으로 내린다
+	public void write(HttpServletResponse response, ErrorCode code) throws IOException {
 		response.setStatus(code.httpStatus());
 		response.setContentType(MediaType.APPLICATION_JSON_VALUE);
 		response.setCharacterEncoding("UTF-8");

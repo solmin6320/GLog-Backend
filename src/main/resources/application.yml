@@ -87,6 +87,11 @@ server:
         secure: ${SESSION_COOKIE_SECURE:true}
   # 종료 때 새 요청은 받지 않고 처리 중인 요청을 마친 뒤 내린다
   shutdown: graceful
+  tomcat:
+    # 연결 뒤 요청 줄·본문 한 번 읽기를 기다리는 상한(기본 60초). 본문 전체 마감 10초는 GraphQlBodyLimitFilter (S2-03)
+    connection-timeout: 10s
+    # 거부한 큰 본문을 버리며 읽는 양. /graphql 본문 상한과 같은 1MB
+    max-swallow-size: 1MB
 
 jandilog:
   auth:

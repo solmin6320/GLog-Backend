@@ -17,6 +17,7 @@ import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.common.pagination.CursorCodec;
 import com.jandilog.common.pagination.PageSlice;
+import com.jandilog.common.validation.InputDateRange;
 import com.jandilog.notice.domain.Notice;
 import com.jandilog.notice.dto.NoticeInput;
 import com.jandilog.notice.dto.NoticePage;
@@ -149,7 +150,7 @@ public class NoticeService {
 						long id = Long.parseLong(parts[2]);
 						if (id > 0) {
 							return new Cursor(parts[0].equals("P"),
-									LocalDateTime.parse(parts[1], DateTimeFormatter.ISO_LOCAL_DATE_TIME), id);
+									InputDateRange.check(LocalDateTime.parse(parts[1], DateTimeFormatter.ISO_LOCAL_DATE_TIME)), id);
 						}
 					}
 				} catch (NumberFormatException | DateTimeParseException e) {

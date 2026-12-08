@@ -24,6 +24,7 @@ import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.common.pagination.CursorCodec;
 import com.jandilog.common.pagination.PageSlice;
 import com.jandilog.common.time.KstFormats;
+import com.jandilog.common.validation.InputDateRange;
 import com.jandilog.common.validation.InputRules;
 import com.jandilog.member.domain.Member;
 import com.jandilog.member.dto.MemberBrief;
@@ -158,7 +159,7 @@ public class AdminPenaltyService {
 			}
 			try {
 				int split = raw.indexOf(':');
-				return new CursorKey(LocalDate.parse(raw.substring(0, split)), Long.parseLong(raw.substring(split + 1)));
+				return new CursorKey(InputDateRange.check(LocalDate.parse(raw.substring(0, split))), Long.parseLong(raw.substring(split + 1)));
 			}
 			catch (DateTimeParseException | NumberFormatException | IndexOutOfBoundsException e) {
 				throw new ApiException(ErrorCode.INVALID_INPUT);

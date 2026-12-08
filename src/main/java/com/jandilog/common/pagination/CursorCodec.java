@@ -7,6 +7,7 @@ import java.util.Base64;
 
 import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
+import com.jandilog.common.validation.InputDateRange;
 
 // 커서 기반 페이지네이션의 불투명 커서 (Q-06). 값 하나(id 등)를 Base64url 문자열로 감싼다
 public final class CursorCodec {
@@ -49,14 +50,14 @@ public final class CursorCodec {
 		}
 	}
 
-	// 날짜 커서(주차 등). 없으면 defaultValue
+	// 날짜 커서(주차 등). 없으면 defaultValue, 허용 범위 밖이면 잘못된 입력
 	public static LocalDate decodeDate(String cursor, LocalDate defaultValue) {
 		String raw = decode(cursor);
 		if (raw == null) {
 			return defaultValue;
 		}
 		try {
-			return LocalDate.parse(raw);
+			return InputDateRange.check(LocalDate.parse(raw));
 		} catch (DateTimeParseException e) {
 			throw new ApiException(ErrorCode.INVALID_INPUT);
 		}
