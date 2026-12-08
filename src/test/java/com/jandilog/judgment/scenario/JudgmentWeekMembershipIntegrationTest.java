@@ -122,8 +122,9 @@ class JudgmentWeekMembershipIntegrationTest extends JudgmentPipelineIntegrationT
 		assertState("w0", kicked, 1, 0);
 	}
 
+	// S2-06c(2026-12-09 사용자 결정): 팀 삭제로 카테고리를 빼는 것은 삭제 시각보다 먼저 만든 경고에만 적용한다
 	@Test
-	void 주_중간에_팀이_삭제되면_그_주는_판정되고_미달_경고는_삭제된_팀_사유로_남아_관리자가_복구할_수_있다() {
+	void 주_중간에_팀이_삭제되면_그_주는_판정되고_미달_경고는_삭제된_팀_카테고리를_둔_유효_경고다() {
 		long leader = outsider();
 		long teamA = team(leader);
 		Person member = settled("member", teamA);
@@ -135,11 +136,36 @@ class JudgmentWeekMembershipIntegrationTest extends JudgmentPipelineIntegrationT
 		mondayRun(0);
 		assertStatus(member, 0, "FAIL");
 		WarningRow warning = warningOf(member, 0);
-		assertThat(warning.deletedAt()).isNotNull();
-		assertThat(warning.deleteReason()).isEqualTo("TEAM_DELETED");
-		assertState("w0", member, 0, 0);
+		assertThat(warning.deletedAt()).isNull();
+		assertThat(fixture.warningTeamIds(warning.id())).containsExactly(teamA);
+		assertThat(fixture.countRemovedWarningTeams(warning.id())).isZero();
+		assertState("w0", member, 1, 0);
 		mondayRun(1);
 		assertThat(row(member, 1).skipReason()).isEqualTo("NO_TEAM");
+		assertState("w1", member, 1, 0);
+	}
+
+	@Test
+	void 주가_끝난_뒤_판정_전에_팀을_지우고_새_팀으로_모여도_그_주_경고는_유효하다() {
+		long leader = outsider();
+		long teamA = team(leader);
+		Person member = settled("member", teamA);
+		plan(member, "--");
+
+		// 월요일 03:00: 아직 경고가 없어 팀장이 지울 수 있다
+		clockAt(at(1, 0, 3, 0));
+		teamLeaveService.delete(leader, teamA);
+		long teamB = team(outsider());
+		join(member, teamB, at(1, 0, 3, 5));
+
+		mondayRun(0);
+		assertStatus(member, 0, "FAIL");
+		assertThat(fixture.judgmentTeamIds(row(member, 0).id())).containsExactly(teamA);
+		WarningRow warning = warningOf(member, 0);
+		assertThat(warning.deletedAt()).isNull();
+		assertThat(fixture.warningTeamIds(warning.id())).containsExactly(teamA);
+		assertThat(fixture.countRemovedWarningTeams(warning.id())).isZero();
+		assertState("w0", member, 1, 0);
 	}
 
 	@Test

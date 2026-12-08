@@ -91,8 +91,8 @@ class LateWarningTeamChangeIntegrationTest extends ExemptionIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("두 팀 중 한 팀이 삭제됐으면 그 팀 카테고리만 빠지고 경고는 살아 있다")
-	void deletedTeamCategoryIsRemovedOnly() {
+	@DisplayName("두 팀 중 한 팀이 삭제됐어도 삭제 뒤에 만든 경고는 두 팀 카테고리를 그대로 둔다 (S2-06c)")
+	void deletedTeamCategoryIsKeptOnLateWarning() {
 		long leader = activeMember();
 		long alive = newTeam("남은팀", leader);
 		long deleted = newTeam("삭제된팀", leader);
@@ -107,13 +107,13 @@ class LateWarningTeamChangeIntegrationTest extends ExemptionIntegrationTest {
 		assertThat(corrected.path("warningCount").asInt()).isEqualTo(1);
 		long warningId = warningOf(member, BASE);
 		assertThat(data.warningAlive(warningId)).isTrue();
-		assertThat(data.categoryRemoved(warningId, deleted)).isTrue();
+		assertThat(data.categoryRemoved(warningId, deleted)).isFalse();
 		assertThat(data.categoryRemoved(warningId, alive)).isFalse();
 	}
 
 	@Test
-	@DisplayName("유일한 팀이 삭제됐으면 TEAM_DELETED 삭제 표시로 만들어진다")
-	void onlyTeamDeletedCreatesDeletedWarning() {
+	@DisplayName("유일한 팀이 삭제됐어도 삭제 뒤에 만든 경고는 유효 경고로 남는다 (S2-06c)")
+	void onlyTeamDeletedKeepsLateWarningAlive() {
 		long leader = activeMember();
 		long team = newTeam("유일삭제팀", leader);
 		long member = activeMember();
@@ -121,11 +121,14 @@ class LateWarningTeamChangeIntegrationTest extends ExemptionIntegrationTest {
 		History history = history(member, BASE, "P", team);
 		jdbc.update("update team set deleted_at = ? where id = ?", BASE.plusWeeks(2).atStartOfDay(), team);
 
-		correct(history.judgment(0), "FAIL", "팀 삭제 뒤 정정");
+		JsonNode preview = previewCorrection(history.judgment(0), "FAIL");
+		assertThat(preview.path("impact").path("warningCountAfter").asInt()).isEqualTo(1);
+		JsonNode corrected = correct(history.judgment(0), "FAIL", "팀 삭제 뒤 정정");
 
+		assertThat(corrected.path("warningCount").asInt()).isEqualTo(1);
 		long warningId = warningOf(member, BASE);
-		assertThat(data.warningAlive(warningId)).isFalse();
-		assertThat(deleteReason(warningId)).isEqualTo("TEAM_DELETED");
+		assertThat(data.warningAlive(warningId)).isTrue();
+		assertThat(data.categoryRemoved(warningId, team)).isFalse();
 	}
 
 	@Test
