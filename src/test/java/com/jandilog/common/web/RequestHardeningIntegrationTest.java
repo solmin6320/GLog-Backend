@@ -9,15 +9,20 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Map;
 
+import org.apache.coyote.http11.AbstractHttp11Protocol;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.web.embedded.tomcat.TomcatWebServer;
+import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.jandilog.common.pagination.CursorCodec;
@@ -30,9 +35,15 @@ class RequestHardeningIntegrationTest extends AuthIntegrationTest {
 
 	@LocalServerPort
 	private int serverPort;
+	@Autowired
+	private ServletWebServerApplicationContext webContext;
 
 	private HttpResponse<String> postRaw(String bearer, String body) throws Exception {
-		HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create("http://localhost:" + serverPort + "/graphql"))
+		return postRaw("/graphql", bearer, body);
+	}
+
+	private HttpResponse<String> postRaw(String path, String bearer, String body) throws Exception {
+		HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create("http://localhost:" + serverPort + path))
 				.header("Content-Type", "application/json")
 				.POST(HttpRequest.BodyPublishers.ofString(body));
 		if (bearer != null) {
@@ -59,6 +70,15 @@ class RequestHardeningIntegrationTest extends AuthIntegrationTest {
 		assertThat(errorCode(response)).isEqualTo("INVALID_INPUT");
 	}
 
+	// 보안 1 회귀: 디코딩 전 경로로 비교하던 필터를 /%67raphql로 건너뛰었다
+	@Test
+	void 인코딩한_경로로_보낸_1MB_초과_본문도_거부한다() throws Exception {
+		HttpResponse<String> response = postRaw("/%67raphql", null, paddedQuery(2 * 1024 * 1024));
+
+		assertThat(response.statusCode()).isEqualTo(400);
+		assertThat(errorCode(response)).isEqualTo("INVALID_INPUT");
+	}
+
 	@Test
 	void 상한_1MB_이하_본문은_그대로_처리한다() throws Exception {
 		String bearer = bearerFor(members.active());
@@ -72,10 +92,11 @@ class RequestHardeningIntegrationTest extends AuthIntegrationTest {
 
 	@Test
 	void 본문을_덜_보내고_끊은_요청은_스택_로그를_남기지_않는다(CapturedOutput output) throws Exception {
-		for (int i = 0; i < 5; i++) {
+		for (int i = 0; i < 6; i++) {
 			try (Socket socket = new Socket("localhost", serverPort)) {
 				OutputStream out = socket.getOutputStream();
-				out.write(("POST /graphql HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\n"
+				String path = i % 2 == 0 ? "/graphql" : "/%67raphql";
+				out.write(("POST " + path + " HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\n"
 						+ "Content-Length: 100\r\n\r\n{\"q").getBytes(StandardCharsets.US_ASCII));
 				out.flush();
 				Thread.sleep(100);
@@ -115,6 +136,51 @@ class RequestHardeningIntegrationTest extends AuthIntegrationTest {
 		assertThat(preview.errorCode()).isEqualTo("INVALID_INPUT");
 		assertThat(activity.errorCode()).isEqualTo("INVALID_INPUT");
 		assertThat(output.getAll()).doesNotContain("date out of range").doesNotContain("PSQLException");
+	}
+
+	// 보안 1 회귀(S2-03): 5초마다 1바이트씩 보내는 본문은 마감에 걸려 400을 받은 뒤에도 Tomcat이 남은 본문을 버리며 읽어
+	// 스레드를 붙잡았다. 이제 거부 응답 뒤 연결이 곧 닫혀야 한다
+	@Test
+	void 느린_본문은_마감_뒤_400을_받고_연결이_곧_닫힌다() throws Exception {
+		try (Socket socket = new Socket("localhost", serverPort)) {
+			socket.setSoTimeout(30_000);
+			OutputStream out = socket.getOutputStream();
+			out.write(("POST /graphql HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\n"
+					+ "Content-Length: 100000\r\n\r\n{").getBytes(StandardCharsets.US_ASCII));
+			out.flush();
+			long started = System.nanoTime();
+			Thread trickle = new Thread(() -> {
+				try {
+					while (!Thread.currentThread().isInterrupted()) {
+						Thread.sleep(2_000);
+						out.write(' ');
+						out.flush();
+					}
+				} catch (Exception e) {
+					// 서버가 닫으면 끝난다
+				}
+			});
+			trickle.setDaemon(true);
+			trickle.start();
+
+			byte[] all = socket.getInputStream().readAllBytes();
+			long elapsedSeconds = Duration.ofNanos(System.nanoTime() - started).toSeconds();
+			trickle.interrupt();
+
+			assertThat(new String(all, StandardCharsets.UTF_8)).startsWith("HTTP/1.1 400");
+			// 마감 10초 + 읽기 간격 2초 + 여유. 남은 본문을 버리며 읽으면 100,000바이트를 다 보낼 때까지 닫히지 않는다
+			assertThat(elapsedSeconds).isLessThan(20);
+		}
+	}
+
+	// application.yml 값이 실제 커넥터에 들어갔는지 본다(0은 Spring Boot가 적용하지 않는다)
+	@Test
+	void Tomcat_커넥터에_연결_대기_10초와_남은_본문_1바이트가_적용된다() {
+		TomcatWebServer server = (TomcatWebServer) webContext.getWebServer();
+		AbstractHttp11Protocol<?> protocol = (AbstractHttp11Protocol<?>) server.getTomcat().getConnector().getProtocolHandler();
+
+		assertThat(protocol.getConnectionTimeout()).isEqualTo(10_000);
+		assertThat(protocol.getMaxSwallowSize()).isEqualTo(1);
 	}
 
 }

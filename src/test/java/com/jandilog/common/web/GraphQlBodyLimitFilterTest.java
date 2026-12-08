@@ -196,13 +196,27 @@ class GraphQlBodyLimitFilterTest {
 	}
 
 	@Test
-	void graphql_POST가_아니면_건드리지_않는다() throws Exception {
-		for (MockHttpServletRequest request : new MockHttpServletRequest[] {
-				new MockHttpServletRequest("GET", "/graphql"), new MockHttpServletRequest("POST", "/login/oauth2/code/github")}) {
-			MockFilterChain chain = new MockFilterChain();
-			filter.doFilter(request, new MockHttpServletResponse(), chain);
-			assertThat(chain.getRequest()).isSameAs(request);
-		}
+	void POST가_아니면_건드리지_않는다() throws Exception {
+		MockHttpServletRequest request = new MockHttpServletRequest("GET", "/graphql");
+		MockFilterChain chain = new MockFilterChain();
+
+		filter.doFilter(request, new MockHttpServletResponse(), chain);
+
+		assertThat(chain.getRequest()).isSameAs(request);
+	}
+
+	// 경로는 등록 매핑(디코딩된 경로)이 거른다. 디코딩 전 URI가 달라도 걸러야 한다
+	@Test
+	void 인코딩한_경로로_와도_1MB_초과_본문은_INVALID_INPUT이다() throws Exception {
+		MockHttpServletRequest request = post(new byte[GraphQlBodyLimitFilter.MAX_BODY_BYTES + 1]);
+		request.setRequestURI("/%67raphql");
+		MockHttpServletResponse response = new MockHttpServletResponse();
+		MockFilterChain chain = new MockFilterChain();
+
+		filter.doFilter(request, response, chain);
+
+		assertThat(chain.getRequest()).isNull();
+		assertInvalidInput(response);
 	}
 
 }

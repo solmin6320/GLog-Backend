@@ -338,10 +338,10 @@ class ProfileConfigTest {
 
 	// S2-03: 느린 연결이 작업 스레드를 오래 붙잡지 않게 한 번 읽기 대기를 10초로 둔다
 	@Test
-	void Tomcat_연결_읽기_대기는_10초이고_버리며_읽는_본문은_1MB다() {
+	void Tomcat_연결_읽기_대기는_10초이고_남은_본문은_버리며_읽지_않는다() {
 		for (MockEnvironment env : List.of(environment(false, Map.of()), environment(true, allProdVariables()))) {
 			assertThat(duration(env, "server.tomcat.connection-timeout")).isEqualTo(Duration.ofSeconds(10));
-			assertThat(env.getProperty("server.tomcat.max-swallow-size")).isEqualTo("1MB");
+			assertThat(env.getProperty("server.tomcat.max-swallow-size")).isEqualTo("1B");
 		}
 	}
 
