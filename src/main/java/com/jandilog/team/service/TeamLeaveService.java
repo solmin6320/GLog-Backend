@@ -133,7 +133,7 @@ public class TeamLeaveService {
 		Team team = access.requireAliveForUpdate(teamId);
 		boolean asAdmin = access.requireLeaderOrAdmin(team, actorId);
 		if (!asAdmin && teamWarningRepository.existsValidWarningOfTeam(teamId) && !access.isAdmin(actorId)) {
-			throw new ApiException(ErrorCode.CONFLICT);
+			throw new ApiException(ErrorCode.TEAM_HAS_ACTIVE_WARNINGS);
 		}
 		LocalDateTime now = now();
 

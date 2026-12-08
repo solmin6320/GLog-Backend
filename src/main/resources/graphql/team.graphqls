@@ -54,7 +54,7 @@ extend type Mutation {
     leaveTeam(teamId: ID!): Boolean!
     "팀장을 다른 팀원에게 넘긴다 (팀장과 시스템 관리자만). 새 팀장은 현재 팀원이어야 하고, 되돌릴 수 없다"
     transferTeamLeadership(teamId: ID!, newLeaderId: ID!): Team!
-    "팀을 삭제한다 (팀장과 시스템 관리자만). 글은 남고 팀 연결만 끊기며, 팀 경고 카테고리가 빠진다"
+    "팀을 삭제한다 (팀장과 시스템 관리자만). 글은 남고 팀 연결만 끊기며, 팀 경고 카테고리가 빠진다. 이 팀 카테고리의 유효 경고(옛 팀원 포함)가 남아 있으면 팀장은 TEAM_HAS_ACTIVE_WARNINGS, 시스템 관리자는 삭제할 수 있다"
     deleteTeam(teamId: ID!): Boolean!
 }
 
