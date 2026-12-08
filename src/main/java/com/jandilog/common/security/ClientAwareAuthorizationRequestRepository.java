@@ -1,7 +1,6 @@
 package com.jandilog.common.security;
 
 import org.springframework.security.oauth2.client.web.AuthorizationRequestRepository;
-import org.springframework.security.oauth2.client.web.HttpSessionOAuth2AuthorizationRequestRepository;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
 
 import com.jandilog.member.service.AuthCodeService;
@@ -17,8 +16,12 @@ public class ClientAwareAuthorizationRequestRepository
 	public static final String CODE_CHALLENGE_ATTRIBUTE = ClientAwareAuthorizationRequestRepository.class.getName()
 			+ ".codeChallenge";
 
-	private final HttpSessionOAuth2AuthorizationRequestRepository delegate =
-			new HttpSessionOAuth2AuthorizationRequestRepository();
+	private final AuthorizationRequestRepository<OAuth2AuthorizationRequest> delegate;
+
+	// 실제 보관은 delegate(운영은 암호화 쿠키)가 맡는다
+	public ClientAwareAuthorizationRequestRepository(AuthorizationRequestRepository<OAuth2AuthorizationRequest> delegate) {
+		this.delegate = delegate;
+	}
 
 	public static LoginClient clientOf(HttpServletRequest request) {
 		Object value = request.getAttribute(CLIENT_ATTRIBUTE);

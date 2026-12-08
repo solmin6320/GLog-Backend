@@ -1,11 +1,13 @@
 package com.jandilog.common.config;
 
 import java.net.URI;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 
 import org.springframework.boot.actuate.autoconfigure.security.servlet.EndpointRequest;
 import org.springframework.boot.actuate.health.HealthEndpoint;
+import org.springframework.boot.autoconfigure.web.ServerProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -15,6 +17,8 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
@@ -22,10 +26,12 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import com.jandilog.common.security.ClientAwareAuthorizationRequestRepository;
+import com.jandilog.common.security.EncryptedCookieAuthorizationRequestRepository;
 import com.jandilog.common.security.MemberJwtAuthenticationConverter;
 import com.jandilog.common.security.OAuthLoginFailureHandler;
 import com.jandilog.common.security.OAuthLoginSuccessHandler;
 import com.jandilog.common.security.SecurityErrorResponder;
+import com.jandilog.common.security.UnknownRegistrationFilter;
 
 @Configuration
 @EnableWebSecurity
@@ -33,17 +39,24 @@ import com.jandilog.common.security.SecurityErrorResponder;
 @EnableMethodSecurity
 public class SecurityConfig {
 
-	// GitHub OAuth 시작·콜백 경로. 인증 요청을 잇는 동안만 세션을 쓴다
+	// GitHub OAuth 시작·콜백 경로. 인증 요청은 암호화 쿠키에 담고 서버 세션은 만들지 않는다 (S2-02)
+	// CSRF는 끈다: GET 두 경로뿐이고 콜백은 state로 검증한다. 켜 두면 POST 요청마다 CSRF 토큰 세션이 생긴다
 	@Bean
 	@Order(1)
 	SecurityFilterChain oauthLoginFilterChain(HttpSecurity http, OAuthLoginSuccessHandler successHandler,
-			OAuthLoginFailureHandler failureHandler) throws Exception {
+			OAuthLoginFailureHandler failureHandler, ClientRegistrationRepository registrations,
+			AuthProperties authProperties, ServerProperties serverProperties, Clock clock) throws Exception {
+		boolean secureCookie = !Boolean.FALSE.equals(serverProperties.getServlet().getSession().getCookie().getSecure());
+		EncryptedCookieAuthorizationRequestRepository cookieRepository = new EncryptedCookieAuthorizationRequestRepository(
+				authProperties.jwt().secret(), secureCookie, clock);
 		http.securityMatcher("/oauth2/**", "/login/oauth2/**")
 				.authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
-				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
+				.csrf(AbstractHttpConfigurer::disable)
+				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+				.addFilterBefore(new UnknownRegistrationFilter(registrations), OAuth2AuthorizationRequestRedirectFilter.class)
 				.oauth2Login(oauth -> oauth
 						.authorizationEndpoint(endpoint -> endpoint
-								.authorizationRequestRepository(new ClientAwareAuthorizationRequestRepository()))
+								.authorizationRequestRepository(new ClientAwareAuthorizationRequestRepository(cookieRepository)))
 						.successHandler(successHandler)
 						.failureHandler(failureHandler));
 		return http.build();
