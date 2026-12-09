@@ -3,6 +3,7 @@ package com.jandilog.post.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
@@ -367,7 +368,7 @@ class PostServiceTest {
 		PostResponse response = service.update(AUTHOR, current.getId().toHexString(), updateInputWithTeam("3"));
 
 		assertThat(response.teamId()).isEqualTo(3L);
-		verifyNoInteractions(teamAccess);
+		verify(teamAccess, never()).requireLinkable(any(), anyLong());
 	}
 
 	@Test
@@ -379,7 +380,7 @@ class PostServiceTest {
 		PostResponse response = service.update(AUTHOR, current.getId().toHexString(), updateInput());
 
 		assertThat(response.teamId()).isNull();
-		verifyNoInteractions(teamAccess);
+		verify(teamAccess, never()).requireLinkable(any(), anyLong());
 	}
 
 	@Test

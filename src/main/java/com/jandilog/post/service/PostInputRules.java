@@ -1,5 +1,6 @@
 package com.jandilog.post.service;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -8,6 +9,7 @@ import java.util.regex.Pattern;
 
 import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
+import com.jandilog.common.validation.InputRules;
 import com.jandilog.post.domain.PostSections;
 import com.jandilog.post.domain.PostType;
 import com.jandilog.post.dto.PostSectionsInput;
@@ -39,7 +41,7 @@ final class PostInputRules {
 	}
 
 	static String title(String raw) {
-		String title = raw == null ? "" : raw.strip();
+		String title = InputRules.trimBlank(raw);
 		if (title.isEmpty()) {
 			throw new ApiException(ErrorCode.TITLE_REQUIRED);
 		}
@@ -49,7 +51,7 @@ final class PostInputRules {
 		return title;
 	}
 
-	// 해당 종류의 항목만 남기고 앞뒤 공백을 지운다. 비어 있으면 빈 문자열로 저장해 항목 자리는 유지한다.
+	// 해당 종류의 항목만 남기고 앞뒤 빈 칸 글자(유니코드 공백·제로폭 문자·소프트 하이픈)를 지운다. 비어 있으면 빈 문자열로 저장해 항목 자리는 유지한다.
 	// 항목마다 공백을 지운 글자 수가 5000자를 넘으면 오류다
 	static PostSections sections(PostType type, PostSectionsInput raw) {
 		if (raw == null) {
@@ -64,7 +66,7 @@ final class PostInputRules {
 		};
 	}
 
-	// 앞뒤 공백을 지우고 소문자로 통일해 같은 태그가 갈라지지 않게 한다. 빈 태그와 중복은 버린다
+	// normalizeTag로 정리해 같은 태그가 갈라지지 않게 한다. 빈 태그와 중복은 버린다
 	static List<String> tags(List<String> raw) {
 		requireRawSize(raw);
 		LinkedHashSet<String> tags = new LinkedHashSet<>();
@@ -85,13 +87,32 @@ final class PostInputRules {
 		return new ArrayList<>(tags);
 	}
 
-	// 목록의 태그 필터용. 비었으면 null
+	// NFKC로 정규화하고 제로폭 문자·소프트 하이픈을 지운 뒤 앞뒤 빈 칸을 빼고 소문자로 통일한다 (S1-03). 비었으면 null
 	static String normalizeTag(String raw) {
 		if (raw == null) {
 			return null;
 		}
-		String tag = raw.strip().toLowerCase(Locale.ROOT);
+		StringBuilder visible = new StringBuilder();
+		Normalizer.normalize(raw, Normalizer.Form.NFKC).codePoints()
+				.filter(codePoint -> !InputRules.isInvisibleChar(codePoint))
+				.forEach(visible::appendCodePoint);
+		String tag = InputRules.trimBlank(visible.toString()).toLowerCase(Locale.ROOT);
 		return tag.isEmpty() ? null : tag;
+	}
+
+	// 목록의 태그 필터. 입력도 정리한 값도 태그 길이 상한(20자)을 넘으면 잘못된 입력. 비었으면 null
+	static String tagFilter(String raw) {
+		if (raw == null) {
+			return null;
+		}
+		if (length(InputRules.trimBlank(raw)) > TAG_MAX_LENGTH) {
+			throw new ApiException(ErrorCode.INVALID_INPUT);
+		}
+		String tag = normalizeTag(raw);
+		if (tag != null && length(tag) > TAG_MAX_LENGTH) {
+			throw new ApiException(ErrorCode.INVALID_INPUT);
+		}
+		return tag;
 	}
 
 	static List<String> commitUrls(List<String> raw) {
@@ -139,7 +160,7 @@ final class PostInputRules {
 	}
 
 	static String commentContent(String raw) {
-		String content = raw == null ? "" : raw.strip();
+		String content = InputRules.trimBlank(raw);
 		if (content.isEmpty() || length(content) > COMMENT_MAX_LENGTH) {
 			throw new ApiException(ErrorCode.INVALID_INPUT);
 		}
@@ -173,7 +194,7 @@ final class PostInputRules {
 	}
 
 	private static String text(String value, ErrorCode tooLong) {
-		String text = value == null ? "" : value.strip();
+		String text = InputRules.trimBlank(value);
 		if (length(text) > SECTION_MAX_LENGTH) {
 			throw new ApiException(tooLong);
 		}

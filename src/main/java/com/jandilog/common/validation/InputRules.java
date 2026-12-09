@@ -66,6 +66,38 @@ public final class InputRules {
 		return "%" + escaped + "%";
 	}
 
+	// 빈 칸으로 보는 글자인가: 공백류(유니코드 공백 포함), 제로폭 문자(U+200B~U+200D, U+2060, U+FEFF), 소프트 하이픈 (S1-01)
+	public static boolean isBlankChar(int codePoint) {
+		return Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint) || isInvisibleChar(codePoint);
+	}
+
+	// 제로폭 문자와 소프트 하이픈
+	public static boolean isInvisibleChar(int codePoint) {
+		return (codePoint >= 0x200B && codePoint <= 0x200D) || codePoint == 0x2060 || codePoint == 0xFEFF
+				|| codePoint == 0x00AD;
+	}
+
+	// null이거나 빈 칸 글자만 있는가
+	public static boolean isBlank(String value) {
+		return value == null || value.codePoints().allMatch(InputRules::isBlankChar);
+	}
+
+	// 앞뒤의 빈 칸 글자를 지운다. null은 빈 문자열
+	public static String trimBlank(String value) {
+		if (value == null) {
+			return "";
+		}
+		int start = 0;
+		int end = value.length();
+		while (start < end && isBlankChar(value.codePointAt(start))) {
+			start += Character.charCount(value.codePointAt(start));
+		}
+		while (end > start && isBlankChar(value.codePointBefore(end))) {
+			end -= Character.charCount(value.codePointBefore(end));
+		}
+		return value.substring(start, end);
+	}
+
 	// 앞뒤 공백을 뺀 사유. 비었으면 requiredError, maxLength(글자 수)를 넘으면 잘못된 입력
 	public static String reason(String raw, int maxLength, ErrorCode requiredError) {
 		String reason = raw == null ? "" : raw.strip();

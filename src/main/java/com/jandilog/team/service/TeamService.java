@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.common.pagination.PageSlice;
+import com.jandilog.common.validation.InputRules;
 import com.jandilog.member.domain.Member;
 import com.jandilog.member.repository.MemberRepository;
 import com.jandilog.post.dto.CursorPage;
@@ -200,9 +201,9 @@ public class TeamService {
 		return counts;
 	}
 
-	// 앞뒤 공백을 지우고, 비었으면 EX-TM02-01, 20자(코드포인트 기준)를 넘으면 입력 오류
+	// 앞뒤 빈 칸 글자(유니코드 공백·제로폭 문자·소프트 하이픈)를 지우고, 비었으면 EX-TM02-01, 20자(코드포인트 기준)를 넘으면 입력 오류
 	static String normalizeName(String raw) {
-		String name = raw == null ? "" : raw.strip();
+		String name = InputRules.trimBlank(raw);
 		if (name.isEmpty()) {
 			throw new ApiException(ErrorCode.TEAM_NAME_REQUIRED);
 		}
