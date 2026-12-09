@@ -26,7 +26,7 @@ class TeamMembershipHistoryIntegrationTest extends TeamIntegrationTest {
 	}
 
 	private List<Long> teamsAt(long memberId, String kstLocalDateTime) {
-		return membershipService.teamIdsAt(memberId, t(kstLocalDateTime));
+		return membershipService.teamIdsAt(List.of(memberId), t(kstLocalDateTime)).get(memberId);
 	}
 
 	@Test

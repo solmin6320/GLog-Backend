@@ -26,12 +26,6 @@ public class TeamMembershipService {
 		this.teamMemberRepository = teamMemberRepository;
 	}
 
-	// 한 회원의 기준 시각 소속 팀 id (오름차순)
-	@Transactional(readOnly = true)
-	public List<Long> teamIdsAt(long memberId, LocalDateTime at) {
-		return teamMemberRepository.findTeamIdsAt(memberId, at);
-	}
-
 	// 여러 회원을 한 번에: 소속이 없는 회원도 빈 목록으로 들어 있다. 판정 대상 전체를 훑을 때 쿼리를 한 번만 쓰게 한다
 	@Transactional(readOnly = true)
 	public Map<Long, List<Long>> teamIdsAt(Collection<Long> memberIds, LocalDateTime at) {
