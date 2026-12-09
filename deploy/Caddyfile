@@ -16,9 +16,21 @@
 }
 
 {$DOMAIN} {
-	# /graphql 본문 1MB 상한. 넘으면 413 (S2-04, 글 필수 항목 5000자×5개라 수백 KB면 충분)
-	request_body /graphql {
-		max_size 1MB
+	# HTTPS만 쓰게 한다. sslip.io 하위 도메인은 남의 것이라 includeSubDomains는 넣지 않는다
+	header Strict-Transport-Security "max-age=31536000"
+
+	# /graphql 본문 256KB 상한. 넘으면 413 (S2-04, S2-11)
+	# 정상 글 최대 약 80KB(필수 5항목×5000자×한글 3바이트)의 3배. 아래 request_buffers가 본문을 Caddy 메모리에 담아
+	# 1MB면 IP 하나로 Caddy가 OOM이라 줄였다. IP 하나 최악 600건×256KB=150MB. 앱 쪽 1MB 상한은 2차 방어로 둔다
+	@graphql path /graphql
+	request_body @graphql {
+		max_size 256KB
+	}
+	# 그 밖의 경로는 본문을 받는 앱 기능이 없어 4KB. /graphql;x=1 같은 변형도 여기로 온다(빈도 제한 없음, S2-11)
+	# 채팅 이미지 업로드(10MB, S3)가 생기면 그 경로 상한은 따로 정한다
+	@other not path /graphql
+	request_body @other {
+		max_size 4KB
 	}
 
 	# IP당 요청 빈도 제한. 넘으면 429와 Retry-After (2026-12-09 사용자 결정, 앱 코드에는 회원별 제한 없음)
@@ -53,6 +65,8 @@
 			window 1m
 		}
 		# 로그인한 /graphql: 화면 하나에 GraphQL 수 회, 한 공용 와이파이(같은 IP)에 수십 명이 써도 막지 않는 값
+		# 토큰 검증은 앱이 하므로 가짜 Authorization 헤더로도 이 구간을 쓸 수 있다(S2-11).
+		# 로그인 회원 1명이 쓸 수 있는 양과 같아 받아들이고, 느린 본문은 아래 request_buffers로 막는다
 		zone graphql {
 			match {
 				path /graphql
@@ -65,7 +79,11 @@
 	}
 
 	# 앱 컨테이너(같은 Docker 네트워크의 app:8080)로 넘긴다. 앱 포트는 밖에 열지 않는다
-	reverse_proxy app:8080
+	reverse_proxy app:8080 {
+		# 본문을 Caddy가 끝까지 받은 뒤 앱에 넘긴다. 느린 본문이 앱 작업 스레드를 붙잡지 못한다 (S2-11)
+		# 상한보다 조금 크게 둬서 상한을 넘는 본문은 앱에 닿기 전에 Caddy에서 끊긴다. 본문이 없는 GET 등에는 영향 없음
+		request_buffers 260KB
+	}
 
 	log {
 		output stdout

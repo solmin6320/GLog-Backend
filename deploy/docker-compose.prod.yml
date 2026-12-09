@@ -44,7 +44,9 @@ services:
       # 발급한 인증서를 재시작 뒤에도 쓴다
       - caddy_data:/data
       - caddy_config:/config
-    mem_limit: 256m
+    # Caddy가 요청 본문을 버퍼에 담는다(최대 256KB×동시 연결). IP 하나가 600건을 한 번에 열면 약 240MB(시험값) (S2-11)
+    # EC2 t3.small(2GB)에 앱 1200m와 함께 들어간다
+    mem_limit: 512m
     logging:
       driver: json-file
       options:
