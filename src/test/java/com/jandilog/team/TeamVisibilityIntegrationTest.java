@@ -8,7 +8,6 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.team.dto.ReceivedInvitationResponse;
 import com.jandilog.team.dto.TeamMemberResponse;
 import com.jandilog.team.dto.TeamResponse;
