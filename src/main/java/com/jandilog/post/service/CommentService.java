@@ -94,11 +94,12 @@ public class CommentService {
 		return clock.instant().truncatedTo(ChronoUnit.MILLIS);
 	}
 
-	// 없거나 삭제된 댓글은 모두 없는 내용(E-53)으로 본다
+	// 없거나 삭제된 댓글은 없는 내용(E-53)으로 본다. 글이 삭제됐으면 글 삭제 안내(E-31)가 먼저다
 	private Comment loadAlive(String commentId) {
 		Comment comment = commentRepository.findById(PostService.parseId(commentId))
 				.orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
 		if (comment.getDeletedAt() != null) {
+			postService.loadAlive(comment.getPostId().toHexString());
 			throw new ApiException(ErrorCode.NOT_FOUND);
 		}
 		return comment;
