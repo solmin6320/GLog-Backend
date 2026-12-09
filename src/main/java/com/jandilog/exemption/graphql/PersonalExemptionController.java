@@ -7,8 +7,8 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 
+import com.jandilog.common.pagination.CursorPage;
 import com.jandilog.common.security.AuthenticatedMember;
-import com.jandilog.exemption.dto.PersonalExemptionPage;
 import com.jandilog.exemption.dto.PersonalExemptionResponse;
 import com.jandilog.exemption.service.PersonalExemptionService;
 
@@ -31,7 +31,7 @@ public class PersonalExemptionController {
 
 	@QueryMapping
 	@PreAuthorize("hasRole('MEMBER')")
-	public PersonalExemptionPage myPersonalExemptionRequests(@AuthenticationPrincipal AuthenticatedMember member,
+	public CursorPage<PersonalExemptionResponse> myPersonalExemptionRequests(@AuthenticationPrincipal AuthenticatedMember member,
 			@Argument String after) {
 		return exemptionService.listMine(member.id(), after);
 	}

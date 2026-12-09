@@ -6,9 +6,9 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 
+import com.jandilog.common.pagination.CursorPage;
 import com.jandilog.common.security.AuthenticatedMember;
 import com.jandilog.post.dto.CommentResponse;
-import com.jandilog.post.dto.CursorPage;
 import com.jandilog.post.dto.PostResponse;
 import com.jandilog.post.service.TeamPostManageService;
 import com.jandilog.team.service.TeamAccessService;

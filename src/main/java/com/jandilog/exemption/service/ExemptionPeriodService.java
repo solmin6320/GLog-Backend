@@ -18,12 +18,12 @@ import org.springframework.transaction.annotation.Transactional;
 import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.common.pagination.CursorCodec;
+import com.jandilog.common.pagination.CursorPage;
 import com.jandilog.common.pagination.PageSlice;
 import com.jandilog.common.validation.InputDateRange;
 import com.jandilog.common.validation.InputRules;
 import com.jandilog.exemption.domain.ExemptionPeriod;
 import com.jandilog.exemption.dto.ExemptionPeriodInput;
-import com.jandilog.exemption.dto.ExemptionPeriodPage;
 import com.jandilog.exemption.dto.ExemptionPeriodResponse;
 import com.jandilog.exemption.dto.RetroExemptionPreview;
 import com.jandilog.exemption.repository.ExemptionPeriodRepository;
@@ -62,14 +62,14 @@ public class ExemptionPeriodService {
 
 	// 주차 최신순 커서 20개. 커서는 마지막 행의 주차
 	@Transactional(readOnly = true)
-	public ExemptionPeriodPage list(String cursor) {
+	public CursorPage<ExemptionPeriodResponse> list(String cursor) {
 		String raw = CursorCodec.decode(cursor);
 		Pageable pageable = PageRequest.of(0, CursorCodec.PAGE_SIZE + 1);
 		List<ExemptionPeriod> rows = raw == null
 				? periodRepository.findAllByOrderByWeekStartDesc(pageable)
 				: periodRepository.findByWeekStartLessThanOrderByWeekStartDesc(parseCursor(raw), pageable);
 		PageSlice<ExemptionPeriod> page = PageSlice.of(rows, last -> CursorCodec.encode(last.getWeekStart().toString()));
-		return new ExemptionPeriodPage(page.rows().stream().map(ExemptionPeriodResponse::from).toList(),
+		return new CursorPage<>(page.rows().stream().map(ExemptionPeriodResponse::from).toList(),
 				page.nextCursor());
 	}
 

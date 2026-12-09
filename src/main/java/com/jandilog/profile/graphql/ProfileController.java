@@ -9,10 +9,11 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 
+import com.jandilog.common.pagination.CursorPage;
 import com.jandilog.common.security.AuthenticatedMember;
 import com.jandilog.profile.dto.ProfileGrass;
 import com.jandilog.profile.dto.ProfileGrassStatus;
-import com.jandilog.profile.dto.ProfileJudgmentPage;
+import com.jandilog.profile.dto.ProfileJudgmentWeek;
 import com.jandilog.profile.dto.ProfileTeam;
 import com.jandilog.profile.dto.ProfileTeamWarnings;
 import com.jandilog.profile.dto.ProfileView;
@@ -74,7 +75,7 @@ public class ProfileController {
 	}
 
 	@SchemaMapping(typeName = "Profile", field = "judgmentHistory")
-	public ProfileJudgmentPage judgmentHistory(ProfileView profile, @Argument String after) {
+	public CursorPage<ProfileJudgmentWeek> judgmentHistory(ProfileView profile, @Argument String after) {
 		return judgmentHistoryService.history(profile.id(), after);
 	}
 

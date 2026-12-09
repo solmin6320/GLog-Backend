@@ -1,4 +1,4 @@
-package com.jandilog.post.dto;
+package com.jandilog.common.pagination;
 
 import java.util.List;
 

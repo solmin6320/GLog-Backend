@@ -23,12 +23,12 @@ import org.springframework.data.mongodb.core.query.Query;
 
 import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
+import com.jandilog.common.pagination.CursorPage;
 import com.jandilog.member.domain.MemberRole;
 import com.jandilog.member.domain.MemberStatus;
 import com.jandilog.post.domain.Post;
 import com.jandilog.post.domain.PostType;
 import com.jandilog.post.dto.CreatePostInput;
-import com.jandilog.post.dto.CursorPage;
 import com.jandilog.post.dto.PostSectionsInput;
 import com.jandilog.post.service.PostService;
 import com.jandilog.team.dto.CreateTeamInput;

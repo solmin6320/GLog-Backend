@@ -8,9 +8,10 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 
 import com.jandilog.admin.dto.AdminPostFilter;
-import com.jandilog.admin.dto.AdminPostPage;
+import com.jandilog.admin.dto.AdminPostItem;
 import com.jandilog.admin.service.AdminPostQueryService;
 import com.jandilog.admin.service.AdminPostService;
+import com.jandilog.common.pagination.CursorPage;
 import com.jandilog.common.security.AuthenticatedMember;
 
 // 관리자 게시물 관리 탭 (AD-01 `/admin/posts`): 글 · 댓글 목록과 삭제 (기능명세서 3·9장)
@@ -27,7 +28,7 @@ public class AdminPostController {
 
 	@QueryMapping
 	@PreAuthorize("hasRole('ADMIN')")
-	public AdminPostPage adminPosts(@Argument AdminPostFilter filter, @Argument String keyword,
+	public CursorPage<AdminPostItem> adminPosts(@Argument AdminPostFilter filter, @Argument String keyword,
 			@Argument String after) {
 		return queryService.list(filter, keyword, after);
 	}

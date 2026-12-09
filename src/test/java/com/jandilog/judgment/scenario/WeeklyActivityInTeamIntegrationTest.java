@@ -8,10 +8,10 @@ import java.time.LocalDateTime;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import com.jandilog.common.pagination.CursorPage;
 import com.jandilog.judgment.dto.ActivityBanner;
 import com.jandilog.judgment.dto.WeeklyActivityResponse;
 import com.jandilog.judgment.service.WeeklyActivityService;
-import com.jandilog.profile.dto.ProfileJudgmentPage;
 import com.jandilog.profile.dto.ProfileJudgmentResult;
 import com.jandilog.profile.dto.ProfileJudgmentWeek;
 import com.jandilog.profile.service.ProfileJudgmentHistoryService;
@@ -55,7 +55,7 @@ class WeeklyActivityInTeamIntegrationTest extends JudgmentPipelineIntegrationTes
 		// 지난 주도 내내 소속이었다
 		assertThat(weekOf(leaver, 0).inTeam()).isTrue();
 		// K2: 프로필 판정 이력에도 이번 주 진행 행이 붙는다
-		ProfileJudgmentPage page = profileHistoryService.history(leaver.id(), null);
+		CursorPage<ProfileJudgmentWeek> page = profileHistoryService.history(leaver.id(), null);
 		assertThat(page.items()).hasSize(1);
 		ProfileJudgmentWeek inProgress = page.items().get(0);
 		assertThat(inProgress.weekStart()).isEqualTo(week(1).toString());
@@ -159,7 +159,7 @@ class WeeklyActivityInTeamIntegrationTest extends JudgmentPipelineIntegrationTes
 
 		// 주간 활동과 같은 기준으로 이번 주는 면제다
 		assertThat(thisWeek(leaver).banner()).isEqualTo(ActivityBanner.EXEMPTION_WEEK);
-		ProfileJudgmentPage page = profileHistoryService.history(leaver.id(), null);
+		CursorPage<ProfileJudgmentWeek> page = profileHistoryService.history(leaver.id(), null);
 		assertThat(page.items()).hasSize(1);
 		assertExemptRow(page.items().get(0));
 	}
@@ -173,7 +173,7 @@ class WeeklyActivityInTeamIntegrationTest extends JudgmentPipelineIntegrationTes
 		grassCacheService.getOrFetch(member.id(), null, login(member));
 
 		assertThat(thisWeek(member).banner()).isEqualTo(ActivityBanner.EXEMPTION_WEEK);
-		ProfileJudgmentPage page = profileHistoryService.history(member.id(), null);
+		CursorPage<ProfileJudgmentWeek> page = profileHistoryService.history(member.id(), null);
 		assertThat(page.items()).hasSize(1);
 		assertExemptRow(page.items().get(0));
 	}

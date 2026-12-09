@@ -20,7 +20,6 @@ import org.springframework.transaction.annotation.Transactional;
 import com.jandilog.admin.domain.AdminActionLog;
 import com.jandilog.admin.domain.AdminActionType;
 import com.jandilog.admin.dto.AdminDeletedWarning;
-import com.jandilog.admin.dto.AdminDeletedWarningPage;
 import com.jandilog.admin.dto.AdminRestoredWarning;
 import com.jandilog.admin.dto.AdminWarningRestorePreview;
 import com.jandilog.admin.dto.AdminWarningTeam;
@@ -29,6 +28,7 @@ import com.jandilog.admin.repository.AdminWarningQueryRepository;
 import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.common.pagination.CursorCodec;
+import com.jandilog.common.pagination.CursorPage;
 import com.jandilog.common.pagination.PageSlice;
 import com.jandilog.common.time.KstFormats;
 import com.jandilog.common.validation.InputRules;
@@ -81,7 +81,7 @@ public class AdminWarningRestoreService {
 
 	// 삭제된 경고 목록: 삭제가 최근인 순 커서 20개. 정정 · 소급 면제로 회수된 경고는 나오지 않는다
 	@Transactional(readOnly = true)
-	public AdminDeletedWarningPage list(String cursor) {
+	public CursorPage<AdminDeletedWarning> list(String cursor) {
 		long before = CursorCodec.decodeBeforeId(cursor);
 		List<Warning> rows = queryRepository.findRestorablePage(JudgmentStatus.FAIL, before,
 				PageRequest.of(0, CursorCodec.PAGE_SIZE + 1));
@@ -103,7 +103,7 @@ public class AdminWarningRestoreService {
 					warning.getWeekStart().toString(), warning.getDeleteReason(),
 					KstFormats.of(warning.getDeletedAt()), teams, teams.isEmpty()));
 		}
-		return new AdminDeletedWarningPage(items, page.nextCursor());
+		return new CursorPage<>(items, page.nextCursor());
 	}
 
 	// 복구하면 경고 수가 몇 개에서 몇 개로 바뀌는지, 벌칙 대상에 다시 들어가는지를 먼저 보여준다. 아무것도 바꾸지 않는다

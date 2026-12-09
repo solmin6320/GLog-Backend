@@ -16,10 +16,10 @@ import org.springframework.stereotype.Service;
 import com.jandilog.admin.dto.AdminPostFilter;
 import com.jandilog.admin.dto.AdminPostItem;
 import com.jandilog.admin.dto.AdminPostKind;
-import com.jandilog.admin.dto.AdminPostPage;
 import com.jandilog.admin.repository.AdminMemberLookupRepository;
 import com.jandilog.admin.repository.AdminPostQueryRepository;
 import com.jandilog.common.pagination.CursorCodec;
+import com.jandilog.common.pagination.CursorPage;
 import com.jandilog.common.pagination.PageSlice;
 import com.jandilog.common.time.KstFormats;
 import com.jandilog.common.validation.InputRules;
@@ -49,7 +49,7 @@ public class AdminPostQueryService {
 	}
 
 	// 최신순 커서 20개. 글과 댓글은 _id(시각순)로 한 줄로 합쳐 정렬한다. 검색어는 제목 · 내용 · 작성자
-	public AdminPostPage list(AdminPostFilter filter, String keyword, String cursor) {
+	public CursorPage<AdminPostItem> list(AdminPostFilter filter, String keyword, String cursor) {
 		AdminPostFilter effective = filter == null ? AdminPostFilter.ALL : filter;
 		String term = InputRules.keyword(keyword);
 		ObjectId after = PostService.decodeCursor(cursor);
@@ -57,7 +57,7 @@ public class AdminPostQueryService {
 
 		List<Row> rows = newestFirst(effective, after, term, authorIds);
 		PageSlice<Row> page = PageSlice.of(rows, last -> PostService.encodeCursor(last.id()));
-		return new AdminPostPage(toItems(page.rows()), page.nextCursor());
+		return new CursorPage<>(toItems(page.rows()), page.nextCursor());
 	}
 
 	// 검색어가 있으면 닉네임 · 아이디가 맞는 작성자 id를 먼저 찾는다

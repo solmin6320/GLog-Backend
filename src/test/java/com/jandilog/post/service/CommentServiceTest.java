@@ -32,12 +32,12 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
+import com.jandilog.common.pagination.CursorPage;
 import com.jandilog.post.domain.Comment;
 import com.jandilog.post.domain.Post;
 import com.jandilog.post.domain.PostSections;
 import com.jandilog.post.domain.PostType;
 import com.jandilog.post.dto.CommentResponse;
-import com.jandilog.post.dto.CursorPage;
 import com.jandilog.post.repository.CommentRepository;
 import com.jandilog.testsupport.auth.MutableClock;
 

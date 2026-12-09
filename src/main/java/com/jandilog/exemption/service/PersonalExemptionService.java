@@ -19,12 +19,12 @@ import org.springframework.transaction.annotation.Transactional;
 import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.common.pagination.CursorCodec;
+import com.jandilog.common.pagination.CursorPage;
 import com.jandilog.common.pagination.PageSlice;
 import com.jandilog.common.validation.InputRules;
 import com.jandilog.exemption.domain.ExemptionPeriod;
 import com.jandilog.exemption.domain.PersonalExemption;
 import com.jandilog.exemption.domain.PersonalExemptionStatus;
-import com.jandilog.exemption.dto.PersonalExemptionPage;
 import com.jandilog.exemption.dto.PersonalExemptionResponse;
 import com.jandilog.exemption.dto.RetroExemptionPreview;
 import com.jandilog.exemption.repository.ExemptionPeriodRepository;
@@ -98,7 +98,7 @@ public class PersonalExemptionService {
 
 	// 내가 보낸 요청 목록. 최신순 커서 20개 (TM-08 ⑤)
 	@Transactional(readOnly = true)
-	public PersonalExemptionPage listMine(long requesterId, String cursor) {
+	public CursorPage<PersonalExemptionResponse> listMine(long requesterId, String cursor) {
 		long before = CursorCodec.decodeLong(cursor, Long.MAX_VALUE);
 		List<PersonalExemption> rows = exemptionRepository.findByRequestedByAndIdLessThanOrderByIdDesc(requesterId,
 				before, page());
@@ -107,7 +107,7 @@ public class PersonalExemptionService {
 
 	// 관리자 목록. 기본은 대기 건, 상태별 최신순 커서 20개 (AD-01 면제 관리 ⑦)
 	@Transactional(readOnly = true)
-	public PersonalExemptionPage listForAdmin(PersonalExemptionStatus status, String cursor) {
+	public CursorPage<PersonalExemptionResponse> listForAdmin(PersonalExemptionStatus status, String cursor) {
 		long before = CursorCodec.decodeLong(cursor, Long.MAX_VALUE);
 		List<PersonalExemption> rows = exemptionRepository.findByStatusAndIdLessThanOrderByIdDesc(
 				status == null ? PersonalExemptionStatus.PENDING : status, before, page());
@@ -155,9 +155,9 @@ public class PersonalExemptionService {
 		return exemption;
 	}
 
-	private PersonalExemptionPage toPage(List<PersonalExemption> rows) {
+	private CursorPage<PersonalExemptionResponse> toPage(List<PersonalExemption> rows) {
 		PageSlice<PersonalExemption> page = PageSlice.of(rows, last -> CursorCodec.encode(last.getId()));
-		return new PersonalExemptionPage(toResponses(page.rows()), page.nextCursor());
+		return new CursorPage<>(toResponses(page.rows()), page.nextCursor());
 	}
 
 	// 대상·요청자 표시 정보와 면제 기간 겹침(E-44)을 목록 단위로 한 번에 읽는다

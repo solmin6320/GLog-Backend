@@ -22,10 +22,10 @@ import org.springframework.data.domain.PageRequest;
 
 import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
+import com.jandilog.common.pagination.CursorPage;
 import com.jandilog.judgment.domain.JudgmentResult;
 import com.jandilog.judgment.domain.WeeklyJudgment;
 import com.jandilog.judgment.dto.JudgmentHistoryItem;
-import com.jandilog.judgment.dto.JudgmentHistoryPage;
 import com.jandilog.judgment.repository.JudgmentDayRepository;
 import com.jandilog.judgment.repository.JudgmentSourceRepository;
 import com.jandilog.judgment.repository.WeeklyJudgmentRepository;
@@ -65,7 +65,7 @@ class WeeklyActivityHistoryTest {
 	void 한_건_더_읽혀_21건이면_20건과_20번째_주차_커서를_낸다() {
 		judgments(21);
 
-		JudgmentHistoryPage page = service.history(MEMBER_ID, null);
+		CursorPage<JudgmentHistoryItem> page = service.history(MEMBER_ID, null);
 
 		assertThat(page.items()).hasSize(20);
 		assertThat(page.items()).extracting(JudgmentHistoryItem::weekStart).first().isEqualTo(NEWEST.toString());
@@ -79,7 +79,7 @@ class WeeklyActivityHistoryTest {
 	void 정확히_20건이면_다음_커서가_없다() {
 		judgments(20);
 
-		JudgmentHistoryPage page = service.history(MEMBER_ID, "");
+		CursorPage<JudgmentHistoryItem> page = service.history(MEMBER_ID, "");
 
 		assertThat(page.items()).hasSize(20);
 		assertThat(page.nextCursor()).isNull();
