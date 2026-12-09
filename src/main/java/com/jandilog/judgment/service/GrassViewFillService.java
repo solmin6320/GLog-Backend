@@ -2,7 +2,6 @@ package com.jandilog.judgment.service;
 
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 
 import org.slf4j.Logger;
@@ -21,7 +20,6 @@ import com.jandilog.member.repository.MemberRepository;
 public class GrassViewFillService {
 
 	private static final Logger log = LoggerFactory.getLogger(GrassViewFillService.class);
-	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
 	private final MemberRepository memberRepository;
 	private final GrassCacheService grassCacheService;
@@ -60,7 +58,7 @@ public class GrassViewFillService {
 			return true;
 		}
 		try {
-			return LocalDate.parse(text.strip()).equals(JudgmentWeek.mondayOf(LocalDate.now(clock.withZone(KST))));
+			return LocalDate.parse(text.strip()).equals(JudgmentWeek.thisMonday(clock));
 		}
 		catch (DateTimeParseException e) {
 			// 형식 오류는 조회가 INVALID_INPUT으로 답한다

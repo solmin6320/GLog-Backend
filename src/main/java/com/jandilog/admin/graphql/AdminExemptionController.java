@@ -7,12 +7,11 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 
+import com.jandilog.common.pagination.CursorPage;
 import com.jandilog.common.security.AuthenticatedMember;
 import com.jandilog.exemption.domain.PersonalExemptionStatus;
 import com.jandilog.exemption.dto.ExemptionPeriodInput;
-import com.jandilog.exemption.dto.ExemptionPeriodPage;
 import com.jandilog.exemption.dto.ExemptionPeriodResponse;
-import com.jandilog.exemption.dto.PersonalExemptionPage;
 import com.jandilog.exemption.dto.PersonalExemptionResponse;
 import com.jandilog.exemption.dto.RetroExemptionPreview;
 import com.jandilog.exemption.service.ExemptionPeriodService;
@@ -32,7 +31,7 @@ public class AdminExemptionController {
 
 	@QueryMapping
 	@PreAuthorize("hasRole('ADMIN')")
-	public ExemptionPeriodPage exemptionPeriods(@Argument String after) {
+	public CursorPage<ExemptionPeriodResponse> exemptionPeriods(@Argument String after) {
 		return periodService.list(after);
 	}
 
@@ -44,7 +43,7 @@ public class AdminExemptionController {
 
 	@QueryMapping
 	@PreAuthorize("hasRole('ADMIN')")
-	public PersonalExemptionPage personalExemptionRequests(@Argument PersonalExemptionStatus status,
+	public CursorPage<PersonalExemptionResponse> personalExemptionRequests(@Argument PersonalExemptionStatus status,
 			@Argument String after) {
 		return personalService.listForAdmin(status, after);
 	}

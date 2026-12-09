@@ -31,9 +31,9 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
+import com.jandilog.common.pagination.CursorPage;
 import com.jandilog.notice.domain.Notice;
 import com.jandilog.notice.dto.NoticeInput;
-import com.jandilog.notice.dto.NoticePage;
 import com.jandilog.notice.dto.NoticeResponse;
 import com.jandilog.notice.repository.NoticeRepository;
 import com.jandilog.testsupport.auth.MutableClock;
@@ -321,7 +321,7 @@ class NoticeServiceTest {
 		List<Notice> rows = notices(21);
 		when(repository.findFirstPage(PageRequest.of(0, 21))).thenReturn(rows);
 
-		NoticePage page = service.list(null);
+		CursorPage<NoticeResponse> page = service.list(null);
 
 		assertThat(NoticeService.PAGE_SIZE).isEqualTo(20);
 		assertThat(page.items()).hasSize(20);
@@ -334,7 +334,7 @@ class NoticeServiceTest {
 	void 정확히_20개면_마지막_페이지라_커서가_null이다() {
 		when(repository.findFirstPage(PageRequest.of(0, 21))).thenReturn(notices(20));
 
-		NoticePage page = service.list(null);
+		CursorPage<NoticeResponse> page = service.list(null);
 
 		assertThat(page.items()).hasSize(20);
 		assertThat(page.nextCursor()).isNull();
@@ -344,7 +344,7 @@ class NoticeServiceTest {
 	void 공지가_없으면_빈_목록이다() {
 		when(repository.findFirstPage(PageRequest.of(0, 21))).thenReturn(List.of());
 
-		NoticePage page = service.list("");
+		CursorPage<NoticeResponse> page = service.list("");
 
 		assertThat(page.items()).isEmpty();
 		assertThat(page.nextCursor()).isNull();
@@ -365,7 +365,7 @@ class NoticeServiceTest {
 		when(repository.findPageAfter(true, LocalDateTime.of(2026, 9, 3, 10, 30, 15), 77L, PageRequest.of(0, 21)))
 				.thenReturn(notices(3));
 
-		NoticePage page = service.list(cursor);
+		CursorPage<NoticeResponse> page = service.list(cursor);
 
 		assertThat(page.items()).hasSize(3);
 		assertThat(page.nextCursor()).isNull();

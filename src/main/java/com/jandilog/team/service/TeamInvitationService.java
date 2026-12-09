@@ -15,10 +15,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
+import com.jandilog.common.pagination.CursorPage;
 import com.jandilog.common.pagination.PageSlice;
 import com.jandilog.member.domain.Member;
 import com.jandilog.member.domain.MemberStatus;
-import com.jandilog.post.dto.CursorPage;
 import com.jandilog.team.domain.InvitationStatus;
 import com.jandilog.team.domain.Team;
 import com.jandilog.team.domain.TeamInvitation;

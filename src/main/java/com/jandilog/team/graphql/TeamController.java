@@ -10,8 +10,8 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 
 import com.jandilog.common.exception.ApiException;
+import com.jandilog.common.pagination.CursorPage;
 import com.jandilog.common.security.AuthenticatedMember;
-import com.jandilog.post.dto.CursorPage;
 import com.jandilog.team.dto.CreateTeamInput;
 import com.jandilog.team.dto.CreateTeamPayload;
 import com.jandilog.team.dto.ReceivedInvitationResponse;

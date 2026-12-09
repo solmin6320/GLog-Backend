@@ -14,11 +14,11 @@ import org.springframework.stereotype.Service;
 import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.common.pagination.CursorCodec;
+import com.jandilog.common.pagination.CursorPage;
 import com.jandilog.common.pagination.PageSlice;
 import com.jandilog.post.domain.Comment;
 import com.jandilog.post.domain.Post;
 import com.jandilog.post.dto.CommentResponse;
-import com.jandilog.post.dto.CursorPage;
 import com.jandilog.post.repository.CommentRepository;
 
 // 댓글 작성·수정·삭제와 글 상세의 댓글 목록 (기능명세서 3장). 1단계 댓글이고, 삭제는 작성자 본인만, 수정은 팀장도 가능

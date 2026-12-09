@@ -7,13 +7,14 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 
-import com.jandilog.admin.dto.AdminDeletedWarningPage;
+import com.jandilog.admin.dto.AdminDeletedWarning;
 import com.jandilog.admin.dto.AdminPenaltyFulfillment;
 import com.jandilog.admin.dto.AdminPenaltyTargetPage;
 import com.jandilog.admin.dto.AdminRestoredWarning;
 import com.jandilog.admin.dto.AdminWarningRestorePreview;
 import com.jandilog.admin.service.AdminPenaltyService;
 import com.jandilog.admin.service.AdminWarningRestoreService;
+import com.jandilog.common.pagination.CursorPage;
 import com.jandilog.common.security.AuthenticatedMember;
 
 // 관리자 경고 복구 · 벌칙 탭 (AD-01 `/admin/warnings`): 벌칙 대상과 이행 체크, 삭제된 경고 목록과 복구 (기능명세서 6·9장)
@@ -36,7 +37,7 @@ public class AdminWarningController {
 
 	@QueryMapping
 	@PreAuthorize("hasRole('ADMIN')")
-	public AdminDeletedWarningPage adminDeletedWarnings(@Argument String after) {
+	public CursorPage<AdminDeletedWarning> adminDeletedWarnings(@Argument String after) {
 		return restoreService.list(after);
 	}
 

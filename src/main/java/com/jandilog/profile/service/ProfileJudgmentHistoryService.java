@@ -2,7 +2,6 @@ package com.jandilog.profile.service;
 
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -15,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.common.pagination.CursorCodec;
+import com.jandilog.common.pagination.CursorPage;
 import com.jandilog.common.pagination.PageSlice;
 import com.jandilog.judgment.domain.JudgmentCalculator;
 import com.jandilog.judgment.domain.JudgmentInput;
@@ -27,7 +27,6 @@ import com.jandilog.judgment.repository.JudgmentSourceRepository;
 import com.jandilog.judgment.service.WeeklyActivityService;
 import com.jandilog.member.domain.Member;
 import com.jandilog.member.repository.MemberRepository;
-import com.jandilog.profile.dto.ProfileJudgmentPage;
 import com.jandilog.profile.dto.ProfileJudgmentWeek;
 import com.jandilog.profile.repository.ProfileJudgmentQueryRepository;
 
@@ -37,7 +36,6 @@ import com.jandilog.profile.repository.ProfileJudgmentQueryRepository;
 @Service
 public class ProfileJudgmentHistoryService {
 
-	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 	// 첫 페이지의 커서 상한. PostgreSQL DATE 범위 안의 먼 미래
 	private static final LocalDate CURSOR_START = LocalDate.of(9999, 12, 31);
 
@@ -57,7 +55,7 @@ public class ProfileJudgmentHistoryService {
 	}
 
 	@Transactional(readOnly = true)
-	public ProfileJudgmentPage history(long memberId, String after) {
+	public CursorPage<ProfileJudgmentWeek> history(long memberId, String after) {
 		LocalDate before = decodeCursor(after);
 		// 필터를 쿼리에서 걸어 한 페이지가 걸러진 뒤에도 20행이고 nextCursor가 어긋나지 않는다
 		List<WeeklyJudgment> rows = queryRepository.findVisiblePage(memberId, before, JudgmentStatus.EXCLUDED,
@@ -70,13 +68,13 @@ public class ProfileJudgmentHistoryService {
 			inProgressWeek(memberId).ifPresent(items::add);
 		}
 		page.rows().stream().map(ProfileJudgmentWeek::from).forEach(items::add);
-		return new ProfileJudgmentPage(items, page.nextCursor());
+		return new CursorPage<>(items, page.nextCursor());
 	}
 
 	// 이번 주가 판정 대상이고 아직 판정 행이 없을 때만 진행 중 행을 낸다. 면제 기간 · 개인 면제가 승인된 주는 면제 행이다.
 	// 팀 없음 · 첫 참가 주는 행이 없다(판정 이력 0건의 빈 상태, EX-PR01-03)
 	private Optional<ProfileJudgmentWeek> inProgressWeek(long memberId) {
-		LocalDate thisWeek = JudgmentWeek.mondayOf(LocalDate.now(clock.withZone(KST)));
+		LocalDate thisWeek = JudgmentWeek.thisMonday(clock);
 		Member member = memberRepository.findById(memberId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
 		// 소속은 판정과 같이 이번 주에 하루라도 속했던 팀 (Q-04, 2026-12-09 변경)
 		Set<Long> weekTeams = sourceRepository.findTeamIdsDuringWeek(memberId, thisWeek);

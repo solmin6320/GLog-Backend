@@ -2,7 +2,6 @@ package com.jandilog.judgment.service;
 
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 
@@ -25,7 +24,6 @@ import com.jandilog.judgment.service.JudgmentRecordService.Outcome;
 public class WeeklyJudgmentBatchService {
 
 	private static final Logger log = LoggerFactory.getLogger(WeeklyJudgmentBatchService.class);
-	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
 	// total 중 새로 저장 created, 보류를 갱신 updated, 이미 확정이라 건너뜀 skippedConfirmed, 이번에 보류로 남은 hold, 예외 failed
 	public record JudgmentSummary(int total, int created, int updated, int skippedConfirmed, int hold, int failed) {
@@ -53,7 +51,7 @@ public class WeeklyJudgmentBatchService {
 
 	// 지금 기준 직전 주(월요일). 월요일 오전 판정의 대상이다
 	public LocalDate lastWeekStart() {
-		return JudgmentWeek.mondayOf(LocalDate.now(clock.withZone(KST))).minusWeeks(1);
+		return JudgmentWeek.thisMonday(clock).minusWeeks(1);
 	}
 
 	// 모든 승인 회원의 잔디를 GitHub에서 다시 불러 오늘 캐시를 덮어쓴다 (회원당 하루 1회)

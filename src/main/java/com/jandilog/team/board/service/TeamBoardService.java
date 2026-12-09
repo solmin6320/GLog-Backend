@@ -2,7 +2,6 @@ package com.jandilog.team.board.service;
 
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -46,7 +45,6 @@ public class TeamBoardService {
 
 	// 화면설계서 TM-05 ⑦: 이 팀에 연결된 글 최신 5건 (제안)
 	static final int RECENT_POST_LIMIT = 5;
-	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
 	private final TeamAccessService access;
 	private final TeamBoardRepository repository;
@@ -138,7 +136,7 @@ public class TeamBoardService {
 	}
 
 	private LocalDate currentWeekStart() {
-		return JudgmentWeek.mondayOf(LocalDate.now(clock.withZone(KST)));
+		return JudgmentWeek.thisMonday(clock);
 	}
 
 	// 팀장이 맨 앞, 나머지는 참가한 순서. 팀원 목록(teamMembers)과 같은 순서다

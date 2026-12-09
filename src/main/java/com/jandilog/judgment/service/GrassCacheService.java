@@ -1,11 +1,12 @@
 package com.jandilog.judgment.service;
 
+import static com.jandilog.common.time.TimeZones.KST;
+
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.TemporalAdjusters;
 import java.util.Collection;
@@ -38,7 +39,6 @@ import com.jandilog.judgment.dto.GrassSnapshot;
 public class GrassCacheService {
 
 	private static final Logger log = LoggerFactory.getLogger(GrassCacheService.class);
-	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 	private static final String KEY_PREFIX = "grass:";
 	// 24시간이면 갱신 직전에 비어 조회가 몰리므로 넉넉하게 둔다
 	static final Duration TTL = Duration.ofHours(26);

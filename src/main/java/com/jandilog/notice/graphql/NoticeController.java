@@ -7,9 +7,9 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 
+import com.jandilog.common.pagination.CursorPage;
 import com.jandilog.common.security.AuthenticatedMember;
 import com.jandilog.notice.dto.NoticeInput;
-import com.jandilog.notice.dto.NoticePage;
 import com.jandilog.notice.dto.NoticeResponse;
 import com.jandilog.notice.service.NoticeService;
 
@@ -25,7 +25,7 @@ public class NoticeController {
 
 	@QueryMapping
 	@PreAuthorize("hasRole('MEMBER')")
-	public NoticePage notices(@Argument String after) {
+	public CursorPage<NoticeResponse> notices(@Argument String after) {
 		return noticeService.list(after);
 	}
 

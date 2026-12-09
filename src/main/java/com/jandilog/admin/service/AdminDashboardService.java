@@ -2,7 +2,6 @@ package com.jandilog.admin.service;
 
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -19,8 +18,6 @@ import com.jandilog.admin.dto.AdminJudgmentFilter;
 import com.jandilog.admin.dto.AdminJudgmentPage;
 import com.jandilog.admin.dto.AdminJudgmentRow;
 import com.jandilog.admin.repository.AdminJudgmentQueryRepository;
-import com.jandilog.common.exception.ApiException;
-import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.common.pagination.CursorCodec;
 import com.jandilog.common.pagination.PageSlice;
 import com.jandilog.common.time.KstFormats;
@@ -45,8 +42,6 @@ import com.jandilog.warning.service.WarningRecalculationService;
 @Service
 public class AdminDashboardService {
 
-	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
-
 	private final AdminJudgmentQueryRepository judgmentQueryRepository;
 	private final MemberRepository memberRepository;
 	private final PersonalExemptionRepository exemptionRepository;
@@ -68,7 +63,7 @@ public class AdminDashboardService {
 
 	// 이번 월요일 판정의 대상 주 = 직전 주 월요일. 판정 결과의 기본 주차이고 "이번 주 미달"이 세는 주다
 	public LocalDate judgedWeekStart() {
-		return JudgmentWeek.mondayOf(LocalDate.now(clock.withZone(KST))).minusWeeks(1);
+		return JudgmentWeek.thisMonday(clock).minusWeeks(1);
 	}
 
 	// 승인 대기 / 이번 주 미달 / 벌칙 대상 / 면제 요청 대기 (AD-01 ⑤). 메뉴 배지와 같은 값이다
@@ -88,10 +83,7 @@ public class AdminDashboardService {
 	public AdminJudgmentPage judgments(String weekStart, String keyword, AdminJudgmentFilter filter, String cursor) {
 		LocalDate week = weekStart == null || weekStart.isBlank() ? judgedWeekStart() : InputRules.weekStart(weekStart);
 		AdminJudgmentFilter effective = filter == null ? AdminJudgmentFilter.ALL : filter;
-		long afterId = CursorCodec.decodeLong(cursor, 0L);
-		if (afterId < 0) {
-			throw new ApiException(ErrorCode.INVALID_INPUT);
-		}
+		long afterId = CursorCodec.decodeAfterId(cursor);
 
 		// 한 건 더 읽어서 다음 페이지가 있는지 판단한다
 		List<WeeklyJudgment> rows = judgmentQueryRepository.findResultPage(week, effective.statuses(),
@@ -123,10 +115,7 @@ public class AdminDashboardService {
 	// 모든 주의 사람이 봐야 하는 보류. 자동 재시도가 남은 건은 올리지 않는다 (AD-01 ⑨)
 	@Transactional(readOnly = true)
 	public AdminHoldPage holds(String cursor) {
-		long afterId = CursorCodec.decodeLong(cursor, 0L);
-		if (afterId < 0) {
-			throw new ApiException(ErrorCode.INVALID_INPUT);
-		}
+		long afterId = CursorCodec.decodeAfterId(cursor);
 		List<WeeklyJudgment> rows = judgmentQueryRepository.findManualHoldPage(JudgmentStatus.HOLD,
 				HoldReason.IDENTITY_MISMATCH, WeeklyJudgment.MAX_AUTO_RETRIES, afterId,
 				PageRequest.of(0, CursorCodec.PAGE_SIZE + 1));

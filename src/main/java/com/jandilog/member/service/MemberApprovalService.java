@@ -156,11 +156,7 @@ public class MemberApprovalService {
 
 	// 커서가 없으면 0, 형식이 틀리거나 음수면 잘못된 입력
 	static long decodeCursor(String cursor) {
-		long id = CursorCodec.decodeLong(cursor, 0L);
-		if (id < 0) {
-			throw new ApiException(ErrorCode.INVALID_INPUT);
-		}
-		return id;
+		return CursorCodec.decodeAfterId(cursor);
 	}
 
 }

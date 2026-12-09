@@ -16,11 +16,11 @@ import org.springframework.transaction.annotation.Transactional;
 import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.common.pagination.CursorCodec;
+import com.jandilog.common.pagination.CursorPage;
 import com.jandilog.common.pagination.PageSlice;
 import com.jandilog.common.validation.InputDateRange;
 import com.jandilog.notice.domain.Notice;
 import com.jandilog.notice.dto.NoticeInput;
-import com.jandilog.notice.dto.NoticePage;
 import com.jandilog.notice.dto.NoticeResponse;
 import com.jandilog.notice.repository.NoticeRepository;
 
@@ -43,7 +43,7 @@ public class NoticeService {
 
 	// 고정 공지가 위, 그 아래 최신순. 커서는 (고정 여부, 작성 시각, id)를 감싼 불투명 문자열
 	@Transactional(readOnly = true)
-	public NoticePage list(String cursor) {
+	public CursorPage<NoticeResponse> list(String cursor) {
 		PageRequest pageRequest = PageRequest.of(0, PAGE_SIZE + 1);
 		List<Notice> rows;
 		if (cursor == null || cursor.isEmpty()) {
@@ -54,7 +54,7 @@ public class NoticeService {
 		}
 		// 한 건 더 읽어서 다음 페이지가 있는지 판단한다
 		PageSlice<Notice> page = PageSlice.of(rows, last -> Cursor.of(last).encode());
-		return new NoticePage(page.rows().stream().map(NoticeResponse::from).toList(), page.nextCursor());
+		return new CursorPage<>(page.rows().stream().map(NoticeResponse::from).toList(), page.nextCursor());
 	}
 
 	@Transactional(readOnly = true)

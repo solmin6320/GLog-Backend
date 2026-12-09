@@ -2,7 +2,6 @@ package com.jandilog.judgment.service;
 
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -17,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.common.pagination.CursorCodec;
+import com.jandilog.common.pagination.CursorPage;
 import com.jandilog.common.pagination.PageSlice;
 import com.jandilog.common.validation.InputDateRange;
 import com.jandilog.judgment.domain.JudgmentCalculator;
@@ -28,7 +28,6 @@ import com.jandilog.judgment.dto.ActivityDayResponse;
 import com.jandilog.judgment.dto.GrassDay;
 import com.jandilog.judgment.dto.GrassSnapshot;
 import com.jandilog.judgment.dto.JudgmentHistoryItem;
-import com.jandilog.judgment.dto.JudgmentHistoryPage;
 import com.jandilog.judgment.dto.WeekJudgmentResponse;
 import com.jandilog.judgment.dto.WeeklyActivityResponse;
 import com.jandilog.judgment.repository.JudgmentDayRepository;
@@ -45,7 +44,6 @@ import com.jandilog.member.repository.MemberRepository;
 public class WeeklyActivityService {
 
 	static final int PAGE_SIZE = CursorCodec.PAGE_SIZE;
-	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 	// 첫 페이지의 커서 상한. PostgreSQL DATE 범위 안의 먼 미래
 	private static final LocalDate CURSOR_START = LocalDate.of(9999, 12, 31);
 
@@ -70,7 +68,7 @@ public class WeeklyActivityService {
 	// weekStart: 월요일 날짜 문자열, 비우면 이번 주. 미래 주는 볼 것이 없어 INVALID_INPUT
 	@Transactional(readOnly = true)
 	public WeeklyActivityResponse weeklyActivity(long memberId, String weekStartText) {
-		LocalDate thisWeek = JudgmentWeek.mondayOf(LocalDate.now(clock.withZone(KST)));
+		LocalDate thisWeek = JudgmentWeek.thisMonday(clock);
 		LocalDate weekStart = parseWeekStart(weekStartText, thisWeek);
 
 		Member member = memberRepository.findById(memberId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
@@ -178,7 +176,7 @@ public class WeeklyActivityService {
 
 	// 지난 판정 목록: 최근 주부터 커서 기반 20개. 커서는 마지막 행 주차를 감싼 불투명 문자열 (Q-06)
 	@Transactional(readOnly = true)
-	public JudgmentHistoryPage history(long memberId, String cursor) {
+	public CursorPage<JudgmentHistoryItem> history(long memberId, String cursor) {
 		LocalDate before = decodeCursor(cursor);
 		List<WeeklyJudgment> rows = judgmentRepository.findByMemberIdAndWeekStartLessThanOrderByWeekStartDesc(memberId,
 				before, PageRequest.of(0, PAGE_SIZE + 1));
@@ -190,7 +188,7 @@ public class WeeklyActivityService {
 						j.getStatus().showsCounts() ? j.getVerifiedDays() : null,
 						j.getStatus().showsCounts() ? j.getRecordCount() : null, j.isCorrected()))
 				.toList();
-		return new JudgmentHistoryPage(items, page.nextCursor());
+		return new CursorPage<>(items, page.nextCursor());
 	}
 
 	// 배너는 하나만: E-39 → E-32 → E-36 → E-46 순 (CM-01 ⑥)

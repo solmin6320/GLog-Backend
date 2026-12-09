@@ -6,11 +6,11 @@ import java.util.function.Function;
 import org.bson.types.ObjectId;
 import org.springframework.stereotype.Service;
 
+import com.jandilog.common.pagination.CursorPage;
 import com.jandilog.common.pagination.PageSlice;
 import com.jandilog.post.domain.Comment;
 import com.jandilog.post.domain.Post;
 import com.jandilog.post.dto.CommentResponse;
-import com.jandilog.post.dto.CursorPage;
 import com.jandilog.post.dto.PostResponse;
 import com.jandilog.post.repository.CommentRepository;
 import com.jandilog.post.repository.PostRepository;

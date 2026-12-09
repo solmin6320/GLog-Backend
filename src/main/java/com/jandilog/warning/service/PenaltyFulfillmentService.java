@@ -1,9 +1,10 @@
 package com.jandilog.warning.service;
 
+import static com.jandilog.common.time.TimeZones.KST;
+
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.time.ZoneId;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -23,7 +24,6 @@ import com.jandilog.warning.repository.PenaltyFulfillmentRepository;
 @Service
 public class PenaltyFulfillmentService {
 
-	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 	private static final String TARGET_TYPE_MEMBER = "MEMBER";
 
 	private final WarningRecalculationService recalculationService;

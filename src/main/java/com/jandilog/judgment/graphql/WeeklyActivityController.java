@@ -6,8 +6,9 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 
+import com.jandilog.common.pagination.CursorPage;
 import com.jandilog.common.security.AuthenticatedMember;
-import com.jandilog.judgment.dto.JudgmentHistoryPage;
+import com.jandilog.judgment.dto.JudgmentHistoryItem;
 import com.jandilog.judgment.dto.WeeklyActivityResponse;
 import com.jandilog.judgment.service.GrassViewFillService;
 import com.jandilog.judgment.service.WeeklyActivityService;
@@ -35,7 +36,7 @@ public class WeeklyActivityController {
 
 	@QueryMapping
 	@PreAuthorize("hasRole('MEMBER')")
-	public JudgmentHistoryPage myJudgmentHistory(@AuthenticationPrincipal AuthenticatedMember member,
+	public CursorPage<JudgmentHistoryItem> myJudgmentHistory(@AuthenticationPrincipal AuthenticatedMember member,
 			@Argument String after) {
 		return activityService.history(member.id(), after);
 	}
