@@ -19,9 +19,6 @@ public interface PersonalExemptionRepository extends JpaRepository<PersonalExemp
 	boolean existsByMemberIdAndWeekStartAndStatusIn(long memberId, LocalDate weekStart,
 			Collection<PersonalExemptionStatus> statuses);
 
-	// 판정이 그 회원·주를 개인 면제로 볼지 정하는 조회는 APPROVED로 부른다 (기능명세서 5·7장)
-	boolean existsByMemberIdAndWeekStartAndStatus(long memberId, LocalDate weekStart, PersonalExemptionStatus status);
-
 	// 회원 락을 잡기 전에 대상 회원만 먼저 알아낼 때 쓴다(엔티티를 올리지 않는다)
 	@Query("select p.memberId from PersonalExemption p where p.id = :id")
 	Optional<Long> findMemberIdById(@Param("id") long id);
