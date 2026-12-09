@@ -26,7 +26,7 @@ class ProfileJudgmentHistoryIntegrationTest extends AdminIntegrationTest {
 			query($id: ID!, $after: String) {
 			  profile(memberId: $id) {
 			    judgmentHistory(after: $after) {
-			      items { weekStart weekEnd result verifiedDays recordCount skipReason }
+			      items { weekStart weekEnd result verifiedDays recordCount skipReason onHold }
 			      nextCursor
 			    }
 			  }
@@ -94,6 +94,38 @@ class ProfileJudgmentHistoryIntegrationTest extends AdminIntegrationTest {
 		for (int i : new int[] {0, 1, 2, 3, 5}) {
 			assertThat(items.get(i).path("skipReason").isNull()).isTrue();
 		}
+		// 보류 주만 onHold이고 이번 주 진행 행 · 확정 주는 false다
+		for (int i = 0; i <= 4; i++) {
+			assertThat(items.get(i).path("onHold").asBoolean()).isFalse();
+		}
+		assertThat(items.get(5).path("onHold").asBoolean()).isTrue();
+	}
+
+	@Test
+	@DisplayName("보류 주는 사유와 상관없이 onHold이고 본인 · 타인 · 관리자가 같은 값을 본다")
+	void onHoldIsSameForEveryViewerWithoutReason() {
+		long viewer = activeMember();
+		long member = activeMember();
+		LocalDate thisWeek = JudgmentWeek.mondayOf(LocalDate.now(KST));
+		data.pass(member, thisWeek.minusWeeks(3));
+		data.hold(member, thisWeek.minusWeeks(2), "IDENTITY_MISMATCH", 0);
+		data.hold(member, thisWeek.minusWeeks(1), "API_ERROR", 3);
+
+		JsonNode page = history(viewer, member, null);
+		JsonNode items = page.path("items");
+
+		assertThat(items).hasSize(3);
+		assertRow(items.get(0), thisWeek.minusWeeks(1), "IN_PROGRESS");
+		assertRow(items.get(1), thisWeek.minusWeeks(2), "IN_PROGRESS");
+		assertRow(items.get(2), thisWeek.minusWeeks(3), "PASS");
+		assertThat(items.get(0).path("onHold").asBoolean()).isTrue();
+		assertThat(items.get(1).path("onHold").asBoolean()).isTrue();
+		assertThat(items.get(2).path("onHold").asBoolean()).isFalse();
+		// 사유를 담는 항목은 없다
+		assertThat(items.get(0).has("holdReason")).isFalse();
+		assertThat(history(member, member, null)).isEqualTo(page);
+		assertThat(dataOf(asAdmin(HISTORY, Map.of("id", Long.toString(member)))).path("profile")
+				.path("judgmentHistory")).isEqualTo(page);
 	}
 
 	@Test
