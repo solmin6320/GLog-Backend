@@ -125,6 +125,25 @@ class NoticeServiceTest {
 		verifyNoInteractions(repository);
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = {" ", "​", "­", "　", " ​ ­ "})
+	void 제목이나_내용이_빈_칸_글자뿐이면_INVALID_INPUT이다(String blank) {
+		assertCode(() -> service.create(ADMIN, new NoticeInput(blank, "내용", false)), ErrorCode.INVALID_INPUT);
+		assertCode(() -> service.create(ADMIN, new NoticeInput("제목", blank, false)), ErrorCode.INVALID_INPUT);
+		verifyNoInteractions(repository);
+	}
+
+	@Test
+	void 제목과_내용의_앞뒤_빈_칸_글자를_지우고_저장한다() {
+		when(repository.saveAndFlush(any(Notice.class))).thenAnswer(call -> call.getArgument(0));
+
+		NoticeResponse response = service.create(ADMIN,
+				new NoticeInput("​점검 안내 ", "­내용입니다﻿", false));
+
+		assertThat(response.title()).isEqualTo("점검 안내");
+		assertThat(response.content()).isEqualTo("내용입니다");
+	}
+
 	@Test
 	void 제목은_200자까지_허용하고_201자부터_INVALID_INPUT이다() {
 		when(repository.saveAndFlush(any(Notice.class))).thenAnswer(call -> call.getArgument(0));

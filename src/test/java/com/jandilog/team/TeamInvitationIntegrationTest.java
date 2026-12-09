@@ -114,9 +114,20 @@ class TeamInvitationIntegrationTest extends TeamIntegrationTest {
 		assertThat(invitationCount(team.id())).isZero();
 	}
 
+	@Test
+	void 아이디_앞뒤의_빈_칸_글자는_지우고_찾는다() {
+		long leader = member();
+		CreatedTeam team = newTeam(leader);
+		long invitee = memberWithLogin("blank-" + members.tag());
+
+		invitationService.invite(leader, team.id(), "​ blank-" + members.tag() + "­");
+
+		assertThat(invitationRows(team.id(), invitee)).hasSize(1);
+	}
+
 	@ParameterizedTest
 	@NullSource
-	@ValueSource(strings = {"", "   ", "bad login", "bad!login", "-leading", "한글아이디", "abcdefghijabcdefghijabcdefghijabcdefghij"})
+	@ValueSource(strings = {"", "   ", " ", "​", "­", "bad login", "bad!login", "-leading", "한글아이디", "abcdefghijabcdefghijabcdefghijabcdefghij"})
 	void 아이디_형식이_아니면_없는_회원으로_본다(String login) {
 		long leader = member();
 		CreatedTeam team = newTeam(leader);

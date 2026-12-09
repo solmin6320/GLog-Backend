@@ -277,6 +277,13 @@ class MemberApprovalListIntegrationTest extends ApprovalIntegrationTest {
 	}
 
 	@Test
+	void 검색어_앞뒤_빈_칸_글자는_무시한다() {
+		long target = insert(MemberStatus.PENDING, members.uniqueLogin(), "Blank" + tag());
+
+		assertThat(page("PENDING", "​ Blank" + tag() + "­﻿", null).ids()).containsExactly(target);
+	}
+
+	@Test
 	void 퍼센트는_와일드카드가_아니라_글자_그대로_찾는다() {
 		long literal = insert(MemberStatus.PENDING, members.uniqueLogin(), "a%" + tag());
 		insert(MemberStatus.PENDING, members.uniqueLogin(), "axyz" + tag());
@@ -359,7 +366,7 @@ class MemberApprovalListIntegrationTest extends ApprovalIntegrationTest {
 	void 검색어가_비었거나_공백뿐이면_검색_조건이_없는_것과_같다() {
 		List<Long> inserted = insertPending(2);
 
-		for (String keyword : new String[] {"", "   ", "\t"}) {
+		for (String keyword : new String[] {"", "   ", "\t", " ", "​", "­", " ​ ­ "}) {
 			GraphQlResponse response = list("PENDING", keyword, null);
 			assertThat(response.hasErrors()).as(keyword).isFalse();
 			Page page = toPage(response);
