@@ -96,7 +96,7 @@ class ProfileJudgmentHistoryBoundaryIntegrationTest extends AdminIntegrationTest
 	}
 
 	@Test
-	@DisplayName("팀을 떠난 회원 · 이번 주 개인 면제가 승인된 회원 · 이번 주가 첫 참가 주인 회원은 진행 중 행이 없고 승인 대기만이면 있다")
+	@DisplayName("팀을 떠난 회원 · 이번 주가 첫 참가 주인 회원은 진행 중 행이 없고, 이번 주 개인 면제가 승인되면 면제 행, 승인 대기만이면 진행 중 행이다")
 	void inProgressRowIsMissingWhenThisWeekIsNotJudged() {
 		LocalDate thisWeek = thisWeek();
 		long viewer = activeMember();
@@ -115,12 +115,16 @@ class ProfileJudgmentHistoryBoundaryIntegrationTest extends AdminIntegrationTest
 		assertThat(results(leftPage)).containsExactly("PASS", "PASS");
 		assertThat(weeks(leftPage)).containsExactly(thisWeek.minusWeeks(4), thisWeek.minusWeeks(5));
 
-		// 이번 주 개인 면제가 승인된 회원: 판정 대상이 아니라 진행 중 행이 없다
+		// 이번 주 개인 면제가 승인된 회원: 이번 주 행은 면제이고 수치는 비어 있다
 		long exempt = activeMember();
 		data.teamMember(team, exempt, JOINED, null);
 		data.pass(exempt, thisWeek.minusWeeks(1));
 		insertPersonalExemption(exempt, leader, thisWeek, "APPROVED");
-		assertThat(results(history(viewer, exempt, null))).containsExactly("PASS");
+		JsonNode exemptPage = history(viewer, exempt, null);
+		assertThat(results(exemptPage)).containsExactly("EXEMPT", "PASS");
+		assertRow(exemptPage.path("items").get(0), thisWeek, "EXEMPT");
+		assertThat(exemptPage.path("items").get(0).path("verifiedDays").isNull()).isTrue();
+		assertThat(exemptPage.path("items").get(0).path("recordCount").isNull()).isTrue();
 
 		// 승인 대기만 있는 회원: 아직 면제가 아니라 진행 중 행이 있다
 		long pending = activeMember();

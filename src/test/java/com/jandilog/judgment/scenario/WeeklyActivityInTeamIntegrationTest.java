@@ -2,6 +2,7 @@ package com.jandilog.judgment.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 import org.junit.jupiter.api.Test;
@@ -142,6 +143,73 @@ class WeeklyActivityInTeamIntegrationTest extends JudgmentPipelineIntegrationTes
 		assertThat(weekOf(mover, 0).inTeam()).isFalse();
 		assertStatus(mover, 1, "FAIL");
 		assertThat(weekOf(mover, 1).inTeam()).isTrue();
+	}
+
+	@Test
+	void 주_중간에_마지막_팀을_잃고_이번_주_개인_면제가_승인된_회원은_프로필_이번_주_행이_면제다() {
+		long leaderA = outsider();
+		long teamA = team(leaderA);
+		Person leaver = settled("exemptLeaver", teamA);
+		approvedPersonalExemption(leaver, leaderA, week(1));
+
+		clockAt(at(1, 1, 10, 0));
+		teamLeaveService.leave(leaver.id(), teamA);
+		clockAt(at(1, 2, 12, 0));
+		grassCacheService.getOrFetch(leaver.id(), null, login(leaver));
+
+		// 주간 활동과 같은 기준으로 이번 주는 면제다
+		assertThat(thisWeek(leaver).banner()).isEqualTo(ActivityBanner.EXEMPTION_WEEK);
+		ProfileJudgmentPage page = profileHistoryService.history(leaver.id(), null);
+		assertThat(page.items()).hasSize(1);
+		assertExemptRow(page.items().get(0));
+	}
+
+	@Test
+	void 이번_주가_면제_기간이면_프로필_이번_주_행이_면제다() {
+		long teamA = team(outsider());
+		Person member = settled("periodExempt", teamA);
+		insertExemptionPeriod(admin(), week(1));
+		clockAt(at(1, 2, 12, 0));
+		grassCacheService.getOrFetch(member.id(), null, login(member));
+
+		assertThat(thisWeek(member).banner()).isEqualTo(ActivityBanner.EXEMPTION_WEEK);
+		ProfileJudgmentPage page = profileHistoryService.history(member.id(), null);
+		assertThat(page.items()).hasSize(1);
+		assertExemptRow(page.items().get(0));
+	}
+
+	@Test
+	void 이번_주_개인_면제가_승인_대기면_프로필_이번_주_행은_진행_중이다() {
+		long leaderA = outsider();
+		long teamA = team(leaderA);
+		Person member = settled("pendingExempt", teamA);
+		jdbc.update("insert into personal_exemption (member_id, requested_by, week_start, status, reason, created_at)"
+				+ " values (?, ?, ?, 'PENDING', '시험 기간', ?)", member.id(), leaderA, week(1), at(1, 0, 9, 0));
+		clockAt(at(1, 2, 12, 0));
+
+		assertThat(profileHistoryService.history(member.id(), null).items())
+				.extracting(ProfileJudgmentWeek::result).containsExactly(ProfileJudgmentResult.IN_PROGRESS);
+	}
+
+	// 면제 행은 인증일 · 기록글 · 제외 사유를 싣지 않는다
+	private static void assertExemptRow(ProfileJudgmentWeek row) {
+		assertThat(row.weekStart()).isEqualTo(week(1).toString());
+		assertThat(row.weekEnd()).isEqualTo(week(1).plusDays(6).toString());
+		assertThat(row.result()).isEqualTo(ProfileJudgmentResult.EXEMPT);
+		assertThat(row.verifiedDays()).isNull();
+		assertThat(row.recordCount()).isNull();
+		assertThat(row.skipReason()).isNull();
+	}
+
+	private void approvedPersonalExemption(Person person, long requestedBy, LocalDate weekStart) {
+		jdbc.update("insert into personal_exemption (member_id, requested_by, week_start, status, reason, responded_at,"
+				+ " created_at) values (?, ?, ?, 'APPROVED', '시험 기간', ?, ?)", person.id(), requestedBy, weekStart,
+				at(1, 0, 9, 0), at(1, 0, 9, 0));
+	}
+
+	private void insertExemptionPeriod(long adminId, LocalDate weekStart) {
+		jdbc.update("insert into exemption_period (week_start, reason, created_by, created_at) values (?, ?, ?, ?)",
+				weekStart, "방학", adminId, at(0, 0, 9, 0));
 	}
 
 	private WeeklyActivityResponse thisWeek(Person person) {

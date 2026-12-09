@@ -369,7 +369,8 @@ class CommentIntegrationTest extends BoardIntegrationTest {
 
 		assertError(remove(commenter, id), ErrorCode.POST_DELETED.name());
 
-		assertThat(mongoComment(id).get("deletedAt")).isNull();
+		// 글과 함께 표시된 삭제 시각 그대로다
+		assertThat(mongoComment(id).getDate("deletedAt")).isEqualTo(mongoPost(postId).getDate("deletedAt"));
 	}
 
 	@Test

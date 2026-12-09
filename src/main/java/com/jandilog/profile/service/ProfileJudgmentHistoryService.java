@@ -73,8 +73,8 @@ public class ProfileJudgmentHistoryService {
 		return new ProfileJudgmentPage(items, page.nextCursor());
 	}
 
-	// 이번 주가 판정 대상이고 아직 판정 행이 없을 때만 진행 중 행을 낸다.
-	// 팀 없음 · 첫 참가 주 · 면제 주는 행이 없다(판정 이력 0건의 빈 상태, EX-PR01-03)
+	// 이번 주가 판정 대상이고 아직 판정 행이 없을 때만 진행 중 행을 낸다. 면제 기간 · 개인 면제가 승인된 주는 면제 행이다.
+	// 팀 없음 · 첫 참가 주는 행이 없다(판정 이력 0건의 빈 상태, EX-PR01-03)
 	private Optional<ProfileJudgmentWeek> inProgressWeek(long memberId) {
 		LocalDate thisWeek = JudgmentWeek.mondayOf(LocalDate.now(clock.withZone(KST)));
 		Member member = memberRepository.findById(memberId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
@@ -83,11 +83,15 @@ public class ProfileJudgmentHistoryService {
 		JudgmentInput input = new JudgmentInput(thisWeek, weekTeams, member.getFirstTeamJoinedAt(),
 				sourceRepository.isExemptionPeriod(thisWeek),
 				sourceRepository.hasApprovedPersonalExemption(memberId, thisWeek), null, null);
-		if (JudgmentCalculator.skipReason(input) != null) {
+		SkipReason skip = JudgmentCalculator.skipReason(input);
+		if (skip != null && skip.status() != JudgmentStatus.EXEMPT) {
 			return Optional.empty();
 		}
 		WeeklyActivityResponse activity = activityService.weeklyActivity(memberId, null);
-		return activity.judgment() == null ? Optional.of(ProfileJudgmentWeek.inProgress(activity)) : Optional.empty();
+		if (activity.judgment() != null) {
+			return Optional.empty();
+		}
+		return Optional.of(skip == null ? ProfileJudgmentWeek.inProgress(activity) : ProfileJudgmentWeek.exempt(activity));
 	}
 
 	// 커서는 마지막 행 주차를 감싼 불투명 문자열. 첫 페이지는 상한 날짜, 형식이 틀리면 잘못된 입력

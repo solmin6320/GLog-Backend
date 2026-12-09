@@ -56,14 +56,6 @@ public interface TeamMemberRepository extends JpaRepository<TeamMember, Long> {
 			""")
 	List<TeamMemberCount> countActiveByTeamIds(@Param("teamIds") Collection<Long> teamIds);
 
-	// 기준 시각의 소속 팀: 참가는 그 시각 이전이고 나간 시각이 없거나 그 시각 이후다
-	@Query("""
-			select distinct tm.teamId from TeamMember tm
-			where tm.memberId = :memberId and tm.joinedAt <= :at and (tm.leftAt is null or tm.leftAt > :at)
-			order by tm.teamId
-			""")
-	List<Long> findTeamIdsAt(@Param("memberId") long memberId, @Param("at") LocalDateTime at);
-
 	@Query("""
 			select tm from TeamMember tm
 			where tm.memberId in :memberIds and tm.joinedAt <= :at and (tm.leftAt is null or tm.leftAt > :at)

@@ -10,12 +10,15 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 import org.bson.Document;
+import org.bson.types.ObjectId;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.jandilog.common.exception.ErrorCode;
@@ -490,6 +493,51 @@ class PostWriteIntegrationTest extends BoardIntegrationTest {
 		// 판정은 deleted_at으로만 제외하므로 기록글 여부와 작성일은 그대로 남는다
 		assertThat(index.record()).isTrue();
 		assertThat(index.writtenDate()).isEqualTo(LocalDate.of(2026, 10, 1));
+	}
+
+	@Test
+	void 작성자가_글을_삭제하면_그_글의_댓글도_같은_시각으로_삭제_표시되어_프로필_댓글_수에서_빠진다() {
+		clock.fixAt(T0);
+		String id = newPost(author, recordPost("댓글 달린 글"));
+		String keepPost = newPost(author, recordPost("남길 글"));
+		String byOther = newComment(other, id, "첫 댓글");
+		String byAuthor = newComment(author, id, "둘째 댓글");
+		String removedFirst = newComment(other, id, "먼저 지운 댓글");
+		ok(gql(bearerFor(other), DELETE_COMMENT, vars("id", removedFirst)));
+		String onOtherPost = newComment(other, keepPost, "다른 글 댓글");
+		assertThat(commentCount(other)).isEqualTo(2);
+		Instant deletedAt = Instant.parse("2026-10-02T05:00:00Z");
+		clock.fixAt(deletedAt);
+
+		ok(delete(author, id));
+
+		assertThat(mongoPost(id).getDate("deletedAt").toInstant()).isEqualTo(deletedAt);
+		assertThat(mongoComment(byOther).getDate("deletedAt").toInstant()).isEqualTo(deletedAt);
+		assertThat(mongoComment(byAuthor).getDate("deletedAt").toInstant()).isEqualTo(deletedAt);
+		// 먼저 지운 댓글의 삭제 시각과 다른 글의 댓글은 그대로다
+		assertThat(mongoComment(removedFirst).getDate("deletedAt").toInstant()).isEqualTo(T0);
+		assertThat(mongoComment(onOtherPost).get("deletedAt")).isNull();
+		assertThat(commentCount(other)).isEqualTo(1);
+		assertThat(commentCount(author)).isZero();
+		// 판정에 쓰는 색인의 기록글 여부와 작성일은 그대로다
+		IndexRow index = indexRow(id).orElseThrow();
+		assertThat(index.record()).isTrue();
+		assertThat(index.writtenDate()).isEqualTo(LocalDate.of(2026, 10, 1));
+	}
+
+	@Test
+	void 삭제된_글에는_댓글을_달_수_없고_댓글이_남지_않는다() {
+		String id = newPost(author, recordPost("지울 글"));
+		ok(delete(author, id));
+
+		assertError(gql(bearerFor(other), CREATE_COMMENT, vars("postId", id, "content", "늦은 댓글")),
+				ErrorCode.POST_DELETED.name());
+		assertThat(mongo.count(Query.query(Criteria.where("postId").is(new ObjectId(id))), "comments")).isZero();
+	}
+
+	private int commentCount(long memberId) {
+		return ok(gql(bearerFor(memberId), "query($id: ID!) { profile(memberId: $id) { commentCount } }",
+				vars("id", Long.toString(memberId)))).data().path("profile").path("commentCount").asInt();
 	}
 
 	@Test
