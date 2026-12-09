@@ -98,9 +98,7 @@ public class AdminDashboardService {
 				InputRules.likePattern(InputRules.keyword(keyword)), afterId, PageRequest.of(0, CursorCodec.PAGE_SIZE + 1));
 		PageSlice<WeeklyJudgment> page = PageSlice.of(rows, last -> CursorCodec.encode(last.getId()));
 
-		Map<Long, Member> members = memberRepository
-				.findAllById(page.rows().stream().map(WeeklyJudgment::getMemberId).toList()).stream()
-				.collect(Collectors.toMap(Member::getId, Function.identity()));
+		Map<Long, Member> members = membersOf(page.rows());
 		Map<Long, WarningRecalcResult> warnings = recalculationService.calculateAll(members.keySet());
 		List<AdminJudgmentRow> items = page.rows().stream()
 				.filter(judgment -> members.containsKey(judgment.getMemberId()))
@@ -134,9 +132,7 @@ public class AdminDashboardService {
 				PageRequest.of(0, CursorCodec.PAGE_SIZE + 1));
 		PageSlice<WeeklyJudgment> page = PageSlice.of(rows, last -> CursorCodec.encode(last.getId()));
 
-		Map<Long, Member> members = memberRepository
-				.findAllById(page.rows().stream().map(WeeklyJudgment::getMemberId).toList()).stream()
-				.collect(Collectors.toMap(Member::getId, Function.identity()));
+		Map<Long, Member> members = membersOf(page.rows());
 		List<AdminHold> items = page.rows().stream()
 				.filter(judgment -> members.containsKey(judgment.getMemberId()))
 				.map(judgment -> new AdminHold(MemberBrief.from(members.get(judgment.getMemberId())),
@@ -148,6 +144,12 @@ public class AdminDashboardService {
 						WeeklyJudgment.MAX_AUTO_RETRIES),
 				(int) judgmentQueryRepository.countIdentityMismatchHolds(JudgmentStatus.HOLD,
 						HoldReason.IDENTITY_MISMATCH));
+	}
+
+	// 판정 행의 회원을 한 번에 읽는다. 없는 회원은 Map에 없다
+	private Map<Long, Member> membersOf(List<WeeklyJudgment> judgments) {
+		return memberRepository.findAllById(judgments.stream().map(WeeklyJudgment::getMemberId).toList()).stream()
+				.collect(Collectors.toMap(Member::getId, Function.identity()));
 	}
 
 	// 보류가 남은 회원은 경고 수를 알 수 없어 null (Q-03)

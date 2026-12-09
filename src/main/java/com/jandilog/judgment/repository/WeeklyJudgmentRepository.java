@@ -24,9 +24,6 @@ public interface WeeklyJudgmentRepository extends JpaRepository<WeeklyJudgment, 
 	// 여러 회원의 전체 판정 이력을 한 번에 (uk_judgment)
 	List<WeeklyJudgment> findByMemberIdIn(Collection<Long> memberIds);
 
-	// 보류 목록 (idx_judgment_status)
-	List<WeeklyJudgment> findByStatusOrderByWeekStartAscMemberIdAsc(JudgmentStatus status);
-
 	// 자동 재시도 대상: 보류이고 사유가 API 오류이며 횟수가 남은 건
 	List<WeeklyJudgment> findByStatusAndHoldReasonAndRetryCountLessThanOrderByWeekStartAscMemberIdAsc(
 			JudgmentStatus status, HoldReason holdReason, int retryCount);

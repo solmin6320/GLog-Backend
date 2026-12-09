@@ -1,9 +1,7 @@
 package com.jandilog.team.board.service;
 
 import java.time.Clock;
-import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -20,6 +18,7 @@ import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.jandilog.common.time.KstFormats;
 import com.jandilog.judgment.domain.JudgmentWeek;
 import com.jandilog.post.domain.Post;
 import com.jandilog.post.dto.BoardAuthor;
@@ -197,15 +196,10 @@ public class TeamBoardService {
 			BoardAuthor author = authors.get(post.getAuthorId());
 			if (author != null) {
 				result.add(new TeamBoardPostResponse(post.getId().toHexString(), post.getType(), post.getTitle(), author,
-						kst(post.getCreatedAt()), post.isRecord()));
+						KstFormats.of(post.getCreatedAt()), post.isRecord()));
 			}
 		}
 		return result;
-	}
-
-	private static String kst(Instant instant) {
-		return instant == null ? null
-				: DateTimeFormatter.ISO_LOCAL_DATE_TIME.format(LocalDateTime.ofInstant(instant, KST));
 	}
 
 }

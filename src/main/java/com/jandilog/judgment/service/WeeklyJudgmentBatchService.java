@@ -57,33 +57,12 @@ public class WeeklyJudgmentBatchService {
 	}
 
 	// 모든 승인 회원의 잔디를 GitHub에서 다시 불러 오늘 캐시를 덮어쓴다 (회원당 하루 1회)
+	// 조회 실패는 판정 때 그 회원만 보류된다. 여기서는 세고 넘어간다
 	public GrassRefreshSummary refreshGrass() {
-		List<MemberRef> members = sourceRepository.findActiveMembers();
-		int refreshed = 0;
-		int failed = 0;
-		GrassFailureTally tally = new GrassFailureTally();
-		for (MemberRef member : members) {
-			try {
-				grassCacheService.refresh(member.id(), member.githubId(), member.githubLogin());
-				refreshed++;
-			}
-			catch (GrassFetchException e) {
-				// 조회 실패는 판정 때 그 회원만 보류된다. 여기서는 세고 넘어간다
-				failed++;
-				tally.add(e);
-				log.warn("잔디 갱신 실패 memberId={} reason={}", member.id(), e.failureKey());
-			}
-			catch (RuntimeException e) {
-				failed++;
-				tally.addUnexpected(e);
-				log.error("잔디 갱신 중 예기치 못한 오류 memberId={}", member.id(), e);
-			}
-		}
-		log.info("잔디 갱신 완료 total={} refreshed={} failed={}", members.size(), refreshed, failed);
-		if (!tally.isEmpty()) {
-			log.warn("잔디 갱신 실패 사유 분포 {}", tally);
-		}
-		return new GrassRefreshSummary(members.size(), refreshed, failed, tally.counts());
+		GrassBatchRefresh.Result result = GrassBatchRefresh.run(sourceRepository.findActiveMembers(),
+				member -> grassCacheService.refresh(member.id(), member.githubId(), member.githubLogin()), "잔디",
+				log);
+		return new GrassRefreshSummary(result.total(), result.refreshed(), result.failed(), result.failureReasons());
 	}
 
 	public JudgmentSummary judgeLastWeek() {
