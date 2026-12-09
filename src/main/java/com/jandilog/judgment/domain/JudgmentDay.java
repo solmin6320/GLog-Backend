@@ -42,11 +42,6 @@ public class JudgmentDay {
 		return day;
 	}
 
-	// 인증일은 잔디 또는 기록글, 둘 다여도 1일
-	public boolean isVerified() {
-		return hasGrass || hasRecord;
-	}
-
 	public long getJudgmentId() {
 		return judgmentId;
 	}
