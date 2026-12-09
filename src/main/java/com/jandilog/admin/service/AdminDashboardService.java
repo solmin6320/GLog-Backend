@@ -1,7 +1,5 @@
 package com.jandilog.admin.service;
 
-import static com.jandilog.common.time.TimeZones.KST;
-
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
@@ -65,7 +63,7 @@ public class AdminDashboardService {
 
 	// 이번 월요일 판정의 대상 주 = 직전 주 월요일. 판정 결과의 기본 주차이고 "이번 주 미달"이 세는 주다
 	public LocalDate judgedWeekStart() {
-		return JudgmentWeek.mondayOf(LocalDate.now(clock.withZone(KST))).minusWeeks(1);
+		return JudgmentWeek.thisMonday(clock).minusWeeks(1);
 	}
 
 	// 승인 대기 / 이번 주 미달 / 벌칙 대상 / 면제 요청 대기 (AD-01 ⑤). 메뉴 배지와 같은 값이다

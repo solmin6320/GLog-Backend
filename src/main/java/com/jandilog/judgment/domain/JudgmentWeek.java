@@ -1,5 +1,8 @@
 package com.jandilog.judgment.domain;
 
+import static com.jandilog.common.time.TimeZones.KST;
+
+import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -13,6 +16,11 @@ public final class JudgmentWeek {
 
 	public static LocalDate mondayOf(LocalDate date) {
 		return date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+	}
+
+	// 오늘(KST)이 속한 주의 월요일
+	public static LocalDate thisMonday(Clock clock) {
+		return mondayOf(LocalDate.now(clock.withZone(KST)));
 	}
 
 	public static boolean isMonday(LocalDate date) {

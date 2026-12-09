@@ -1,7 +1,5 @@
 package com.jandilog.team.board.service;
 
-import static com.jandilog.common.time.TimeZones.KST;
-
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -138,7 +136,7 @@ public class TeamBoardService {
 	}
 
 	private LocalDate currentWeekStart() {
-		return JudgmentWeek.mondayOf(LocalDate.now(clock.withZone(KST)));
+		return JudgmentWeek.thisMonday(clock);
 	}
 
 	// 팀장이 맨 앞, 나머지는 참가한 순서. 팀원 목록(teamMembers)과 같은 순서다

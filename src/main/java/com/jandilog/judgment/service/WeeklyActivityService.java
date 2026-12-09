@@ -1,7 +1,5 @@
 package com.jandilog.judgment.service;
 
-import static com.jandilog.common.time.TimeZones.KST;
-
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -70,7 +68,7 @@ public class WeeklyActivityService {
 	// weekStart: 월요일 날짜 문자열, 비우면 이번 주. 미래 주는 볼 것이 없어 INVALID_INPUT
 	@Transactional(readOnly = true)
 	public WeeklyActivityResponse weeklyActivity(long memberId, String weekStartText) {
-		LocalDate thisWeek = JudgmentWeek.mondayOf(LocalDate.now(clock.withZone(KST)));
+		LocalDate thisWeek = JudgmentWeek.thisMonday(clock);
 		LocalDate weekStart = parseWeekStart(weekStartText, thisWeek);
 
 		Member member = memberRepository.findById(memberId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));

@@ -1,7 +1,5 @@
 package com.jandilog.judgment.service;
 
-import static com.jandilog.common.time.TimeZones.KST;
-
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
@@ -60,7 +58,7 @@ public class GrassViewFillService {
 			return true;
 		}
 		try {
-			return LocalDate.parse(text.strip()).equals(JudgmentWeek.mondayOf(LocalDate.now(clock.withZone(KST))));
+			return LocalDate.parse(text.strip()).equals(JudgmentWeek.thisMonday(clock));
 		}
 		catch (DateTimeParseException e) {
 			// 형식 오류는 조회가 INVALID_INPUT으로 답한다

@@ -1,7 +1,5 @@
 package com.jandilog.judgment.service;
 
-import static com.jandilog.common.time.TimeZones.KST;
-
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
@@ -53,7 +51,7 @@ public class WeeklyJudgmentBatchService {
 
 	// 지금 기준 직전 주(월요일). 월요일 오전 판정의 대상이다
 	public LocalDate lastWeekStart() {
-		return JudgmentWeek.mondayOf(LocalDate.now(clock.withZone(KST))).minusWeeks(1);
+		return JudgmentWeek.thisMonday(clock).minusWeeks(1);
 	}
 
 	// 모든 승인 회원의 잔디를 GitHub에서 다시 불러 오늘 캐시를 덮어쓴다 (회원당 하루 1회)
