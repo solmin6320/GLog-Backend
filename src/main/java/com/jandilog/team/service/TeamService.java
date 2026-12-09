@@ -215,7 +215,7 @@ public class TeamService {
 
 	// 선택 항목. 비었으면 null로 저장하고, 100자를 넘으면 입력 오류
 	static String normalizeDescription(String raw) {
-		String description = raw == null ? "" : raw.strip();
+		String description = InputRules.trimBlank(raw);
 		if (description.isEmpty()) {
 			return null;
 		}

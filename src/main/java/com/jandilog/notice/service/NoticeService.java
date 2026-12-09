@@ -18,6 +18,7 @@ import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.common.pagination.CursorCodec;
 import com.jandilog.common.pagination.PageSlice;
 import com.jandilog.common.validation.InputDateRange;
+import com.jandilog.common.validation.InputRules;
 import com.jandilog.notice.domain.Notice;
 import com.jandilog.notice.dto.NoticeInput;
 import com.jandilog.notice.dto.NoticePage;
@@ -113,7 +114,7 @@ public class NoticeService {
 	}
 
 	private static String normalizeTitle(String title) {
-		String stripped = title == null ? "" : title.strip();
+		String stripped = InputRules.trimBlank(title);
 		if (stripped.isEmpty() || stripped.codePointCount(0, stripped.length()) > TITLE_MAX_LENGTH) {
 			throw new ApiException(ErrorCode.INVALID_INPUT);
 		}
@@ -121,7 +122,7 @@ public class NoticeService {
 	}
 
 	private static String normalizeContent(String content) {
-		String stripped = content == null ? "" : content.strip();
+		String stripped = InputRules.trimBlank(content);
 		if (stripped.isEmpty() || stripped.getBytes(StandardCharsets.UTF_8).length > CONTENT_MAX_BYTES) {
 			throw new ApiException(ErrorCode.INVALID_INPUT);
 		}

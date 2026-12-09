@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.common.pagination.PageSlice;
+import com.jandilog.common.validation.InputRules;
 import com.jandilog.member.domain.Member;
 import com.jandilog.member.domain.MemberStatus;
 import com.jandilog.post.dto.CursorPage;
@@ -204,7 +205,7 @@ public class TeamInvitationService {
 
 	// 가입한 회원(승인 완료)만 초대할 수 있다. 승인 대기·거절 계정은 팀 기능을 쓸 수 없으니 없는 회원처럼 본다 (E-15)
 	private Member findInvitee(String rawLogin) {
-		String login = rawLogin == null ? "" : rawLogin.strip();
+		String login = InputRules.trimBlank(rawLogin);
 		if (login.startsWith("@")) {
 			login = login.substring(1);
 		}

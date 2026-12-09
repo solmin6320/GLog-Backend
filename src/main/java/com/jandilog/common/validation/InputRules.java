@@ -42,12 +42,12 @@ public final class InputRules {
 		throw new ApiException(ErrorCode.INVALID_INPUT);
 	}
 
-	// 관리자 검색어(50자 이하). 비었으면 null, 길면 잘못된 입력
+	// 관리자 검색어(50자 이하). 앞뒤 빈 칸 글자를 빼고 비었으면 null, 길면 잘못된 입력
 	public static String keyword(String raw) {
-		if (raw == null || raw.isBlank()) {
+		String keyword = trimBlank(raw);
+		if (keyword.isEmpty()) {
 			return null;
 		}
-		String keyword = raw.strip();
 		if (keyword.codePointCount(0, keyword.length()) > KEYWORD_MAX_LENGTH) {
 			throw new ApiException(ErrorCode.INVALID_INPUT);
 		}
@@ -98,9 +98,9 @@ public final class InputRules {
 		return value.substring(start, end);
 	}
 
-	// 앞뒤 공백을 뺀 사유. 비었으면 requiredError, maxLength(글자 수)를 넘으면 잘못된 입력
+	// 앞뒤 빈 칸 글자를 뺀 사유. 비었으면 requiredError, maxLength(글자 수)를 넘으면 잘못된 입력
 	public static String reason(String raw, int maxLength, ErrorCode requiredError) {
-		String reason = raw == null ? "" : raw.strip();
+		String reason = trimBlank(raw);
 		if (reason.isEmpty()) {
 			throw new ApiException(requiredError);
 		}

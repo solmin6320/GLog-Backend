@@ -17,6 +17,7 @@ import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.common.pagination.CursorCodec;
 import com.jandilog.common.pagination.PageSlice;
+import com.jandilog.common.validation.InputRules;
 import com.jandilog.member.domain.Member;
 import com.jandilog.member.domain.MemberRole;
 import com.jandilog.member.domain.MemberStatus;
@@ -136,10 +137,10 @@ public class MemberApprovalService {
 
 	// 검색어는 이름·GitHub 아이디 부분 일치. 비었으면 전체, LIKE 와일드카드는 글자 그대로 찾는다
 	private String likePattern(String keyword) {
-		if (keyword == null || keyword.isBlank()) {
+		String trimmed = InputRules.trimBlank(keyword);
+		if (trimmed.isEmpty()) {
 			return "%";
 		}
-		String trimmed = keyword.strip();
 		if (trimmed.length() > KEYWORD_MAX_LENGTH) {
 			throw new ApiException(ErrorCode.INVALID_INPUT);
 		}
