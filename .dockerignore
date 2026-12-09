@@ -9,3 +9,5 @@ out
 docker-compose.yml
 *.md
 백엔드 기획서
+# 운영 배포 설정(deploy/.env 비밀값 포함)은 앱 이미지 빌드 맥락에 넣지 않는다
+deploy
