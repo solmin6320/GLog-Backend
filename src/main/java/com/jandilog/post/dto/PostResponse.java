@@ -2,6 +2,7 @@ package com.jandilog.post.dto;
 
 import java.util.List;
 
+import com.jandilog.common.time.KstFormats;
 import com.jandilog.post.domain.Post;
 import com.jandilog.post.domain.PostSections;
 import com.jandilog.post.domain.PostType;
@@ -24,7 +25,7 @@ public record PostResponse(
 	public static PostResponse from(Post post) {
 		return new PostResponse(post.getId().toHexString(), post.getAuthorId(), post.getTeamId(), post.getType(),
 				post.getTitle(), post.getSections(), post.getTags(), post.getCommitUrls(), post.isRecord(),
-				post.writtenLocalDate().toString(), KstFormat.of(post.getCreatedAt()), KstFormat.of(post.getUpdatedAt()));
+				post.writtenLocalDate().toString(), KstFormats.of(post.getCreatedAt()), KstFormats.of(post.getUpdatedAt()));
 	}
 
 }
