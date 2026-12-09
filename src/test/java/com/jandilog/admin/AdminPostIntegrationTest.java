@@ -162,6 +162,36 @@ class AdminPostIntegrationTest extends AdminIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("관리자가 글을 삭제하면 그 글의 댓글도 같은 시각으로 삭제 표시되어 게시물 관리 목록에서 빠진다")
+	void deletePostAlsoDeletesItsComments() {
+		long writer = activeMember();
+		long commenter = activeMember();
+		String postId = postService.create(writer, new CreatePostInput(PostType.DEVLOG, data.uniqueName("댓글삭제글"),
+				new PostSectionsInput(null, null, null, "했다", "배웠다"), List.of(), List.of(), null)).id();
+		String otherPostId = postService.create(writer, new CreatePostInput(PostType.DEVLOG, data.uniqueName("남길글"),
+				new PostSectionsInput(null, null, null, "했다", "배웠다"), List.of(), List.of(), null)).id();
+		String first = commentService.create(commenter, postId, "첫 댓글").id();
+		String second = commentService.create(writer, postId, "둘째 댓글").id();
+		String kept = commentService.create(commenter, otherPostId, "다른 글 댓글").id();
+		String commenterLogin = members.find(commenter).orElseThrow().githubLogin();
+		assertThat(items(Map.of("keyword", commenterLogin, "filter", "COMMENTS"))).hasSize(2);
+
+		assertThat(dataOf(asAdmin(DELETE_POST, Map.of("postId", postId))).path("adminDeletePost").asBoolean()).isTrue();
+
+		Instant deletedAt = postRepository.findById(new ObjectId(postId)).orElseThrow().getDeletedAt();
+		assertThat(deletedAt).isNotNull();
+		assertThat(commentRepository.findById(new ObjectId(first)).orElseThrow().getDeletedAt()).isEqualTo(deletedAt);
+		assertThat(commentRepository.findById(new ObjectId(second)).orElseThrow().getDeletedAt()).isEqualTo(deletedAt);
+		assertThat(commentRepository.findById(new ObjectId(kept)).orElseThrow().getDeletedAt()).isNull();
+		List<JsonNode> left = items(Map.of("keyword", commenterLogin, "filter", "COMMENTS"));
+		assertThat(left).hasSize(1);
+		assertThat(left.get(0).path("id").asText()).isEqualTo(kept);
+		// 댓글은 관리자 로그를 따로 남기지 않는다
+		assertThat(data.countLogs("DELETE_COMMENT", "COMMENT", first)).isZero();
+		assertThat(data.countLogs("DELETE_POST", "POST", postId)).isEqualTo(1);
+	}
+
+	@Test
 	@DisplayName("댓글을 삭제하면 소프트 삭제되고 관리자 로그가 남으며 두 번째는 없는 댓글로 본다")
 	void deleteCommentSoftDeletesAndLogs() {
 		long writer = activeMember();

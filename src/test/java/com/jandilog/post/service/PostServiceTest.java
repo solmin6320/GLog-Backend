@@ -43,6 +43,7 @@ import com.jandilog.post.dto.PostResponse;
 import com.jandilog.post.dto.PostSectionsInput;
 import com.jandilog.post.dto.TagCount;
 import com.jandilog.post.dto.UpdatePostInput;
+import com.jandilog.post.repository.CommentRepository;
 import com.jandilog.post.repository.PostRepository;
 import com.jandilog.post.repository.PostSearchCondition;
 import com.jandilog.team.service.TeamAccessService;
@@ -64,6 +65,8 @@ class PostServiceTest {
 	@Mock
 	private PostIndexService postIndexService;
 	@Mock
+	private CommentRepository commentRepository;
+	@Mock
 	private TeamAccessService teamAccess;
 	@Mock
 	private PlatformTransactionManager transactionManager;
@@ -75,7 +78,7 @@ class PostServiceTest {
 	void setUp() {
 		clock = new MutableClock();
 		clock.fixAt(Instant.parse("2026-10-01T03:00:00Z"));
-		service = new PostService(postRepository, postIndexService, teamAccess, transactionManager, clock);
+		service = new PostService(postRepository, postIndexService, commentRepository, teamAccess, transactionManager, clock);
 	}
 
 	private static CreatePostInput completeTroubleshooting() {
@@ -457,9 +460,24 @@ class PostServiceTest {
 
 		service.delete(AUTHOR, current.getId().toHexString());
 
-		InOrder order = inOrder(postRepository, postIndexService);
+		InOrder order = inOrder(postRepository, commentRepository, postIndexService);
 		order.verify(postRepository).softDelete(current.getId(), clock.instant());
+		order.verify(commentRepository).softDeleteByPostId(current.getId(), clock.instant());
 		order.verify(postIndexService).markDeleted(current.getId().toHexString());
+	}
+
+	@Test
+	void 글을_삭제하면_그_글의_댓글도_글과_같은_밀리초_시각으로_삭제_표시한다() {
+		clock.fixAt(Instant.parse("2026-10-02T05:00:00.123456789Z"));
+		Post current = alivePost();
+		when(postRepository.findById(current.getId())).thenReturn(Optional.of(current));
+		when(postRepository.softDelete(eq(current.getId()), any())).thenReturn(true);
+
+		service.delete(AUTHOR, current.getId().toHexString());
+
+		Instant at = Instant.parse("2026-10-02T05:00:00.123Z");
+		verify(postRepository).softDelete(current.getId(), at);
+		verify(commentRepository).softDeleteByPostId(current.getId(), at);
 	}
 
 	@Test
@@ -469,7 +487,7 @@ class PostServiceTest {
 
 		assertCode(() -> service.delete(OTHER, current.getId().toHexString()), ErrorCode.FORBIDDEN);
 		verify(postRepository, never()).softDelete(any(), any());
-		verifyNoInteractions(postIndexService);
+		verifyNoInteractions(postIndexService, commentRepository);
 	}
 
 	@Test
@@ -497,7 +515,7 @@ class PostServiceTest {
 		when(postRepository.softDelete(eq(current.getId()), any())).thenReturn(false);
 
 		assertCode(() -> service.delete(AUTHOR, current.getId().toHexString()), ErrorCode.POST_DELETED);
-		verifyNoInteractions(postIndexService);
+		verifyNoInteractions(postIndexService, commentRepository);
 	}
 
 	@Test
@@ -510,7 +528,38 @@ class PostServiceTest {
 
 		assertThatThrownBy(() -> service.delete(AUTHOR, current.getId().toHexString())).isSameAs(failure);
 
+		InOrder order = inOrder(commentRepository, postRepository);
+		order.verify(commentRepository).clearDeletedByPostId(current.getId(), clock.instant());
+		order.verify(postRepository).clearDeleted(current.getId());
+	}
+
+	@Test
+	void 댓글_삭제_표시가_실패하면_글_삭제_표시를_되돌리고_색인은_건드리지_않는다() {
+		Post current = alivePost();
+		when(postRepository.findById(current.getId())).thenReturn(Optional.of(current));
+		when(postRepository.softDelete(eq(current.getId()), any())).thenReturn(true);
+		IllegalStateException failure = new IllegalStateException("댓글 쓰기 실패");
+		doThrow(failure).when(commentRepository).softDeleteByPostId(any(), any());
+
+		assertThatThrownBy(() -> service.delete(AUTHOR, current.getId().toHexString())).isSameAs(failure);
+
+		verify(commentRepository).clearDeletedByPostId(current.getId(), clock.instant());
 		verify(postRepository).clearDeleted(current.getId());
+		verifyNoInteractions(postIndexService);
+	}
+
+	@Test
+	void 살아_있는_글인지는_삭제_표시로만_본다() {
+		Post alive = alivePost();
+		Post deleted = deletedPost();
+		ObjectId missing = new ObjectId();
+		when(postRepository.findById(alive.getId())).thenReturn(Optional.of(alive));
+		when(postRepository.findById(deleted.getId())).thenReturn(Optional.of(deleted));
+		when(postRepository.findById(missing)).thenReturn(Optional.empty());
+
+		assertThat(service.isAlive(alive.getId())).isTrue();
+		assertThat(service.isAlive(deleted.getId())).isFalse();
+		assertThat(service.isAlive(missing)).isFalse();
 	}
 
 	// ----- 상세 -----

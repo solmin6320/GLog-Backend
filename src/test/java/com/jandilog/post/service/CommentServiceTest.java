@@ -3,6 +3,7 @@ package com.jandilog.post.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -82,6 +84,7 @@ class CommentServiceTest {
 	void 삭제되지_않은_글에_댓글을_쓰면_정리한_내용으로_저장한다() {
 		Post post = post();
 		when(postService.loadAlive(post.getId().toHexString())).thenReturn(post);
+		when(postService.isAlive(post.getId())).thenReturn(true);
 
 		CommentResponse response = service.create(AUTHOR, post.getId().toHexString(), "  저도 같은 문제 겪었어요  ");
 
@@ -98,6 +101,21 @@ class CommentServiceTest {
 		assertThat(response.postId()).isEqualTo(post.getId().toHexString());
 		assertThat(response.createdAt()).isEqualTo("2026-10-01T12:00:00");
 		assertThat(response.updatedAt()).isEqualTo(response.createdAt());
+	}
+
+	@Test
+	void 댓글을_저장하는_사이_글이_삭제되면_방금_쓴_댓글을_지우고_POST_DELETED다() {
+		Post post = post();
+		when(postService.loadAlive(post.getId().toHexString())).thenReturn(post);
+		when(postService.isAlive(post.getId())).thenReturn(false);
+
+		assertCode(() -> service.create(AUTHOR, post.getId().toHexString(), "늦은 댓글"), ErrorCode.POST_DELETED);
+
+		ArgumentCaptor<Comment> inserted = ArgumentCaptor.forClass(Comment.class);
+		InOrder order = inOrder(commentRepository, postService);
+		order.verify(commentRepository).insert(inserted.capture());
+		order.verify(postService).isAlive(post.getId());
+		order.verify(commentRepository).remove(inserted.getValue().getId());
 	}
 
 	@Test
@@ -133,6 +151,7 @@ class CommentServiceTest {
 	void 댓글은_500자까지_저장한다() {
 		Post post = post();
 		when(postService.loadAlive(post.getId().toHexString())).thenReturn(post);
+		when(postService.isAlive(post.getId())).thenReturn(true);
 
 		CommentResponse response = service.create(AUTHOR, post.getId().toHexString(), "a".repeat(500));
 
