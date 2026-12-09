@@ -64,10 +64,6 @@ public class TeamMember {
 		this.leaveType = type;
 	}
 
-	public boolean isActive() {
-		return leftAt == null;
-	}
-
 	public Long getId() {
 		return id;
 	}

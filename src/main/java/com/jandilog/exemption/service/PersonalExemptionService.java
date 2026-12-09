@@ -114,12 +114,6 @@ public class PersonalExemptionService {
 		return toPage(rows);
 	}
 
-	// 대기 중인 요청 건수 (대시보드 요약)
-	@Transactional(readOnly = true)
-	public long countPending() {
-		return exemptionRepository.countByStatus(PersonalExemptionStatus.PENDING);
-	}
-
 	// 승인하면 바뀌는 판정과 영향. 이미 판정된 주가 아니면 소급은 없다. 아무것도 바꾸지 않는다
 	@Transactional(readOnly = true)
 	public RetroExemptionPreview previewApproval(String id) {
