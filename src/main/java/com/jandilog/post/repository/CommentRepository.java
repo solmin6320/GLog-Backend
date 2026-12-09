@@ -81,4 +81,21 @@ public class CommentRepository {
 		return mongo.updateFirst(query, new Update().set("deletedAt", now), Comment.class).getMatchedCount() == 1;
 	}
 
+	// 글 삭제와 함께 그 글의 남은 댓글을 글과 같은 시각으로 삭제 표시한다
+	public void softDeleteByPostId(ObjectId postId, Instant at) {
+		Query query = Query.query(Criteria.where("postId").is(postId).and("deletedAt").isNull());
+		mongo.updateMulti(query, new Update().set("deletedAt", at), Comment.class);
+	}
+
+	// 보상용: 글 삭제가 실패하면 그 시각으로 함께 표시한 댓글만 되돌린다
+	public void clearDeletedByPostId(ObjectId postId, Instant at) {
+		Query query = Query.query(Criteria.where("postId").is(postId).and("deletedAt").is(at));
+		mongo.updateMulti(query, new Update().unset("deletedAt"), Comment.class);
+	}
+
+	// 보상용: 저장하는 사이 글이 삭제된 새 댓글을 지운다
+	public void remove(ObjectId id) {
+		mongo.remove(Query.query(Criteria.where("_id").is(id)), Comment.class);
+	}
+
 }

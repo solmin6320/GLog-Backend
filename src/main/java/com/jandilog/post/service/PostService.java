@@ -27,6 +27,7 @@ import com.jandilog.post.dto.PostPageResponse;
 import com.jandilog.post.dto.PostResponse;
 import com.jandilog.post.dto.TagCount;
 import com.jandilog.post.dto.UpdatePostInput;
+import com.jandilog.post.repository.CommentRepository;
 import com.jandilog.post.repository.PostRepository;
 import com.jandilog.post.repository.PostSearchCondition;
 import com.jandilog.team.service.TeamAccessService;
@@ -44,14 +45,17 @@ public class PostService {
 
 	private final PostRepository postRepository;
 	private final PostIndexService postIndexService;
+	private final CommentRepository commentRepository;
 	private final TeamAccessService teamAccess;
 	private final TransactionTemplate transaction;
 	private final Clock clock;
 
 	public PostService(PostRepository postRepository, PostIndexService postIndexService,
-			TeamAccessService teamAccess, PlatformTransactionManager transactionManager, Clock clock) {
+			CommentRepository commentRepository, TeamAccessService teamAccess,
+			PlatformTransactionManager transactionManager, Clock clock) {
 		this.postRepository = postRepository;
 		this.postIndexService = postIndexService;
+		this.commentRepository = commentRepository;
 		this.teamAccess = teamAccess;
 		this.transaction = new TransactionTemplate(transactionManager);
 		this.clock = clock;
@@ -136,18 +140,20 @@ public class PostService {
 		private boolean undone;
 	}
 
-	// 소프트 삭제: Mongo deletedAt 먼저, post_index.deleted_at 나중
+	// 소프트 삭제: Mongo 글 · 댓글 deletedAt 먼저, post_index.deleted_at 나중. 댓글도 글과 같은 시각이다 (2026-12-10 결정)
 	public void delete(long memberId, String postId) {
 		Post current = loadAlive(postId);
 		requireAuthor(current, memberId);
 
-		if (!postRepository.softDelete(current.getId(), now())) {
+		Instant at = now();
+		if (!postRepository.softDelete(current.getId(), at)) {
 			throw new ApiException(ErrorCode.POST_DELETED);
 		}
 		try {
+			commentRepository.softDeleteByPostId(current.getId(), at);
 			postIndexService.markDeleted(current.getId().toHexString());
 		} catch (RuntimeException e) {
-			undoDelete(current);
+			undoDelete(current, at);
 			throw e;
 		}
 	}
@@ -179,6 +185,11 @@ public class PostService {
 		return postRepository.popularTags(type, POPULAR_TAG_LIMIT).stream()
 				.map(row -> new TagCount(row.getString("_id"), row.getInteger("count")))
 				.toList();
+	}
+
+	// 지금 삭제되지 않은 글인가. 댓글 저장 뒤 글 삭제와 겹쳤는지 다시 볼 때 쓴다
+	public boolean isAlive(ObjectId postId) {
+		return postRepository.findById(postId).map(post -> !post.isDeleted()).orElse(false);
 	}
 
 	// 삭제되지 않은 글을 읽는다. 댓글 쓰기도 이 검사를 거친다
@@ -259,8 +270,9 @@ public class PostService {
 		}
 	}
 
-	private void undoDelete(Post post) {
+	private void undoDelete(Post post, Instant at) {
 		try {
+			commentRepository.clearDeletedByPostId(post.getId(), at);
 			postRepository.clearDeleted(post.getId());
 		} catch (RuntimeException e) {
 			log.error("post_index 쓰기 실패 뒤 삭제 표시를 되돌리지 못했어요. 두 DB가 어긋났어요. (postId={})",

@@ -1,7 +1,9 @@
 package com.jandilog.admin.service;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 
 import org.bson.types.ObjectId;
 import org.springframework.stereotype.Service;
@@ -53,14 +55,16 @@ public class AdminPostService {
 		this.clock = clock;
 	}
 
-	// 관리자 글 삭제. 이미 삭제된 글은 POST_DELETED, 없는 글은 NOT_FOUND
+	// 관리자 글 삭제. 그 글의 댓글도 같은 시각으로 삭제 표시한다(2026-12-10 결정). 이미 삭제된 글은 POST_DELETED, 없는 글은 NOT_FOUND
 	public void deletePost(long adminId, String postId) {
 		Post current = postService.loadAlive(postId);
-		if (!postRepository.softDelete(current.getId(), clock.instant())) {
+		Instant at = clock.instant().truncatedTo(ChronoUnit.MILLIS);
+		if (!postRepository.softDelete(current.getId(), at)) {
 			throw new ApiException(ErrorCode.POST_DELETED);
 		}
 		String hexId = current.getId().toHexString();
 		try {
+			commentRepository.softDeleteByPostId(current.getId(), at);
 			transaction.executeWithoutResult(status -> {
 				postIndexService.markDeleted(hexId);
 				actionLogRepository.save(AdminActionLog.of(adminId, AdminActionType.DELETE_POST, TARGET_TYPE_POST,
@@ -68,6 +72,7 @@ public class AdminPostService {
 			});
 		}
 		catch (RuntimeException e) {
+			commentRepository.clearDeletedByPostId(current.getId(), at);
 			postRepository.clearDeleted(current.getId());
 			throw e;
 		}

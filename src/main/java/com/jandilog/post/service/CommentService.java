@@ -35,13 +35,17 @@ public class CommentService {
 		this.clock = clock;
 	}
 
-	// 삭제된 글에는 달 수 없다 (E-31)
+	// 삭제된 글에는 달 수 없다 (E-31). 저장 뒤 글을 다시 읽어, 그 사이 글이 삭제됐으면 방금 쓴 댓글을 지운다
 	public CommentResponse create(long memberId, String postId, String content) {
 		Post post = postService.loadAlive(postId);
 		String text = PostInputRules.commentContent(content);
 		Instant now = now();
 		Comment comment = Comment.create(new ObjectId(Date.from(now)), post.getId(), memberId, text, now);
 		commentRepository.insert(comment);
+		if (!postService.isAlive(post.getId())) {
+			commentRepository.remove(comment.getId());
+			throw new ApiException(ErrorCode.POST_DELETED);
+		}
 		return CommentResponse.from(comment);
 	}
 
