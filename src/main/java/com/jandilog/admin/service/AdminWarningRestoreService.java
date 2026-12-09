@@ -82,10 +82,7 @@ public class AdminWarningRestoreService {
 	// 삭제된 경고 목록: 삭제가 최근인 순 커서 20개. 정정 · 소급 면제로 회수된 경고는 나오지 않는다
 	@Transactional(readOnly = true)
 	public AdminDeletedWarningPage list(String cursor) {
-		long before = CursorCodec.decodeLong(cursor, Long.MAX_VALUE);
-		if (before <= 0) {
-			throw new ApiException(ErrorCode.INVALID_INPUT);
-		}
+		long before = CursorCodec.decodeBeforeId(cursor);
 		List<Warning> rows = queryRepository.findRestorablePage(JudgmentStatus.FAIL, before,
 				PageRequest.of(0, CursorCodec.PAGE_SIZE + 1));
 		PageSlice<Warning> page = PageSlice.of(rows, last -> CursorCodec.encode(last.getId()));

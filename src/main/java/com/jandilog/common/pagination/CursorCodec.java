@@ -50,6 +50,24 @@ public final class CursorCodec {
 		}
 	}
 
+	// id 오름차순 목록의 커서. 없으면 0, 음수면 잘못된 입력
+	public static long decodeAfterId(String cursor) {
+		long id = decodeLong(cursor, 0L);
+		if (id < 0) {
+			throw new ApiException(ErrorCode.INVALID_INPUT);
+		}
+		return id;
+	}
+
+	// id 내림차순 목록의 커서. 없으면 Long.MAX_VALUE, 0 이하면 잘못된 입력
+	public static long decodeBeforeId(String cursor) {
+		long id = decodeLong(cursor, Long.MAX_VALUE);
+		if (id <= 0) {
+			throw new ApiException(ErrorCode.INVALID_INPUT);
+		}
+		return id;
+	}
+
 	// 날짜 커서(주차 등). 없으면 defaultValue, 허용 범위 밖이면 잘못된 입력
 	public static LocalDate decodeDate(String cursor, LocalDate defaultValue) {
 		String raw = decode(cursor);

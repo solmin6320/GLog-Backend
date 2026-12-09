@@ -19,8 +19,6 @@ import com.jandilog.admin.dto.AdminJudgmentFilter;
 import com.jandilog.admin.dto.AdminJudgmentPage;
 import com.jandilog.admin.dto.AdminJudgmentRow;
 import com.jandilog.admin.repository.AdminJudgmentQueryRepository;
-import com.jandilog.common.exception.ApiException;
-import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.common.pagination.CursorCodec;
 import com.jandilog.common.pagination.PageSlice;
 import com.jandilog.common.time.KstFormats;
@@ -88,10 +86,7 @@ public class AdminDashboardService {
 	public AdminJudgmentPage judgments(String weekStart, String keyword, AdminJudgmentFilter filter, String cursor) {
 		LocalDate week = weekStart == null || weekStart.isBlank() ? judgedWeekStart() : InputRules.weekStart(weekStart);
 		AdminJudgmentFilter effective = filter == null ? AdminJudgmentFilter.ALL : filter;
-		long afterId = CursorCodec.decodeLong(cursor, 0L);
-		if (afterId < 0) {
-			throw new ApiException(ErrorCode.INVALID_INPUT);
-		}
+		long afterId = CursorCodec.decodeAfterId(cursor);
 
 		// 한 건 더 읽어서 다음 페이지가 있는지 판단한다
 		List<WeeklyJudgment> rows = judgmentQueryRepository.findResultPage(week, effective.statuses(),
@@ -123,10 +118,7 @@ public class AdminDashboardService {
 	// 모든 주의 사람이 봐야 하는 보류. 자동 재시도가 남은 건은 올리지 않는다 (AD-01 ⑨)
 	@Transactional(readOnly = true)
 	public AdminHoldPage holds(String cursor) {
-		long afterId = CursorCodec.decodeLong(cursor, 0L);
-		if (afterId < 0) {
-			throw new ApiException(ErrorCode.INVALID_INPUT);
-		}
+		long afterId = CursorCodec.decodeAfterId(cursor);
 		List<WeeklyJudgment> rows = judgmentQueryRepository.findManualHoldPage(JudgmentStatus.HOLD,
 				HoldReason.IDENTITY_MISMATCH, WeeklyJudgment.MAX_AUTO_RETRIES, afterId,
 				PageRequest.of(0, CursorCodec.PAGE_SIZE + 1));
