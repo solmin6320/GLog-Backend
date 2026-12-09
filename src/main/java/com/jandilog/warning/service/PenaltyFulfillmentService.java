@@ -2,6 +2,7 @@ package com.jandilog.warning.service;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.time.ZoneId;
 
 import org.springframework.stereotype.Service;
@@ -44,6 +45,8 @@ public class PenaltyFulfillmentService {
 	// 두 관리자가 동시에 눌러도 락을 기다린 쪽은 먼저 커밋된 이행을 보고 거부된다
 	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public PenaltyFulfillment fulfill(long adminId, long memberId) {
+		// 이행 기록의 관리자 FK도 쓰므로 대상과 관리자 행을 id 오름차순으로 함께 잠근다
+		recalculationService.lockMembers(List.of(memberId, adminId));
 		WarningRecalcResult state = recalculationService.recalculate(memberId);
 		if (!(state instanceof WarningRecalcResult.Calculated calculated) || !calculated.penaltyTarget()) {
 			throw new ApiException(ErrorCode.NOT_PENALTY_TARGET);

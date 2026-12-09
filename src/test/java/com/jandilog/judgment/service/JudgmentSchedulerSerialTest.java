@@ -16,7 +16,8 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
-// 스케줄러 풀이 2개 이상이어도 판정 쪽 세 작업(잔디 갱신·주간 판정·보류 재시도)은 겹치지 않고 차례로 돈다
+// 스케줄러 풀이 2개 이상이어도 판정 쪽 세 작업(잔디 갱신·주간 판정·보류 재시도)은 겹치지 않고 차례로 돈다.
+// 보류 재시도는 다른 작업이 돌고 있으면 건너뛴다
 class JudgmentSchedulerSerialTest {
 
 	private final WeeklyJudgmentBatchService batchService = mock(WeeklyJudgmentBatchService.class);
@@ -56,6 +57,39 @@ class JudgmentSchedulerSerialTest {
 		judge.get(10, TimeUnit.SECONDS);
 		verify(batchService, timeout(1000)).judgeLastWeek();
 		verify(batchService, timeout(1000)).retryHolds();
+	}
+
+	@Test
+	void 다른_작업이_도는_동안_보류_재시도는_기다리지_않고_건너뛴다() throws Exception {
+		CountDownLatch refreshing = new CountDownLatch(1);
+		CountDownLatch finishRefresh = new CountDownLatch(1);
+		when(batchService.refreshGrass()).then(invocation -> {
+			refreshing.countDown();
+			finishRefresh.await(10, TimeUnit.SECONDS);
+			return null;
+		});
+
+		Future<?> refresh = pool.submit(scheduler::refreshGrass);
+		assertThat(refreshing.await(10, TimeUnit.SECONDS)).isTrue();
+		// 두 번째 스레드는 잠금을 기다리지 않고 바로 돌아온다
+		pool.submit(scheduler::retryHolds).get(2, TimeUnit.SECONDS);
+		verify(batchService, never()).retryHolds();
+
+		finishRefresh.countDown();
+		refresh.get(10, TimeUnit.SECONDS);
+		// 다음 실행(10분 뒤)에는 잠금이 비어 있어 돈다
+		pool.submit(scheduler::retryHolds).get(10, TimeUnit.SECONDS);
+		verify(batchService).retryHolds();
+	}
+
+	@Test
+	void 보류_재시도가_예외로_끝나도_잠금을_풀어_다음_작업이_돈다() throws Exception {
+		when(batchService.retryHolds()).thenThrow(new IllegalStateException("시험용 실패"));
+
+		pool.submit(scheduler::retryHolds).get(10, TimeUnit.SECONDS);
+		pool.submit(scheduler::judgeLastWeek).get(10, TimeUnit.SECONDS);
+
+		verify(batchService).judgeLastWeek();
 	}
 
 	@Test

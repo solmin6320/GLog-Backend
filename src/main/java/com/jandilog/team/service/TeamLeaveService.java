@@ -112,7 +112,8 @@ public class TeamLeaveService {
 		teamMemberRepository.flush();
 		// 추방 전에 보낸 대기 중 아이디 초대는 닫는다. 다시 부르려면 새로 초대한다 (S2-05)
 		invitationRepository.deletePending(teamId, targetId);
-		warningService.removeCategoryOnKick(targetId, teamId, now);
+		// 관리자 추방은 기록의 관리자 FK까지 대상과 함께 id 오름차순으로 잠근다
+		warningService.removeCategoryOnKick(targetId, teamId, now, asAdmin ? actorId : null);
 		// 관리자 권한으로 추방했으면 같은 트랜잭션에 기록한다 (대상은 끝난 소속 행). Redis 앞에 둬서 DB 실패가 키를 남기지 않게 한다
 		if (asAdmin) {
 			recordAdminAction(actorId, AdminActionType.KICK_MEMBER, TARGET_TYPE_TEAM_MEMBER, target.getId(), now);
@@ -145,7 +146,7 @@ public class TeamLeaveService {
 		teamRepository.saveAndFlush(team);
 		teamMemberRepository.flush();
 
-		warningService.removeCategoriesOnTeamDelete(teamId, now);
+		warningService.removeCategoriesOnTeamDelete(teamId, now, asAdmin ? actorId : null);
 		// 관리자 권한으로 삭제했으면 같은 트랜잭션에 기록한다. Mongo 앞에 둬서 DB 실패가 글 연결 해제를 남기지 않게 한다
 		if (asAdmin) {
 			recordAdminAction(actorId, AdminActionType.DELETE_TEAM, TARGET_TYPE_TEAM, teamId, now);

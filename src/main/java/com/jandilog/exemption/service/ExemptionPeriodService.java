@@ -84,6 +84,8 @@ public class ExemptionPeriodService {
 		LocalDate week = InputRules.weekStart(input.weekStart());
 		String reason = InputRules.reason(input.reason(), REASON_MAX_LENGTH, ErrorCode.REASON_REQUIRED);
 		requireFree(week);
+		// created_by FK가 등록 관리자 행을 잡기 전에 회원 전체를 id 오름차순으로 잠근다
+		lockAllMembers();
 		ExemptionPeriod saved = save(ExemptionPeriod.create(week, reason, adminId, LocalDateTime.now(clock)));
 		applyRetroactively(week);
 		return ExemptionPeriodResponse.from(saved);
@@ -98,6 +100,7 @@ public class ExemptionPeriodService {
 		boolean weekChanged = !week.equals(period.getWeekStart());
 		if (weekChanged) {
 			requireFree(week);
+			lockAllMembers();
 		}
 		period.change(week, reason, LocalDateTime.now(clock));
 		if (weekChanged) {
@@ -114,10 +117,14 @@ public class ExemptionPeriodService {
 		periodRepository.delete(period);
 	}
 
-	// 그 주에 통과·미달 판정을 가진 회원을 면제로 바꾼다. 면제 기간은 전체 회원에 걸리므로 판정 저장과 겹치지 않게
-	// 모든 회원 행을 id 오름차순으로 먼저 잠그고, 잠근 뒤 대상 판정을 읽는다 (Q-08)
-	private void applyRetroactively(LocalDate week) {
+	// 면제 기간은 전체 회원에 걸리므로 판정 저장과 겹치지 않게 모든 회원 행을 id 오름차순으로 잠근다 (Q-08).
+	// 면제 기간 행을 쓰기 전에 불러 다른 FK 잠금보다 먼저 잡는다
+	private void lockAllMembers() {
 		recalculationService.lockMembers(memberLockRepository.findAllIds());
+	}
+
+	// 그 주에 통과·미달 판정을 가진 회원을 면제로 바꾼다. 회원 전체 잠금(lockAllMembers)을 잡은 뒤 대상 판정을 읽는다
+	private void applyRetroactively(LocalDate week) {
 		for (long memberId : lookupRepository.findMemberIdsByWeekAndStatusIn(week, RETROACTIVE_TARGETS)) {
 			recalculationService.lockMember(memberId);
 			retroactiveService.apply(memberId, week, SkipReason.EXEMPTION_PERIOD);

@@ -106,7 +106,7 @@ public class JudgmentCorrectionService {
 		JudgmentStatus target = input.status();
 		String reason = InputRules.reason(input.reason(), REASON_MAX_LENGTH, ErrorCode.REASON_REQUIRED);
 
-		WeeklyJudgment judgment = lockAndLoad(judgmentId);
+		WeeklyJudgment judgment = lockAndLoad(judgmentId, adminId);
 		if (input.expectedStatus() != null && input.expectedStatus() != judgment.getStatus()) {
 			throw new ApiException(ErrorCode.JUDGMENT_CHANGED);
 		}
@@ -122,13 +122,14 @@ public class JudgmentCorrectionService {
 				recalculationService.recalculate(judgment.getMemberId()));
 	}
 
-	// 스냅샷 팀 행과 회원 락을 먼저 잡고 판정을 읽는다(팀 → 회원 순서). 다른 관리자가 먼저 바꾼 결과가 보인다
-	private WeeklyJudgment lockAndLoad(long judgmentId) {
+	// 스냅샷 팀 행과 회원 락을 먼저 잡고 판정을 읽는다(팀 → 회원 순서). 다른 관리자가 먼저 바꾼 결과가 보인다.
+	// 정정 기록의 관리자 FK도 쓰므로 대상과 관리자 행을 id 오름차순으로 함께 잠근다
+	private WeeklyJudgment lockAndLoad(long judgmentId, long adminId) {
 		long memberId = lookupRepository.findMemberIdById(judgmentId)
 				.orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
 		teamWarningService.lockSnapshotTeams(judgmentTeamRepository.findByJudgmentId(judgmentId).stream()
 				.map(JudgmentTeam::getTeamId).toList());
-		recalculationService.lockMember(memberId);
+		recalculationService.lockMembers(List.of(memberId, adminId));
 		return judgmentRepository.findById(judgmentId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
 	}
 

@@ -138,7 +138,13 @@ public class TeamWarningService {
 	// 추방: 그 회원 경고에서 이 팀 카테고리를 뺀다. 남은 카테고리가 없으면 KICKED로 소프트 삭제
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void removeCategoryOnKick(long memberId, long teamId, LocalDateTime now) {
-		recalculationService.lockMember(memberId);
+		removeCategoryOnKick(memberId, teamId, now, null);
+	}
+
+	// alsoLock: 같은 트랜잭션에서 FK로 참조할 다른 회원(관리자 행동 기록의 관리자). 대상과 함께 id 오름차순으로 잠근다
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void removeCategoryOnKick(long memberId, long teamId, LocalDateTime now, Long alsoLock) {
+		recalculationService.lockMembers(withAlsoLock(List.of(memberId), alsoLock));
 		removeCategories(teamWarningRepository.findLiveCategories(teamId, memberId), WarningDeleteReason.KICKED, now);
 		recalculationService.recalculate(memberId);
 	}
@@ -147,8 +153,14 @@ public class TeamWarningService {
 	// 회원 행 잠금은 id 오름차순(lockMembers)으로 잡아 같은 시각의 다른 팀 삭제와 교착하지 않게 한다
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void removeCategoriesOnTeamDelete(long teamId, LocalDateTime now) {
+		removeCategoriesOnTeamDelete(teamId, now, null);
+	}
+
+	// alsoLock: 같은 트랜잭션에서 FK로 참조할 다른 회원(관리자 행동 기록의 관리자). 영향받는 회원과 함께 id 오름차순으로 잠근다
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void removeCategoriesOnTeamDelete(long teamId, LocalDateTime now, Long alsoLock) {
 		List<Long> memberIds = teamWarningRepository.findMemberIdsWithLiveCategory(teamId);
-		recalculationService.lockMembers(memberIds);
+		recalculationService.lockMembers(withAlsoLock(memberIds, alsoLock));
 		removeCategories(teamWarningRepository.findLiveCategoriesOfTeam(teamId), WarningDeleteReason.TEAM_DELETED, now);
 		recalculationService.recalculateAll(memberIds);
 	}
@@ -172,6 +184,15 @@ public class TeamWarningService {
 			warningRepository.flush();
 		}
 		recalculationService.recalculate(memberId);
+	}
+
+	private static List<Long> withAlsoLock(List<Long> memberIds, Long alsoLock) {
+		if (alsoLock == null) {
+			return memberIds;
+		}
+		List<Long> ids = new ArrayList<>(memberIds);
+		ids.add(alsoLock);
+		return ids;
 	}
 
 	// 카테고리를 빼고, 남은 카테고리가 없는 살아 있는 경고만 소프트 삭제한다. 남은 카테고리는 경고 전체를 한 번에 확인한다

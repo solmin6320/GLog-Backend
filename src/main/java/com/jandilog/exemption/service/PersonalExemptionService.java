@@ -86,7 +86,8 @@ public class PersonalExemptionService {
 			throw new ApiException(ErrorCode.INVALID_INPUT);
 		}
 
-		recalculationService.lockMember(target);
+		// requested_by FK로 팀장 행도 참조하므로 대상과 함께 id 오름차순으로 잠근다
+		recalculationService.lockMembers(List.of(target, requesterId));
 		if (exemptionRepository.existsByMemberIdAndWeekStartAndStatusIn(target, week, OPEN_STATUSES)) {
 			throw new ApiException(ErrorCode.EXEMPTION_REQUEST_DUPLICATE);
 		}

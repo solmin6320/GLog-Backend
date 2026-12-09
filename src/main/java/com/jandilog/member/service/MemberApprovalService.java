@@ -2,6 +2,7 @@ package com.jandilog.member.service;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.stream.LongStream;
 import java.util.List;
 import java.util.Locale;
 
@@ -23,6 +24,7 @@ import com.jandilog.member.dto.AdminMemberPage;
 import com.jandilog.member.dto.AdminMemberResponse;
 import com.jandilog.member.dto.ApprovalStatusFilter;
 import com.jandilog.member.repository.MemberRepository;
+import com.jandilog.warning.repository.MemberLockRepository;
 
 // 가입 승인 탭: 목록, 승인, 거절, 거절 회원을 승인 대기로 되돌리기 (기능명세서 1·9장)와 관리자 지정
 @Service
@@ -34,12 +36,14 @@ public class MemberApprovalService {
 	private static final String TARGET_TYPE_MEMBER = "MEMBER";
 
 	private final MemberRepository memberRepository;
+	private final MemberLockRepository memberLockRepository;
 	private final AdminActionLogRepository actionLogRepository;
 	private final Clock clock;
 
-	public MemberApprovalService(MemberRepository memberRepository, AdminActionLogRepository actionLogRepository,
-			Clock clock) {
+	public MemberApprovalService(MemberRepository memberRepository, MemberLockRepository memberLockRepository,
+			AdminActionLogRepository actionLogRepository, Clock clock) {
 		this.memberRepository = memberRepository;
+		this.memberLockRepository = memberLockRepository;
 		this.actionLogRepository = actionLogRepository;
 		this.clock = clock;
 	}
@@ -74,6 +78,7 @@ public class MemberApprovalService {
 	@Transactional
 	public AdminMemberResponse reject(long adminId, String memberId) {
 		long id = parseId(memberId);
+		lockInOrder(adminId, id);
 		int updated = memberRepository.changeStatus(id, MemberStatus.PENDING, MemberStatus.REJECTED);
 		AdminMemberResponse result = afterTransition(id, updated);
 		actionLogRepository.save(AdminActionLog.of(adminId, AdminActionType.REJECT_MEMBER, TARGET_TYPE_MEMBER,
@@ -94,11 +99,17 @@ public class MemberApprovalService {
 	@Transactional
 	public AdminMemberResponse promoteToAdmin(long adminId, String memberId) {
 		long id = parseId(memberId);
+		lockInOrder(adminId, id);
 		int updated = memberRepository.changeRole(id, MemberStatus.ACTIVE, MemberRole.MEMBER, MemberRole.ADMIN);
 		AdminMemberResponse result = afterTransition(id, updated);
 		actionLogRepository.save(AdminActionLog.of(adminId, AdminActionType.PROMOTE_ADMIN, TARGET_TYPE_MEMBER,
 				Long.toString(id), null, LocalDateTime.now(clock)));
 		return result;
+	}
+
+	// 대상 갱신과 기록의 관리자 FK가 잡는 두 회원 행을 id 오름차순으로 먼저 잠근다. 회원 전체를 잠그는 면제 기간 등록과 교착하지 않게 한다
+	private void lockInOrder(long adminId, long targetId) {
+		LongStream.of(adminId, targetId).distinct().sorted().forEach(memberLockRepository::findLockedById);
 	}
 
 	// 갱신 0건이면 없는 회원(404)과 이미 다른 상태(409)를 구분한다
