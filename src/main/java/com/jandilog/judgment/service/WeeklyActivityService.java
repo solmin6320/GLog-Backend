@@ -18,6 +18,7 @@ import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.common.pagination.CursorCodec;
 import com.jandilog.common.pagination.PageSlice;
+import com.jandilog.common.validation.InputDateRange;
 import com.jandilog.judgment.domain.JudgmentCalculator;
 import com.jandilog.judgment.domain.JudgmentDay;
 import com.jandilog.judgment.domain.JudgmentWeek;
@@ -218,7 +219,7 @@ public class WeeklyActivityService {
 		try {
 			LocalDate weekStart = LocalDate.parse(text.strip());
 			if (JudgmentWeek.isMonday(weekStart) && !weekStart.isAfter(thisWeek)) {
-				return weekStart;
+				return InputDateRange.check(weekStart);
 			}
 		}
 		catch (DateTimeParseException e) {

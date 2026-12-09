@@ -13,6 +13,7 @@ import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.common.pagination.CursorCodec;
 import com.jandilog.common.pagination.PageSlice;
+import com.jandilog.common.validation.InputDateRange;
 
 // 팀원·초대 목록의 커서 기반 20개 페이징 (Q-06). 커서는 마지막 행의 (시각, id)를 Base64url로 감싼 불투명 문자열이다
 record TeamCursor(LocalDateTime time, long id) {
@@ -40,7 +41,7 @@ record TeamCursor(LocalDateTime time, long id) {
 			if (parts.length == 2) {
 				long id = Long.parseLong(parts[1]);
 				if (id > 0) {
-					return new TeamCursor(LocalDateTime.parse(parts[0], DateTimeFormatter.ISO_LOCAL_DATE_TIME), id);
+					return new TeamCursor(InputDateRange.check(LocalDateTime.parse(parts[0], DateTimeFormatter.ISO_LOCAL_DATE_TIME)), id);
 				}
 			}
 		} catch (NumberFormatException | DateTimeParseException e) {

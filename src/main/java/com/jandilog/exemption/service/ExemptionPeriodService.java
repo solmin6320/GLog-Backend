@@ -19,6 +19,7 @@ import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.common.pagination.CursorCodec;
 import com.jandilog.common.pagination.PageSlice;
+import com.jandilog.common.validation.InputDateRange;
 import com.jandilog.common.validation.InputRules;
 import com.jandilog.exemption.domain.ExemptionPeriod;
 import com.jandilog.exemption.dto.ExemptionPeriodInput;
@@ -140,7 +141,7 @@ public class ExemptionPeriodService {
 
 	private static LocalDate parseCursor(String raw) {
 		try {
-			return LocalDate.parse(raw);
+			return InputDateRange.check(LocalDate.parse(raw));
 		} catch (DateTimeException e) {
 			throw new ApiException(ErrorCode.INVALID_INPUT);
 		}

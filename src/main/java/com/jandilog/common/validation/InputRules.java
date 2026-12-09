@@ -29,12 +29,12 @@ public final class InputRules {
 		throw new ApiException(ErrorCode.NOT_FOUND);
 	}
 
-	// 주차는 월요일 yyyy-MM-dd (기능명세서 1-0, 주 단위로만 등록)
+	// 주차는 월요일 yyyy-MM-dd (기능명세서 1-0, 주 단위로만 등록). 날짜 허용 범위 밖이면 잘못된 입력
 	public static LocalDate weekStart(String raw) {
 		try {
 			LocalDate date = LocalDate.parse(raw == null ? "" : raw.strip());
 			if (JudgmentWeek.isMonday(date)) {
-				return date;
+				return InputDateRange.check(date);
 			}
 		} catch (DateTimeException e) {
 			// 아래에서 같은 오류로 처리

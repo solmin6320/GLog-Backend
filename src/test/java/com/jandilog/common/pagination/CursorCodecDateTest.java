@@ -38,4 +38,19 @@ class CursorCodecDateTest {
 				e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT));
 	}
 
+	// S1-02: 극값 날짜가 DB까지 가서 INTERNAL_ERROR를 내지 않게 2000-01-01~2100-12-31 밖은 잘못된 입력
+	@ParameterizedTest
+	@ValueSource(strings = { "-999999999-01-01", "+999999999-12-31", "+6000000-01-03", "1999-12-31", "2101-01-01" })
+	void 허용_범위_밖_날짜_커서는_잘못된_입력이다(String date) {
+		assertThatThrownBy(() -> CursorCodec.decodeDate(CursorCodec.encode(date), START))
+				.isInstanceOfSatisfying(ApiException.class,
+						e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT));
+	}
+
+	@Test
+	void 허용_범위_경계_날짜_커서는_그대로_읽는다() {
+		assertThat(CursorCodec.decodeDate(CursorCodec.encode("2000-01-01"), START)).isEqualTo(LocalDate.of(2000, 1, 1));
+		assertThat(CursorCodec.decodeDate(CursorCodec.encode("2100-12-31"), START)).isEqualTo(LocalDate.of(2100, 12, 31));
+	}
+
 }
