@@ -273,6 +273,20 @@ class CommentServiceTest {
 	}
 
 	@Test
+	void 글과_함께_삭제_표시된_댓글을_고치거나_지우면_POST_DELETED다() {
+		ObjectId postId = new ObjectId();
+		Comment deleted = comment(postId, AUTHOR);
+		ReflectionTestUtils.setField(deleted, "deletedAt", NOW);
+		when(commentRepository.findById(deleted.getId())).thenReturn(Optional.of(deleted));
+		when(postService.loadAlive(postId.toHexString())).thenThrow(new ApiException(ErrorCode.POST_DELETED));
+
+		assertCode(() -> service.update(AUTHOR, deleted.getId().toHexString(), "고침"), ErrorCode.POST_DELETED);
+		assertCode(() -> service.delete(AUTHOR, deleted.getId().toHexString()), ErrorCode.POST_DELETED);
+		verify(commentRepository, never()).updateContentIfAlive(any(), any(), any());
+		verify(commentRepository, never()).softDelete(any(), any());
+	}
+
+	@Test
 	void 글이_삭제됐으면_댓글을_삭제할_수_없다() {
 		ObjectId postId = new ObjectId();
 		Comment original = comment(postId, AUTHOR);
