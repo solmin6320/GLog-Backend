@@ -25,6 +25,12 @@ public record ProfileJudgmentWeek(
 				judgment.getStatus() == JudgmentStatus.EXCLUDED ? judgment.getSkipReason() : null);
 	}
 
+	// 이번 주에 면제 기간 · 개인 면제가 승인된 행. 저장된 면제 주와 같이 수치를 싣지 않는다
+	public static ProfileJudgmentWeek exempt(WeeklyActivityResponse activity) {
+		return new ProfileJudgmentWeek(activity.weekStart(), activity.weekEnd(), ProfileJudgmentResult.EXEMPT, null,
+				null, null);
+	}
+
 	// 이번 주 진행 중 행. 수치는 본인 주간 활동과 같은 계산이고 잔디 캐시가 없으면 인증일만 null이다
 	public static ProfileJudgmentWeek inProgress(WeeklyActivityResponse activity) {
 		return new ProfileJudgmentWeek(activity.weekStart(), activity.weekEnd(), ProfileJudgmentResult.IN_PROGRESS,
