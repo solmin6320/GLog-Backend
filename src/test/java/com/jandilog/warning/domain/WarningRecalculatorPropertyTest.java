@@ -81,7 +81,7 @@ class WarningRecalculatorPropertyTest {
 	}
 
 	// 규칙을 한 번 더 따로 옮긴 참조 구현. 연속 통과를 0/1 두 상태로만 들고 간다.
-	// 삭제 표시된 미달(D)이 연속을 끊는다는 해석은 구현을 따른 것이며 결정 대기다
+	// 추방·팀 삭제로 삭제 표시된 미달(D)은 연속을 끊지도 늘리지도 않는다 (Q-17, 2026-12-09 사용자 결정)
 	private record Reference(List<Integer> hold, List<Integer> active, List<Integer> deducted, int streak) {
 	}
 
@@ -104,7 +104,8 @@ class WarningRecalculatorPropertyTest {
 					alive.add(i);
 					onePass = false;
 				}
-				case 'D' -> onePass = false;
+				case 'D' -> {
+				}
 				case 'P' -> {
 					if (alive.size() >= 3) {
 						onePass = false;

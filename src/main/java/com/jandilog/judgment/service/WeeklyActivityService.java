@@ -75,10 +75,16 @@ public class WeeklyActivityService {
 		Member member = memberRepository.findById(memberId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
 		WeeklyJudgment judgment = judgmentRepository.findByMemberIdAndWeekStart(memberId, weekStart).orElse(null);
 		Week week = new Week(memberId, member, weekStart, weekStart.equals(thisWeek),
-				sourceRepository.hasCurrentTeam(memberId), judgment);
+				judgedWeek(memberId, weekStart, judgment), judgment);
 
 		List<JudgmentDay> storedDays = storedDays(judgment);
 		return storedDays.size() == 7 ? storedWeek(week, storedDays) : liveWeek(week);
+	}
+
+	// 판정 대상 주인가. 판정 행이 있으면 판정에 쓴 소속 스냅샷, 없으면 그 주(이번 주는 지금까지)에 하루라도 소속이었는가 (Q-04, 2026-12-09 변경)
+	private boolean judgedWeek(long memberId, LocalDate weekStart, WeeklyJudgment judgment) {
+		return judgment != null ? sourceRepository.hasJudgmentTeam(judgment.getId())
+				: !sourceRepository.findTeamIdsDuringWeek(memberId, weekStart).isEmpty();
 	}
 
 	// 판정 시점 값은 통과·미달 주에만 쓴다. 정정·소급 면제로 면제가 된 주는 예전 수치가 남아 있어도 새로 계산해 보여준다

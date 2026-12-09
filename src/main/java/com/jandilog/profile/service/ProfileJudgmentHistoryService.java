@@ -2,7 +2,6 @@ package com.jandilog.profile.service;
 
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
@@ -79,8 +78,9 @@ public class ProfileJudgmentHistoryService {
 	private Optional<ProfileJudgmentWeek> inProgressWeek(long memberId) {
 		LocalDate thisWeek = JudgmentWeek.mondayOf(LocalDate.now(clock.withZone(KST)));
 		Member member = memberRepository.findById(memberId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
-		Set<Long> currentTeams = sourceRepository.findTeamIdsAt(memberId, LocalDateTime.now(clock.withZone(KST)));
-		JudgmentInput input = new JudgmentInput(thisWeek, currentTeams, member.getFirstTeamJoinedAt(),
+		// 소속은 판정과 같이 이번 주에 하루라도 속했던 팀 (Q-04, 2026-12-09 변경)
+		Set<Long> weekTeams = sourceRepository.findTeamIdsDuringWeek(memberId, thisWeek);
+		JudgmentInput input = new JudgmentInput(thisWeek, weekTeams, member.getFirstTeamJoinedAt(),
 				sourceRepository.isExemptionPeriod(thisWeek),
 				sourceRepository.hasApprovedPersonalExemption(memberId, thisWeek), null, null);
 		if (JudgmentCalculator.skipReason(input) != null) {

@@ -19,6 +19,7 @@ import com.jandilog.judgment.domain.JudgmentWeek;
 //  - EXEMPT·EXCLUDED: 연속을 끊지도 늘리지도 않고 건너뜀
 //  - HOLD: 보류가 남아 있으면 계산하지 않고 OnHold를 돌려준다 (Q-03)
 //  - FAIL: 연속 0. 경고 레코드가 살아 있으면 경고로 센다. 벌칙 대상(3개)에서도 계속 쌓여 3을 넘을 수 있다 (Q-10 ⓒ)
+//    추방·팀 삭제로 경고가 삭제 표시된 미달 주는 연속을 끊지도 늘리지도 않고 건너뜀 (Q-17, 2026-12-09 사용자 결정)
 //  - PASS: 벌칙 대상이면 차감 정지·연속 0 유지 (Q-10 ⓑ). 아니면 연속 +1, 2가 되면 가장 오래된 경고 1개 차감 후
 //    연속 0. 경고가 0개여도 2가 되면 연속을 0으로 되돌린다 (Q-10 ⓐ)
 // 이행 기준선 이전 주는 경고도 통과도 세지 않으므로 이행 직후 연속은 0이다 (Q-10 ⓓ, E-58)
@@ -87,11 +88,12 @@ public final class WarningRecalculator {
 		}
 
 		void fail(WeekEntry week) {
-			streak = 0;
-			// 삭제 표시된 경고는 세지 않는다. 그 주의 미달 자체는 연속을 끊는다
-			if (week.countsAsWarning()) {
-				active.add(week.weekStart());
+			// 추방·팀 삭제로 삭제 표시된 경고의 주는 세지도 끊지도 않는다 (Q-17)
+			if (week.warningDeleted()) {
+				return;
 			}
+			streak = 0;
+			active.add(week.weekStart());
 		}
 
 		void pass() {

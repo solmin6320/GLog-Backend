@@ -18,6 +18,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -150,11 +151,46 @@ class WeeklyActivityServiceTest {
 				.extracting(e -> ((ApiException) e).getErrorCode()).isEqualTo(ErrorCode.NOT_FOUND);
 	}
 
+	// ----- 판정 대상 여부(inTeam, Q-04 2026-12-09 변경) -----
+
 	@Test
-	void 팀_소속_여부를_담는다() {
-		when(sourceRepository.hasCurrentTeam(MEMBER_ID)).thenReturn(true);
+	void 판정_전_주는_그_주에_하루라도_소속이었던_팀이_있으면_판정_대상이다() {
+		when(sourceRepository.findTeamIdsDuringWeek(MEMBER_ID, THIS_WEEK)).thenReturn(Set.of(3L));
 
 		assertThat(service.weeklyActivity(MEMBER_ID, null).inTeam()).isTrue();
+	}
+
+	@Test
+	void 판정_전_주에_소속이었던_팀이_없으면_판정_대상이_아니다() {
+		when(sourceRepository.findTeamIdsDuringWeek(MEMBER_ID, LAST_WEEK)).thenReturn(Set.of());
+
+		assertThat(service.weeklyActivity(MEMBER_ID, "2026-10-05").inTeam()).isFalse();
+	}
+
+	@Test
+	void 판정_행이_있는_주는_판정에_쓴_소속_스냅샷을_따른다() {
+		// 지금 소속 이력으로는 그 주에 팀이 있어도 팀 없음으로 판정된 주는 판정 대상이 아니다
+		WeeklyJudgment noTeam = judgment(LAST_WEEK, JudgmentResult.skipped(SkipReason.NO_TEAM, JUDGED_AT));
+		when(judgmentRepository.findByMemberIdAndWeekStart(MEMBER_ID, LAST_WEEK)).thenReturn(Optional.of(noTeam));
+		when(sourceRepository.findTeamIdsDuringWeek(MEMBER_ID, LAST_WEEK)).thenReturn(Set.of(3L));
+		when(sourceRepository.hasJudgmentTeam(JUDGMENT_ID)).thenReturn(false);
+
+		WeeklyActivityResponse response = service.weeklyActivity(MEMBER_ID, "2026-10-05");
+
+		assertThat(response.inTeam()).isFalse();
+		assertThat(response.judgment().skipReason()).isEqualTo(SkipReason.NO_TEAM);
+		verify(sourceRepository, never()).findTeamIdsDuringWeek(anyLong(), org.mockito.ArgumentMatchers.any());
+	}
+
+	@Test
+	void 판정_스냅샷에_팀이_있는_주는_지금_소속_이력과_상관없이_판정_대상이다() {
+		WeeklyJudgment pass = judgment(LAST_WEEK, JudgmentResult.judged(true, 4, 2, sevenDays(LAST_WEEK), JUDGED_AT));
+		when(judgmentRepository.findByMemberIdAndWeekStart(MEMBER_ID, LAST_WEEK)).thenReturn(Optional.of(pass));
+		when(dayRepository.findByJudgmentIdOrderByDay(JUDGMENT_ID)).thenReturn(
+				sevenDays(LAST_WEEK).stream().map(day -> JudgmentDay.of(JUDGMENT_ID, day)).toList());
+		when(sourceRepository.hasJudgmentTeam(JUDGMENT_ID)).thenReturn(true);
+
+		assertThat(service.weeklyActivity(MEMBER_ID, "2026-10-05").inTeam()).isTrue();
 	}
 
 	// ----- 판정 시점에 저장한 값 -----

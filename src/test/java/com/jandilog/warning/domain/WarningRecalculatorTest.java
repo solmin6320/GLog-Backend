@@ -374,17 +374,24 @@ class WarningRecalculatorTest {
 			assertThat(result.activeWarningWeeks()).doesNotContain(week(1));
 		}
 
+		// Q-17(2026-12-09 사용자 결정): 추방·팀 삭제로 경고가 삭제 표시된 미달 주는 연속을 끊지도 늘리지도 않는다
 		@Test
-		void 결정_대기_삭제_표시된_경고가_붙은_미달_주는_경고에_안_넣지만_연속은_끊는다() {
-			// 연속을 끊지 않으면 F P D P 에서 통과 2주로 보고 F를 차감해 경고 0이 된다
-			var result = assertState(run("FPDP"), 1, 1);
-			assertActive(result, 0);
-			assertThat(result.deductedWarningWeeks()).isEmpty();
+		void 삭제_표시된_경고가_붙은_미달_주는_경고에_안_넣고_연속도_끊지_않는다() {
+			// F P D P: D를 건너뛰어 통과 2주로 보고 F를 차감한다
+			var result = assertState(run("FPDP"), 0, 0);
+			assertThat(result.deductedWarningWeeks()).containsExactly(week(0));
 		}
 
 		@Test
-		void 결정_대기_삭제_표시된_미달_주_뒤_통과_2주는_차감할_경고가_없어_연속만_0이다() {
-			assertState(run("PDPP"), 0, 0);
+		void 삭제_표시된_미달_주를_사이에_둔_통과도_이어서_센다() {
+			assertState(run("PDPP"), 0, 1);
+			assertState(run("PDD"), 0, 1);
+		}
+
+		@Test
+		void 살아_있는_경고가_붙은_미달_주는_지금처럼_연속을_끊는다() {
+			var result = assertState(run("FPFP"), 2, 1);
+			assertThat(result.deductedWarningWeeks()).isEmpty();
 		}
 
 	}

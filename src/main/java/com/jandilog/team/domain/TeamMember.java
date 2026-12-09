@@ -12,7 +12,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 // V1 team_member 매핑 (DB명세서 1-3). 행을 지우지 않고 나간 시각만 찍어 이력으로 쌓는다.
-// 판정은 "주 종료 시각의 소속"을 기준으로 하므로 과거 소속을 되짚을 수 있어야 한다
+// 판정은 "그 주에 하루라도 속했던 팀"을 기준으로 하므로 과거 소속을 되짚을 수 있어야 한다
 @Entity
 @Table(name = "team_member")
 public class TeamMember {
