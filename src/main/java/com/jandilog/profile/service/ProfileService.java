@@ -1,8 +1,9 @@
 package com.jandilog.profile.service;
 
+import static com.jandilog.common.time.TimeZones.KST;
+
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -45,7 +46,6 @@ import com.jandilog.warning.service.WarningRecalculationService;
 public class ProfileService {
 
 	private static final Logger log = LoggerFactory.getLogger(ProfileService.class);
-	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
 	private final MemberRepository memberRepository;
 	private final ProfileActivityRepository activityRepository;

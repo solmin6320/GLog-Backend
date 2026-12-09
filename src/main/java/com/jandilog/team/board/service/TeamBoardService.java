@@ -1,8 +1,9 @@
 package com.jandilog.team.board.service;
 
+import static com.jandilog.common.time.TimeZones.KST;
+
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -46,7 +47,6 @@ public class TeamBoardService {
 
 	// 화면설계서 TM-05 ⑦: 이 팀에 연결된 글 최신 5건 (제안)
 	static final int RECENT_POST_LIMIT = 5;
-	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
 	private final TeamAccessService access;
 	private final TeamBoardRepository repository;

@@ -1,8 +1,9 @@
 package com.jandilog.profile.service;
 
+import static com.jandilog.common.time.TimeZones.KST;
+
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -37,7 +38,6 @@ import com.jandilog.profile.repository.ProfileJudgmentQueryRepository;
 @Service
 public class ProfileJudgmentHistoryService {
 
-	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 	// 첫 페이지의 커서 상한. PostgreSQL DATE 범위 안의 먼 미래
 	private static final LocalDate CURSOR_START = LocalDate.of(9999, 12, 31);
 

@@ -1,8 +1,9 @@
 package com.jandilog.judgment.service;
 
+import static com.jandilog.common.time.TimeZones.KST;
+
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 
 import org.slf4j.Logger;
@@ -21,7 +22,6 @@ import com.jandilog.member.repository.MemberRepository;
 public class GrassViewFillService {
 
 	private static final Logger log = LoggerFactory.getLogger(GrassViewFillService.class);
-	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
 	private final MemberRepository memberRepository;
 	private final GrassCacheService grassCacheService;

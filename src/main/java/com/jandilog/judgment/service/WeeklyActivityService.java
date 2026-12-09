@@ -1,8 +1,9 @@
 package com.jandilog.judgment.service;
 
+import static com.jandilog.common.time.TimeZones.KST;
+
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -45,7 +46,6 @@ import com.jandilog.member.repository.MemberRepository;
 public class WeeklyActivityService {
 
 	static final int PAGE_SIZE = CursorCodec.PAGE_SIZE;
-	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 	// 첫 페이지의 커서 상한. PostgreSQL DATE 범위 안의 먼 미래
 	private static final LocalDate CURSOR_START = LocalDate.of(9999, 12, 31);
 

@@ -1,9 +1,10 @@
 package com.jandilog.judgment.domain;
 
+import static com.jandilog.common.time.TimeZones.KST;
+
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -13,7 +14,6 @@ public final class JudgmentCalculator {
 
 	public static final int REQUIRED_VERIFIED_DAYS = 3;
 	public static final int REQUIRED_RECORD_COUNT = 1;
-	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
 	private final Clock clock;
 

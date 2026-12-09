@@ -1,10 +1,11 @@
 package com.jandilog.judgment.service;
 
+import static com.jandilog.common.time.TimeZones.KST;
+
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -24,7 +25,6 @@ import com.jandilog.judgment.repository.JudgmentHistoryRepository;
 public class JudgmentCatchUpService {
 
 	private static final Logger log = LoggerFactory.getLogger(JudgmentCatchUpService.class);
-	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
 	// 주간 판정 스케줄러 기본 시각(월요일 07:00)과 같은 값. 그 주 다음 월요일 이 시각부터 판정할 때가 된 주다
 	static final LocalTime JUDGMENT_TIME = LocalTime.of(7, 0);

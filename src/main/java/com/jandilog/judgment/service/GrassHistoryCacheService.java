@@ -1,10 +1,11 @@
 package com.jandilog.judgment.service;
 
+import static com.jandilog.common.time.TimeZones.KST;
+
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Optional;
@@ -28,7 +29,6 @@ import com.jandilog.judgment.dto.GrassSnapshot;
 public class GrassHistoryCacheService {
 
 	private static final Logger log = LoggerFactory.getLogger(GrassHistoryCacheService.class);
-	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 	private static final String KEY_PREFIX = "grasshistory:";
 	static final Duration TTL = GrassCacheService.TTL;
 

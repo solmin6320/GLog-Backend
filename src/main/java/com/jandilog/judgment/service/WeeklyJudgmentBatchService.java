@@ -1,8 +1,9 @@
 package com.jandilog.judgment.service;
 
+import static com.jandilog.common.time.TimeZones.KST;
+
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 
@@ -25,7 +26,6 @@ import com.jandilog.judgment.service.JudgmentRecordService.Outcome;
 public class WeeklyJudgmentBatchService {
 
 	private static final Logger log = LoggerFactory.getLogger(WeeklyJudgmentBatchService.class);
-	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
 	// total 중 새로 저장 created, 보류를 갱신 updated, 이미 확정이라 건너뜀 skippedConfirmed, 이번에 보류로 남은 hold, 예외 failed
 	public record JudgmentSummary(int total, int created, int updated, int skippedConfirmed, int hold, int failed) {

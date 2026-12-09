@@ -1,8 +1,9 @@
 package com.jandilog.admin.service;
 
+import static com.jandilog.common.time.TimeZones.KST;
+
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -42,8 +43,6 @@ import com.jandilog.warning.service.WarningRecalculationService;
 // 조회만 하고 처리(보류 재시도·판정 정정)는 AdminHoldService·JudgmentCorrectionService가 맡는다
 @Service
 public class AdminDashboardService {
-
-	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
 	private final AdminJudgmentQueryRepository judgmentQueryRepository;
 	private final MemberRepository memberRepository;
