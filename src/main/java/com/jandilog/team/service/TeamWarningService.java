@@ -10,14 +10,12 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.jandilog.team.domain.Team;
 import com.jandilog.team.domain.TeamJoinedBy;
 import com.jandilog.team.domain.TeamLeaveType;
 import com.jandilog.team.domain.TeamMember;
@@ -54,8 +52,10 @@ public class TeamWarningService {
 		this.teamMemberRepository = teamMemberRepository;
 	}
 
-	// 소속 스냅샷 시각(snapshotAt) 뒤에 만든 경고(월요일 판정 전 변동, 보류 재실행, 기동 시 보충, 미달 정정)에 그 사이 팀 변동을 반영한다.
-	// 경고가 그때 있었다면 추방·팀 삭제가 뺐을 카테고리를 빼고, 아이디 재초대 복귀가 되살렸을 카테고리는 남긴다.
+	// snapshotAt(판정 주 시작 시각) 뒤에 만든 경고(정기 판정, 보류 재실행, 기동 시 보충, 미달 정정)에 그 사이 추방을 반영한다.
+	// 주 중간 추방도 여기서 빠진다. 자진 탈퇴한 팀은 남는다.
+	// 경고가 그때 있었다면 추방이 뺐을 카테고리를 빼고, 아이디 재초대 복귀가 되살렸을 카테고리는 남긴다.
+	// 팀 삭제는 삭제 시각보다 먼저 만든 경고에만 적용하므로 여기서는 빼지 않는다(S2-06c, 2026-12-09 사용자 결정).
 	// 남은 카테고리가 없으면 마지막으로 뺀 사유와 시각으로 소프트 삭제한다. 호출한 쪽이 회원 락을 잡은 트랜잭션 안에서 부른다
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void applyTeamChangesSince(Warning warning, List<WarningTeam> categories, LocalDateTime snapshotAt) {
@@ -94,11 +94,9 @@ public class TeamWarningService {
 	private Map<Long, Removal> removalsSince(long memberId, Collection<Long> teamIds, LocalDateTime snapshotAt) {
 		Map<Long, List<TeamMember>> memberships = teamMemberRepository.findByMemberIdAndTeamIdIn(memberId, teamIds)
 				.stream().collect(Collectors.groupingBy(TeamMember::getTeamId));
-		Map<Long, Team> teams = teamRepository.findByIdIn(teamIds).stream()
-				.collect(Collectors.toMap(Team::getId, Function.identity()));
 		Map<Long, Removal> removals = new HashMap<>();
 		for (Long teamId : teamIds) {
-			Removal removal = removalSince(memberships.getOrDefault(teamId, List.of()), teams.get(teamId), snapshotAt);
+			Removal removal = removalSince(memberships.getOrDefault(teamId, List.of()), snapshotAt);
 			if (removal != null) {
 				removals.put(teamId, removal);
 			}
@@ -107,11 +105,8 @@ public class TeamWarningService {
 	}
 
 	// 스냅샷 뒤 그 팀 카테고리가 지금 빠져 있어야 하면 마지막으로 뺀 시각과 사유, 아니면 null.
-	// 추방은 빼고 아이디 초대 수락은 되살리며(Q-02), 팀 삭제는 되돌릴 수 없다
-	private static Removal removalSince(List<TeamMember> memberships, Team team, LocalDateTime snapshotAt) {
-		if (team != null && team.isDeleted()) {
-			return new Removal(team.getDeletedAt(), WarningDeleteReason.TEAM_DELETED);
-		}
+	// 추방은 빼고 아이디 초대 수락은 되살린다(Q-02). 팀 삭제 뒤에 만드는 경고라 삭제된 팀 카테고리는 남긴다(S2-06c)
+	private static Removal removalSince(List<TeamMember> memberships, LocalDateTime snapshotAt) {
 		List<Removal> events = new ArrayList<>();
 		for (TeamMember membership : memberships) {
 			if (membership.getJoinedBy() == TeamJoinedBy.INVITATION && membership.getJoinedAt().isAfter(snapshotAt)) {

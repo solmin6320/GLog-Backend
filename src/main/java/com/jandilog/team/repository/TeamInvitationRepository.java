@@ -7,6 +7,7 @@ import java.util.Optional;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -60,6 +61,15 @@ public interface TeamInvitationRepository extends JpaRepository<TeamInvitation, 
 	// 엔티티를 영속성 컨텍스트에 올리지 않고 팀 id만 읽는다. 팀 잠금을 잡은 뒤에 초대를 새로 읽기 위함
 	@Query("select i.teamId from TeamInvitation i where i.id = :id")
 	Optional<Long> findTeamIdById(@Param("id") long id);
+
+	// 추방 때 그 팀이 그 회원에게 보낸 대기 중 초대를 지운다(철회와 같은 처리, S2-05). 팀 행 잠금 안에서 부른다
+	@Modifying(flushAutomatically = true)
+	@Query("""
+			delete from TeamInvitation i
+			where i.teamId = :teamId and i.inviteeId = :inviteeId
+			  and i.status = com.jandilog.team.domain.InvitationStatus.PENDING
+			""")
+	int deletePending(@Param("teamId") long teamId, @Param("inviteeId") long inviteeId);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select i from TeamInvitation i where i.id = :id")

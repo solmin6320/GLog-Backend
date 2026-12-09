@@ -56,7 +56,7 @@ type WeeklyActivity {
     "그 주 일요일 (yyyy-MM-dd)"
     weekEnd: String!
     currentWeek: Boolean!
-    "지금 소속된 팀이 있는가. 없으면 판정 대상이 아니다"
+    "그 주에 하루라도 팀 소속이었는가(이번 주는 지금까지). 아니면 판정 대상이 아니다"
     inTeam: Boolean!
     "월~일 7행"
     days: [ActivityDay!]!

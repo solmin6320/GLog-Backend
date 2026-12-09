@@ -575,7 +575,7 @@ class JudgmentCalculatorTest {
 
 		teams.clear();
 
-		assertThat(input.teamIdsAtWeekEnd()).containsExactlyInAnyOrder(TEAM_A, TEAM_B);
+		assertThat(input.teamIdsInWeek()).containsExactlyInAnyOrder(TEAM_A, TEAM_B);
 		assertThat(calculator.judge(input).skipReason()).isNull();
 	}
 

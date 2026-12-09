@@ -37,7 +37,7 @@ public class RecalcImpactService {
 		return ofStatusChange(memberId, weekStart, target, false);
 	}
 
-	// newWarningDeleted: 미달로 바꿀 때 새로 생길 경고가 삭제 표시로 만들어지는가 (그 사이 추방·팀 삭제)
+	// newWarningDeleted: 미달로 바꿀 때 새로 생길 경고가 삭제 표시로 만들어지는가 (그 사이 추방)
 	@Transactional(readOnly = true)
 	public RecalcImpact ofStatusChange(long memberId, LocalDate weekStart, JudgmentStatus target,
 			boolean newWarningDeleted) {

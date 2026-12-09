@@ -210,7 +210,8 @@ class TeamDeleteIntegrationTest extends TeamIntegrationTest {
 		WarningRow kickedBefore = warnings.warning(kickedWarning);
 		assertThat(kickedBefore.deleteReason()).isEqualTo("KICKED");
 
-		leaveService.delete(leader, team.id());
+		// 유효 경고가 남은 팀은 시스템 관리자만 지울 수 있다 (S2-06)
+		leaveService.delete(adminMember(), team.id());
 
 		// 카테고리가 이 팀뿐이던 경고는 삭제 표시 (현재 팀원·팀장·자진 탈퇴해 경고만 남은 사람 모두)
 		for (long id : new long[] {currentWarning, selfLeftWarning, leaderWarning}) {
@@ -244,9 +245,11 @@ class TeamDeleteIntegrationTest extends TeamIntegrationTest {
 		joinService.joinByCode(member, teamB.inviteCode());
 		long warningId = warnings.warning(member, WEEK_1, teamA.id(), teamB.id());
 
-		leaveService.delete(leaderA, teamA.id());
+		// 유효 경고가 남은 팀은 시스템 관리자만 지울 수 있다 (S2-06)
+		long admin = adminMember();
+		leaveService.delete(admin, teamA.id());
 		assertThat(warnings.warning(warningId).alive()).isTrue();
-		leaveService.delete(leaderB, teamB.id());
+		leaveService.delete(admin, teamB.id());
 
 		WarningRow warning = warnings.warning(warningId);
 		assertThat(warning.alive()).isFalse();

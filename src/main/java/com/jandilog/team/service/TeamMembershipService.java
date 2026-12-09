@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.jandilog.team.domain.TeamMember;
 import com.jandilog.team.repository.TeamMemberRepository;
 
-// 소속 스냅샷용 조회 (판정 2단계가 쓴다). "주 종료 시각의 소속"을 team_member 이력으로 되짚는다 (DB명세서 1-3, 4-2):
+// 기준 시각의 소속 조회. 그 시각의 소속을 team_member 이력으로 되짚는다 (DB명세서 1-3):
 // 그 시각 이전에 참가했고(joined_at <= at), 나간 시각이 없거나 그 시각 이후인(left_at > at) 팀.
 // 팀이 삭제되면 소속을 TEAM_DELETED로 닫으므로 삭제 시각 이후 시점에는 자연히 빠진다
 @Service

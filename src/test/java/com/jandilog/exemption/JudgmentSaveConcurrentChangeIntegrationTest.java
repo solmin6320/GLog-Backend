@@ -71,7 +71,8 @@ class JudgmentSaveConcurrentChangeIntegrationTest extends ExemptionIntegrationTe
 		join(team, member);
 
 		Race race = startPausedFail(member, team, pause);
-		Future<?> deleting = pool.submit(() -> teamLeaveService.delete(leader, team));
+		// 저장된 미달 경고가 남은 팀이라 팀장은 지울 수 없어 시스템 관리자가 지운다 (S2-06)
+		Future<?> deleting = pool.submit(() -> teamLeaveService.delete(adminId, team));
 		boolean waited = race.awaitDoneOrLockWait(deleting);
 		race.commit();
 		deleting.get(30, TimeUnit.SECONDS);
@@ -132,7 +133,7 @@ class JudgmentSaveConcurrentChangeIntegrationTest extends ExemptionIntegrationTe
 		join(team, member);
 
 		recordService.record(member, WEEK, fail(), Set.of(team));
-		teamLeaveService.delete(leader, team);
+		teamLeaveService.delete(adminId, team);
 
 		assertCategoryRemoved(member, team, "TEAM_DELETED");
 	}

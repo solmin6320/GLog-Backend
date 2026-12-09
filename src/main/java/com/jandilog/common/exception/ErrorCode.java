@@ -39,6 +39,8 @@ public enum ErrorCode {
 	LEADER_MUST_TRANSFER(ErrorType.BAD_REQUEST, 409, "팀장은 다른 팀원에게 팀장을 넘긴 뒤에 나갈 수 있어요."),
 	// E-20: 위임할 팀원이 없는 팀장은 나갈 수 없고 팀 삭제만 가능하다. 문구는 삭제 확인 질문이다
 	LEADER_LAST_MEMBER(ErrorType.BAD_REQUEST, 409, "혼자 있는 팀이에요. 나가면 팀이 삭제돼요. 삭제할까요?"),
+	// S2-06: 유효 경고가 남은 팀은 팀장이 삭제할 수 없다
+	TEAM_HAS_ACTIVE_WARNINGS(ErrorType.BAD_REQUEST, 409, "경고가 남아 있는 팀은 삭제할 수 없어요. 시스템 관리자에게 요청해 주세요."),
 	// EX-TM02-01
 	TEAM_NAME_REQUIRED(ErrorType.BAD_REQUEST, 400, "팀 이름을 입력해 주세요."),
 	// 기획서에 없는 문구(임시): 팀원이 아닌 사람을 추방·위임 대상으로 지정

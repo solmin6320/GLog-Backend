@@ -172,7 +172,8 @@ class TeamReinviteRestoreIntegrationTest extends TeamIntegrationTest {
 		long inA = warnings.warning(member, WEEK_1, teamA.id());
 		long inB = warnings.warning(member, WEEK_2, teamB.id());
 		leaveService.kick(leaderA, teamA.id(), member);
-		leaveService.delete(leaderB, teamB.id());
+		// 유효 경고가 남은 팀은 시스템 관리자만 지울 수 있다 (S2-06)
+		leaveService.delete(adminMember(), teamB.id());
 
 		inviteAndAccept(leaderA, teamA, member);
 

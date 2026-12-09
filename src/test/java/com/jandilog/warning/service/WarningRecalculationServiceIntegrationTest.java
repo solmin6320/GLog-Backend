@@ -170,12 +170,13 @@ class WarningRecalculationServiceIntegrationTest extends WarningIntegrationTest 
 		assertState(recalculation.recalculate(member), 3, 0);
 	}
 
+	// Q-17(2026-12-09 사용자 결정): 추방·팀 삭제로 삭제 표시된 미달 주는 연속을 끊지 않는다
 	@Test
-	void 결정_대기_삭제_표시된_경고가_붙은_미달_주는_경고에_안_넣지만_연속은_끊는다() {
+	void 삭제_표시된_경고가_붙은_미달_주는_경고에_안_넣고_연속도_끊지_않는다() {
 		long member = fixture.member();
 		fixture.history(member, "FPDP");
 
-		assertActive(assertState(recalculation.recalculate(member), 1, 1), 0);
+		assertState(recalculation.recalculate(member), 0, 0);
 	}
 
 	// ---- 이행 기준선 ----

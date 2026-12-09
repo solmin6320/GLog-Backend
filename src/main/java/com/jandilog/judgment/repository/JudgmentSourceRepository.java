@@ -2,7 +2,6 @@ package com.jandilog.judgment.repository;
 
 import java.sql.Date;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -11,6 +10,8 @@ import java.util.Set;
 
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
+
+import com.jandilog.judgment.domain.JudgmentWeek;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -33,15 +34,16 @@ public class JudgmentSourceRepository {
 	@PersistenceContext
 	private EntityManager em;
 
-	// 기준 시각의 소속 팀. 참가는 그 시각 이전이고 나간 시각이 없거나 그 시각 이후 (주 종료 스냅샷, Q-04)
-	public Set<Long> findTeamIdsAt(long memberId, LocalDateTime at) {
+	// 그 주(월 00:00~일 23:59:59)에 하루라도 소속이었던 팀. 주가 끝나기 전에 참가했고 주가 시작된 뒤에 나갔거나 아직 있는 팀 (Q-04, 2026-12-09 변경)
+	public Set<Long> findTeamIdsDuringWeek(long memberId, LocalDate weekStart) {
 		List<?> rows = em.createNativeQuery("""
 				select distinct team_id from team_member
-				where member_id = :memberId and joined_at <= :at and (left_at is null or left_at > :at)
+				where member_id = :memberId and joined_at < :weekEnd and (left_at is null or left_at > :weekStart)
 				order by team_id
 				""")
 				.setParameter("memberId", memberId)
-				.setParameter("at", at)
+				.setParameter("weekStart", JudgmentWeek.start(weekStart))
+				.setParameter("weekEnd", JudgmentWeek.endExclusive(weekStart))
 				.getResultList();
 		Set<Long> teamIds = new LinkedHashSet<>();
 		for (Object row : rows) {
@@ -50,10 +52,10 @@ public class JudgmentSourceRepository {
 		return teamIds;
 	}
 
-	// 지금 소속된 팀이 있는가
-	public boolean hasCurrentTeam(long memberId) {
-		return count("select count(*) from team_member where member_id = :memberId and left_at is null",
-				"memberId", memberId) > 0;
+	// 판정에 쓴 소속 스냅샷에 팀이 있는가
+	public boolean hasJudgmentTeam(long judgmentId) {
+		return count("select count(*) from judgment_team where judgment_id = :judgmentId", "judgmentId",
+				judgmentId) > 0;
 	}
 
 	// 일자별 기록글 수. 필수 항목을 채우고 지워지지 않은 글만, 날짜는 최초 저장일 (Q-11)
