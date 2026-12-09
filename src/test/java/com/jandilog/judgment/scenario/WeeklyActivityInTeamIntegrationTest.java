@@ -11,6 +11,8 @@ import com.jandilog.judgment.dto.ActivityBanner;
 import com.jandilog.judgment.dto.WeeklyActivityResponse;
 import com.jandilog.judgment.service.WeeklyActivityService;
 import com.jandilog.profile.dto.ProfileJudgmentPage;
+import com.jandilog.profile.dto.ProfileJudgmentResult;
+import com.jandilog.profile.dto.ProfileJudgmentWeek;
 import com.jandilog.profile.service.ProfileJudgmentHistoryService;
 import com.jandilog.team.service.TeamLeaveService;
 import com.jandilog.testsupport.judgment.JudgmentPipelineIntegrationTest;
@@ -31,15 +33,54 @@ class WeeklyActivityInTeamIntegrationTest extends JudgmentPipelineIntegrationTes
 		long teamA = team(outsider());
 		Person leaver = settled("leaver", teamA);
 
+		// 이번 주 월~수 잔디, 월요일 기록글 1개
+		grassOn(leaver, 1, 0, 1, 2);
+		recordOn(leaver, 1, 0);
+
 		clockAt(at(1, 1, 10, 0));
 		teamLeaveService.leave(leaver.id(), teamA);
 		clockAt(at(1, 2, 12, 0));
+		grassCacheService.getOrFetch(leaver.id(), null, login(leaver));
 
-		assertThat(thisWeek(leaver).inTeam()).isTrue();
+		// K1: 지금 팀이 0개여도 이번 주 화면 값은 판정 대상 기준 그대로다
+		WeeklyActivityResponse activity = thisWeek(leaver);
+		assertThat(activity.inTeam()).isTrue();
+		assertThat(activity.banner()).isNull();
+		assertThat(activity.verifiedDays()).isEqualTo(3);
+		assertThat(activity.recordCount()).isEqualTo(1);
+		assertThat(activity.passExpected()).isTrue();
+		assertThat(activity.requiredVerifiedDays()).isEqualTo(3);
+		assertThat(activity.requiredRecordCount()).isEqualTo(1);
 		// 지난 주도 내내 소속이었다
 		assertThat(weekOf(leaver, 0).inTeam()).isTrue();
-		// 프로필 판정 이력에도 이번 주 진행 행이 붙는다
-		assertThat(profileHistoryService.history(leaver.id(), null).items()).hasSize(1);
+		// K2: 프로필 판정 이력에도 이번 주 진행 행이 붙는다
+		ProfileJudgmentPage page = profileHistoryService.history(leaver.id(), null);
+		assertThat(page.items()).hasSize(1);
+		ProfileJudgmentWeek inProgress = page.items().get(0);
+		assertThat(inProgress.weekStart()).isEqualTo(week(1).toString());
+		assertThat(inProgress.result()).isEqualTo(ProfileJudgmentResult.IN_PROGRESS);
+		assertThat(inProgress.verifiedDays()).isEqualTo(3);
+		assertThat(inProgress.recordCount()).isEqualTo(1);
+	}
+
+	@Test
+	void 이번_주_화요일에_추방돼_팀이_없어도_진행_중_행과_예상_통과가_나온다() {
+		long leaderA = outsider();
+		long teamA = team(leaderA);
+		Person kicked = settled("kicked", teamA);
+
+		clockAt(at(1, 1, 10, 0));
+		teamLeaveService.kick(leaderA, teamA, kicked.id());
+		clockAt(at(1, 2, 12, 0));
+		grassCacheService.getOrFetch(kicked.id(), null, login(kicked));
+
+		WeeklyActivityResponse activity = thisWeek(kicked);
+		assertThat(activity.inTeam()).isTrue();
+		assertThat(activity.banner()).isNull();
+		assertThat(activity.verifiedDays()).isZero();
+		assertThat(activity.passExpected()).isFalse();
+		assertThat(profileHistoryService.history(kicked.id(), null).items())
+				.extracting(ProfileJudgmentWeek::result).containsExactly(ProfileJudgmentResult.IN_PROGRESS);
 	}
 
 	@Test
