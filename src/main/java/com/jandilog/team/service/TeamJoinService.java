@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
+import com.jandilog.common.validation.InputRules;
 import com.jandilog.team.domain.Team;
 import com.jandilog.team.domain.TeamJoinedBy;
 import com.jandilog.team.domain.TeamMember;
@@ -42,7 +43,7 @@ public class TeamJoinService {
 	// 대소문자 구분 없이 처리한다(제안). 참가에 성공하면 사용한 코드를 소속 행에 저장한다
 	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public TeamResponse joinByCode(long memberId, String rawCode) {
-		String code = rawCode == null ? "" : rawCode.strip().toUpperCase(Locale.ROOT);
+		String code = InputRules.trimBlank(rawCode).toUpperCase(Locale.ROOT);
 		Long teamId = code.isEmpty() ? null : teamRepository.findAliveIdByInviteCode(code).orElse(null);
 		if (teamId == null) {
 			throw new ApiException(ErrorCode.TEAM_CODE_NOT_FOUND);

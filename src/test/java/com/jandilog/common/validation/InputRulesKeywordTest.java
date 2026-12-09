@@ -22,6 +22,17 @@ class InputRulesKeywordTest {
 	}
 
 	@Test
+	@DisplayName("빈 칸 글자(NBSP·제로폭 문자·소프트 하이픈)뿐이면 검색어 없음이고 앞뒤의 그런 글자는 뺀다")
+	void blankCharsMeanNoKeyword() {
+		assertThat(InputRules.keyword(" ")).isNull();
+		assertThat(InputRules.keyword("​")).isNull();
+		assertThat(InputRules.keyword("­")).isNull();
+		assertThat(InputRules.keyword(" ​ ­　")).isNull();
+		assertThat(InputRules.keyword("​octocat ­")).isEqualTo("octocat");
+		assertThat(InputRules.keyword("﻿" + "가".repeat(50) + " ")).hasSize(50);
+	}
+
+	@Test
 	@DisplayName("50자까지 허용하고 넘으면 잘못된 입력이다 (이모지도 한 글자로 센다)")
 	void limitsLengthTo50CodePoints() {
 		assertThat(InputRules.keyword("가".repeat(50))).hasSize(50);

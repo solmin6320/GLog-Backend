@@ -120,7 +120,7 @@ final class PostInputRules {
 		LinkedHashSet<String> urls = new LinkedHashSet<>();
 		if (raw != null) {
 			for (String value : raw) {
-				String url = value == null ? "" : value.strip();
+				String url = InputRules.trimBlank(value);
 				if (url.isEmpty()) {
 					continue;
 				}
@@ -167,9 +167,10 @@ final class PostInputRules {
 		return content;
 	}
 
-	// 검색어를 공백 기준 토큰으로 나눈다. 비었으면 빈 목록(검색 안 함), 앞뒤 공백을 뺀 길이가 2자 미만·50자 초과면 오류 (E-61, E-63)
+	// 검색어를 공백(유니코드 공백 포함) 기준 토큰으로 나눈다. 앞뒤 빈 칸 글자를 빼고 비었으면 빈 목록(검색 안 함),
+	// 뺀 길이가 2자 미만·50자 초과면 오류 (E-61, E-63)
 	static List<String> searchTerms(String raw) {
-		String query = raw == null ? "" : raw.strip();
+		String query = InputRules.trimBlank(raw);
 		if (query.isEmpty()) {
 			return List.of();
 		}
@@ -182,15 +183,32 @@ final class PostInputRules {
 		}
 		// 텍스트 검색 문법에 쓰이는 따옴표·역슬래시는 글자로 취급하지 않고 뺀다
 		List<String> terms = new ArrayList<>();
-		for (String token : query.replace("\"", " ").replace("\\", " ").split("\\s+")) {
-			if (!token.isEmpty()) {
-				terms.add(token);
+		for (String token : splitBySpace(query.replace("\"", " ").replace("\\", " "))) {
+			String term = InputRules.trimBlank(token);
+			if (!term.isEmpty()) {
+				terms.add(term);
 			}
 		}
 		if (terms.isEmpty()) {
 			throw new ApiException(ErrorCode.SEARCH_TOO_SHORT);
 		}
 		return terms;
+	}
+
+	// 공백류 글자(제로폭 문자·소프트 하이픈 제외)에서 자른다
+	private static List<String> splitBySpace(String value) {
+		List<String> tokens = new ArrayList<>();
+		StringBuilder token = new StringBuilder();
+		value.codePoints().forEach(codePoint -> {
+			if (InputRules.isBlankChar(codePoint) && !InputRules.isInvisibleChar(codePoint)) {
+				tokens.add(token.toString());
+				token.setLength(0);
+			} else {
+				token.appendCodePoint(codePoint);
+			}
+		});
+		tokens.add(token.toString());
+		return tokens;
 	}
 
 	private static String text(String value, ErrorCode tooLong) {

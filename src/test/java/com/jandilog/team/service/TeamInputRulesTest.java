@@ -87,6 +87,20 @@ class TeamInputRulesTest {
 		assertThat(TeamService.normalizeDescription("  함께 만드는 팀  ")).isEqualTo("함께 만드는 팀");
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = {" ", "​", "­", "　", " ​ ­ "})
+	void 팀_소개가_빈_칸_글자뿐이면_비움으로_저장한다(String raw) {
+		assertThat(TeamService.normalizeDescription(raw)).isNull();
+	}
+
+	@Test
+	void 팀_소개는_앞뒤_빈_칸_글자를_지우고_길이도_지운_뒤_센다() {
+		String hundred = "소".repeat(TeamService.DESCRIPTION_MAX_LENGTH);
+
+		assertThat(TeamService.normalizeDescription("​함께 만드는 팀 ­")).isEqualTo("함께 만드는 팀");
+		assertThat(TeamService.normalizeDescription(" " + hundred + "﻿")).isEqualTo(hundred);
+	}
+
 	// ----- GraphQL ID → 팀 id -----
 
 	@ParameterizedTest

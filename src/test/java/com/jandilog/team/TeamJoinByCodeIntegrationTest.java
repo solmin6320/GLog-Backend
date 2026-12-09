@@ -72,9 +72,20 @@ class TeamJoinByCodeIntegrationTest extends TeamIntegrationTest {
 		assertThat(currentMembership(team.id(), joiner).get("used_invite_code")).isEqualTo(team.inviteCode());
 	}
 
+	@Test
+	void 초대코드_앞뒤의_빈_칸_글자는_지우고_참가한다() {
+		CreatedTeam team = newTeam(member());
+		long joiner = member();
+
+		joinService.joinByCode(joiner, "​ " + team.inviteCode() + "­﻿");
+
+		assertThat(isActiveMember(team.id(), joiner)).isTrue();
+		assertThat(currentMembership(team.id(), joiner).get("used_invite_code")).isEqualTo(team.inviteCode());
+	}
+
 	@ParameterizedTest
 	@NullSource
-	@ValueSource(strings = {"", "   ", "0000000000", "NOSUCHCODE-1", "ABC"})
+	@ValueSource(strings = {"", "   ", " ", "​", "­", "0000000000", "NOSUCHCODE-1", "ABC"})
 	void 없는_초대코드는_참가할_수_없다(String code) {
 		long joiner = member();
 

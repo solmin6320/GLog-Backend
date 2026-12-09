@@ -345,4 +345,39 @@ class PostInputRulesTest {
 		assertThat(terms).containsExactly("-redis", "$cache");
 	}
 
+	// ----- 빈 칸 글자(NBSP·제로폭 문자·소프트 하이픈) -----
+
+	@ParameterizedTest
+	@ValueSource(strings = {" ", "​", "­", "　", "﻿⁠", " ​ ­ "})
+	void 검색어가_빈_칸_글자뿐이면_검색하지_않는다(String raw) {
+		assertThat(PostInputRules.searchTerms(raw)).isEmpty();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {" a ", "​가­", "﻿a", "a‍"})
+	void 검색어_1자_판정은_앞뒤_빈_칸_글자를_뺀_길이로_본다(String raw) {
+		assertCode(() -> PostInputRules.searchTerms(raw), ErrorCode.SEARCH_TOO_SHORT);
+	}
+
+	@Test
+	void 검색어_길이는_앞뒤_빈_칸_글자를_뺀_글자_수로_센다() {
+		assertThat(PostInputRules.searchTerms("​" + "a".repeat(50) + " ")).containsExactly("a".repeat(50));
+		assertCode(() -> PostInputRules.searchTerms("​" + "a".repeat(51) + " "), ErrorCode.SEARCH_TOO_LONG);
+	}
+
+	@Test
+	void 검색어는_유니코드_공백으로도_나누고_빈_칸_글자뿐인_단어는_버린다() {
+		assertThat(PostInputRules.searchTerms("redis cache　ttl")).containsExactly("redis", "cache", "ttl");
+		assertThat(PostInputRules.searchTerms("redis ​ ­ cache")).containsExactly("redis", "cache");
+		assertThat(PostInputRules.searchTerms("​redis­ ttl")).containsExactly("redis", "ttl");
+	}
+
+	@Test
+	void 커밋_주소는_앞뒤_빈_칸_글자를_지우고_빈_칸_글자뿐인_값은_버린다() {
+		List<String> urls = PostInputRules.commitUrls(Arrays.asList(" https://github.com/o/r/commit/abc1234​",
+				" ", "​", "­"));
+
+		assertThat(urls).containsExactly("https://github.com/o/r/commit/abc1234");
+	}
+
 }
