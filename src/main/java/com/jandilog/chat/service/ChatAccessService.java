@@ -50,8 +50,13 @@ public class ChatAccessService {
 	// 예외 없이 지금 팀원인지만 본다 (웹소켓 구독 검사)
 	@Transactional(readOnly = true)
 	public boolean isCurrentMember(long teamId, long memberId) {
-		return teamRepository.findById(teamId).filter(t -> !t.isDeleted()).isPresent()
-				&& teamMemberRepository.existsByTeamIdAndMemberIdAndLeftAtIsNull(teamId, memberId);
+		return channelRepository.isCurrentMemberOfTeam(teamId, memberId);
+	}
+
+	// 예외 없이 그 채널 팀의 지금 팀원인지만 본다 (웹소켓 구독 검사). 없는 채널은 false
+	@Transactional(readOnly = true)
+	public boolean isCurrentChannelMember(long channelId, long memberId) {
+		return channelRepository.isCurrentMemberOfChannel(channelId, memberId);
 	}
 
 	// 채널과 그 팀의 팀원 여부를 함께 확인한다

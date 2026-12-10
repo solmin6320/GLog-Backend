@@ -1,7 +1,10 @@
 package com.jandilog.chat.domain;
 
+import java.text.Normalizer;
 import java.time.LocalDateTime;
 import java.util.Locale;
+
+import com.jandilog.common.validation.InputRules;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -44,8 +47,15 @@ public class ChatChannel {
 		return channel;
 	}
 
+	public static final int NAME_KEY_MAX_LENGTH = 80;
+
+	// 중복 검사 키: NFKC, 보이지 않는 글자 제거, 소문자 (C-06). 겉보기 같은 이름(전각·NFD·제로폭)을 같은 키로 모은다
 	public static String keyOf(String name) {
-		return name.toLowerCase(Locale.ROOT);
+		String normalized = Normalizer.normalize(name, Normalizer.Form.NFKC);
+		StringBuilder key = new StringBuilder(normalized.length());
+		normalized.codePoints().filter(codePoint -> !InputRules.isInvisibleChar(codePoint))
+				.forEach(key::appendCodePoint);
+		return key.toString().toLowerCase(Locale.ROOT);
 	}
 
 	public void rename(String name) {

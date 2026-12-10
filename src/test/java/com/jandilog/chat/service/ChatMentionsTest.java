@@ -45,4 +45,28 @@ class ChatMentionsTest {
 		assertThat(ChatMentions.parse("@" + "a".repeat(39)).logins()).containsExactly("a".repeat(39));
 	}
 
+	@Test
+	void 전체와_all은_뒤가_끝_공백_문장부호일_때만_전체_멘션이다() {
+		assertThat(ChatMentions.parse("@전체").all()).isTrue();
+		assertThat(ChatMentions.parse("@전체! 모여요").all()).isTrue();
+		assertThat(ChatMentions.parse("@전체\n회의").all()).isTrue();
+		assertThat(ChatMentions.parse("@all.").all()).isTrue();
+		assertThat(ChatMentions.parse("@ALL, 회의").all()).isTrue();
+
+		assertThat(ChatMentions.parse("@전체요 회의").all()).isFalse();
+		assertThat(ChatMentions.parse("@all요").all()).isFalse();
+		assertThat(ChatMentions.parse("`@all`").all()).isFalse();
+		assertThat(ChatMentions.parse("@전체요 그리고 @all~").all()).isFalse();
+		// 엄격하지 않은 앞쪽 뒤에 올바른 전체 멘션이 오면 전체 멘션이다
+		assertThat(ChatMentions.parse("@전체요 아니고 @전체 맞아요").all()).isTrue();
+	}
+
+	@Test
+	void 아이디_멘션은_뒤에_한글이_붙어도_멘션이다() {
+		ChatMentions mentions = ChatMentions.parse("@bob-dev님 @alice가 @carol요");
+
+		assertThat(mentions.logins()).containsExactlyInAnyOrder("bob-dev", "alice", "carol");
+		assertThat(mentions.all()).isFalse();
+	}
+
 }

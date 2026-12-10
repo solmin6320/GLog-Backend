@@ -3,8 +3,15 @@ package com.jandilog.chat;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 
@@ -12,6 +19,7 @@ import com.jandilog.chat.domain.ChatMessage;
 import com.jandilog.chat.dto.ChatChannelView;
 import com.jandilog.chat.dto.ChatMessageView;
 import com.jandilog.chat.support.ChatIntegrationTest;
+import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
 
@@ -125,6 +133,138 @@ class ChatChannelIntegrationTest extends ChatIntegrationTest {
 		// 자기 이름의 대소문자만 바꾸는 것은 된다
 		assertThat(channelService.rename(leader, Long.parseLong(backend.id()), "BACKEND").name())
 				.isEqualTo("BACKEND");
+	}
+
+	@Test
+	void 겉보기_같은_이름은_중복이고_표시_이름은_입력대로_남는다() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		ChatChannelView general = channelService.create(leader, team.id(), "general");
+
+		for (String lookalike : new String[] {"gen\u200Beral", "gen\u00ADeral", "\uFF47\uFF45\uFF4E\uFF45\uFF52\uFF41\uFF4C",
+				"일\u200B반", "일\u3164반"}) {
+			assertApiError(() -> channelService.create(leader, team.id(), lookalike),
+					ErrorCode.CHAT_CHANNEL_NAME_DUPLICATE);
+		}
+		assertApiError(() -> channelService.rename(leader, defaultChannel(leader, team), "ＧＥＮＥＲＡＬ"),
+				ErrorCode.CHAT_CHANNEL_NAME_DUPLICATE);
+		assertThat(channelService.create(leader, team.id(), "back\u200Bend").name()).isEqualTo("back\u200Bend");
+		assertThat(general.name()).isEqualTo("general");
+	}
+
+	@Test
+	void 채널_이름의_NUL은_중복이_아니라_입력_오류다() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+
+		assertApiError(() -> channelService.create(leader, team.id(), "ab\u0000c"), ErrorCode.INVALID_INPUT);
+	}
+
+	// ----- 채널 수 상한 -----
+
+	@Test
+	void 팀당_채널은_일반_채널을_포함해_50개까지다() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		for (int i = 2; i <= 50; i++) {
+			channelService.create(leader, team.id(), "채널" + i);
+		}
+
+		assertApiError(() -> channelService.create(leader, team.id(), "하나더"), ErrorCode.CHAT_CHANNEL_LIMIT_EXCEEDED);
+		assertThat(channelService.teamChannels(leader, team.id())).hasSize(50);
+
+		// 하나 지우면 다시 만들 수 있다
+		channelService.delete(leader, defaultChannel(leader, team));
+		assertThat(channelService.create(leader, team.id(), "하나더").name()).isEqualTo("하나더");
+	}
+
+	@Test
+	void 동시에_만들어도_50개를_넘지_않는다() throws Exception {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		for (int i = 2; i <= 48; i++) {
+			channelService.create(leader, team.id(), "채널" + i);
+		}
+		int attempts = 8;
+		ExecutorService pool = Executors.newFixedThreadPool(attempts);
+		CountDownLatch start = new CountDownLatch(1);
+		List<Future<Boolean>> results = new ArrayList<>();
+		try {
+			for (int i = 0; i < attempts; i++) {
+				String name = "동시" + i;
+				results.add(pool.submit(() -> {
+					start.await();
+					try {
+						channelService.create(leader, team.id(), name);
+						return true;
+					} catch (ApiException e) {
+						assertThat(e.getErrorCode()).isEqualTo(ErrorCode.CHAT_CHANNEL_LIMIT_EXCEEDED);
+						return false;
+					}
+				}));
+			}
+			start.countDown();
+			int created = 0;
+			for (Future<Boolean> result : results) {
+				if (result.get(30, TimeUnit.SECONDS)) {
+					created++;
+				}
+			}
+			assertThat(created).isEqualTo(2);
+		} finally {
+			pool.shutdownNow();
+		}
+		assertThat(count("select count(*) from chat_channel where team_id = ?", team.id())).isEqualTo(50);
+	}
+
+	@Test
+	void GraphQL_채널_수_상한_오류_코드와_문구() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		for (int i = 2; i <= 50; i++) {
+			channelService.create(leader, team.id(), "채널" + i);
+		}
+
+		GraphQlResponse over = gql(leader, """
+				mutation($teamId: ID!) { createChatChannel(teamId: $teamId, name: "초과") { id } }""",
+				Map.of("teamId", Long.toString(team.id())));
+
+		assertGraphQlError(over, ErrorCode.CHAT_CHANNEL_LIMIT_EXCEEDED);
+		assertThat(ErrorCode.CHAT_CHANNEL_LIMIT_EXCEEDED.message()).isEqualTo("채널은 50개까지 만들 수 있어요.");
+	}
+
+	// ----- 안 읽은 수 -----
+
+	@Test
+	void 안_읽은_수는_채널마다_읽음_위치_기준으로_한_번에_센다() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		long reader = joinedMember(team);
+		long general = defaultChannel(leader, team);
+		long second = Long.parseLong(channelService.create(leader, team.id(), "둘째").id());
+		long third = Long.parseLong(channelService.create(leader, team.id(), "셋째").id());
+		long quiet = Long.parseLong(channelService.create(leader, team.id(), "조용").id());
+
+		ChatMessageView g1 = send(leader, general, "일반1");
+		send(leader, general, "일반2");
+		send(leader, general, "일반3");
+		send(leader, second, "둘째1");
+		ChatMessageView s2 = send(leader, second, "둘째2");
+		send(reader, third, "내가 쓴 글");
+		ChatMessageView t2 = send(leader, third, "셋째2");
+		reply(leader, third, t2.id(), "답글은 세지 않는다");
+		ChatMessageView deleted = send(leader, third, "지울 글");
+		messageService.delete(leader, deleted.id());
+		channelService.markRead(reader, general, g1.id());
+		channelService.markRead(reader, second, s2.id());
+
+		Map<String, Integer> unread = new HashMap<>();
+		for (ChatChannelView view : channelService.teamChannels(reader, team.id())) {
+			unread.put(view.id(), view.unreadCount());
+		}
+
+		assertThat(unread).containsEntry(Long.toString(general), 2).containsEntry(Long.toString(second), 0)
+				.containsEntry(Long.toString(third), 1).containsEntry(Long.toString(quiet), 0);
 	}
 
 	// ----- 접근 -----

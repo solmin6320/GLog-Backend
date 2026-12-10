@@ -66,15 +66,27 @@ public final class InputRules {
 		return "%" + escaped + "%";
 	}
 
-	// 빈 칸으로 보는 글자인가: 공백류(유니코드 공백 포함), 제로폭 문자(U+200B~U+200D, U+2060, U+FEFF), 소프트 하이픈 (S1-01)
+	// 빈 칸으로 보는 글자인가: 공백류(유니코드 공백 포함), 제로폭 문자(U+200B~U+200D, U+2060, U+FEFF), 소프트 하이픈 (S1-01),
+	// 한글 채움 문자(U+3164, U+115F, U+1160, U+FFA0, C-05)
 	public static boolean isBlankChar(int codePoint) {
 		return Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint) || isInvisibleChar(codePoint);
 	}
 
-	// 제로폭 문자와 소프트 하이픈
+	// 제로폭 문자, 소프트 하이픈, 한글 채움 문자
 	public static boolean isInvisibleChar(int codePoint) {
 		return (codePoint >= 0x200B && codePoint <= 0x200D) || codePoint == 0x2060 || codePoint == 0xFEFF
-				|| codePoint == 0x00AD;
+				|| codePoint == 0x00AD || isHangulFiller(codePoint);
+	}
+
+	// 한글 채움, 초성 채움, 중성 채움, 반각 한글 채움
+	private static boolean isHangulFiller(int codePoint) {
+		return codePoint == 0x3164 || codePoint == 0x115F || codePoint == 0x1160 || codePoint == 0xFFA0;
+	}
+
+	// 제어 문자(U+0000~U+001F)가 있는가. allowLineBreakAndTab이면 줄바꿈(LF·CR)과 탭은 뺀다 (C-07)
+	public static boolean hasControlChar(String value, boolean allowLineBreakAndTab) {
+		return value.chars().anyMatch(c -> c < 0x20
+				&& !(allowLineBreakAndTab && (c == '\n' || c == '\r' || c == '\t')));
 	}
 
 	// null이거나 빈 칸 글자만 있는가
