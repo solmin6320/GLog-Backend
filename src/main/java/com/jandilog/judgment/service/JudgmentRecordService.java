@@ -1,6 +1,7 @@
 package com.jandilog.judgment.service;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -11,8 +12,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.jandilog.judgment.domain.DayResult;
+import com.jandilog.judgment.domain.HoldReason;
 import com.jandilog.judgment.domain.JudgmentDay;
 import com.jandilog.judgment.domain.JudgmentResult;
+import com.jandilog.judgment.domain.JudgmentStatus;
 import com.jandilog.judgment.domain.JudgmentTeam;
 import com.jandilog.judgment.domain.JudgmentWeek;
 import com.jandilog.judgment.domain.WeeklyJudgment;
@@ -118,6 +121,22 @@ public class JudgmentRecordService {
 			}
 		}
 		return new Outcome(type, judgment);
+	}
+
+	// 조회 한도를 넘은 보류 주를 면제로 확정하고 그 회원의 경고를 다시 계산한다 (Q-15).
+	// 락을 잡은 뒤 다시 읽어 그 사이 확정됐거나 아이디 불일치로 바뀐 주는 건너뛴다. 확정했으면 true
+	@Transactional
+	public boolean expireHold(long memberId, LocalDate weekStart, LocalDateTime now) {
+		recalculationService.lockMember(memberId);
+		Optional<WeeklyJudgment> held = judgmentRepository.findByMemberIdAndWeekStart(memberId, weekStart)
+				.filter(j -> j.getStatus() == JudgmentStatus.HOLD && j.getHoldReason() != HoldReason.IDENTITY_MISMATCH);
+		if (held.isEmpty()) {
+			return false;
+		}
+		held.get().expireHold(now);
+		judgmentRepository.flush();
+		recalculationService.recalculate(memberId);
+		return true;
 	}
 
 	// 미달이면 경고 1개(사람당 1개)를 부여하고 스냅샷 팀 전부를 카테고리로 붙인다 (E-38)

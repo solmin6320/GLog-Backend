@@ -80,6 +80,11 @@ public class WeeklyJudgmentBatchService {
 		return judgeMembers(missing, weekStart);
 	}
 
+	// 그 주에 하루라도 팀에 속했고 판정 행이 없는 회원만 판정한다. 확정·보류 행은 건드리지 않는다 (Q-16)
+	public JudgmentSummary judgeTeamMembersWithoutJudgment(LocalDate weekStart) {
+		return judgeMembers(sourceRepository.findTeamMembersWithoutJudgment(weekStart), weekStart);
+	}
+
 	// 주어진 회원들의 weekStart 주를 회원마다 따로 판정하고 결과를 센다
 	private JudgmentSummary judgeMembers(List<MemberRef> members, LocalDate weekStart) {
 		Counter counter = new Counter(members.size());

@@ -24,12 +24,14 @@ enum JudgmentStatus {
     HOLD
 }
 
-"판정에서 빠진 이유. NO_TEAM·FIRST_WEEK은 제외, EXEMPTION_PERIOD·PERSONAL_EXEMPTION은 면제"
+"판정에서 빠진 이유. NO_TEAM·FIRST_WEEK은 제외, EXEMPTION_PERIOD·PERSONAL_EXEMPTION·LOOKUP_EXPIRED는 면제"
 enum JudgmentSkipReason {
     NO_TEAM
     FIRST_WEEK
     EXEMPTION_PERIOD
     PERSONAL_EXEMPTION
+    "잔디 조회 한도(62일)를 넘어 판정할 수 없게 된 보류 주를 면제로 확정 (서버가 오래 멈췄던 경우)"
+    LOOKUP_EXPIRED
 }
 
 "보류 이유. API_ERROR는 재시도로 풀리고 IDENTITY_MISMATCH는 본인이 다시 로그인해야 풀린다"

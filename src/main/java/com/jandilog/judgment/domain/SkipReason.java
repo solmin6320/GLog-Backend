@@ -5,7 +5,9 @@ public enum SkipReason {
 	NO_TEAM(JudgmentStatus.EXCLUDED),
 	FIRST_WEEK(JudgmentStatus.EXCLUDED),
 	EXEMPTION_PERIOD(JudgmentStatus.EXEMPT),
-	PERSONAL_EXEMPTION(JudgmentStatus.EXEMPT);
+	PERSONAL_EXEMPTION(JudgmentStatus.EXEMPT),
+	// 잔디 조회 한도를 넘어 판정할 수 없게 된 보류 주를 면제로 확정 (Q-15, 2026-12-10)
+	LOOKUP_EXPIRED(JudgmentStatus.EXEMPT);
 
 	private final JudgmentStatus status;
 
