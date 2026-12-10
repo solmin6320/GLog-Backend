@@ -371,16 +371,20 @@ class JudgmentGapIntegrationTest extends AuthIntegrationTest {
 	}
 
 	@Test
-	void 그_주에_면제_기간이_있으면_한도_밖_아이디_불일치_보류를_미달_대신_면제로_확정한다() {
+	void 그_주에_면제_기간이_있으면_한도_밖_보류를_사유와_상관없이_그_면제로_확정한다() {
 		Person member = person(LONG_AGO);
+		Person apiError = person(LONG_AGO);
 		storedHold(member, week(1), "IDENTITY_MISMATCH", 0);
+		storedHold(apiError, week(1), "API_ERROR", 3);
 		jdbc.update("insert into exemption_period (week_start, reason, created_by, created_at) values (?, ?, ?, ?)",
 				week(1), "구멍 시험", member.id(), week(1).atTime(9, 0));
 		clockAt(week(1).plusDays(70).atTime(10, 0));
 
-		gapServiceFor(member).settleExpiredHolds();
+		gapServiceFor(member, apiError).settleExpiredHolds();
 
 		assertThat(row(member, week(1))).containsEntry("status", "EXEMPT").containsEntry("skip_reason",
+				"EXEMPTION_PERIOD");
+		assertThat(row(apiError, week(1))).containsEntry("status", "EXEMPT").containsEntry("skip_reason",
 				"EXEMPTION_PERIOD");
 		assertThat(count("warning where member_id = ?", member.id())).isZero();
 	}
