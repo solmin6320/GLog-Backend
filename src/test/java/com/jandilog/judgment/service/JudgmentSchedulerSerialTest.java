@@ -96,21 +96,22 @@ class JudgmentSchedulerSerialTest {
 	}
 
 	@Test
-	void 주간_판정은_판정_뒤에_빈_판정을_채우고_한도를_넘은_보류를_정리한다() {
+	void 주간_판정은_판정_뒤에_빈_판정을_채우고_한도_밖_빈_주를_기록한_뒤_한도를_넘은_보류를_정리한다() {
 		scheduler.judgeLastWeek();
 
 		InOrder order = inOrder(batchService, gapService);
 		order.verify(batchService).judgeLastWeek();
 		order.verify(gapService).fillGaps();
-		order.verify(gapService).exemptExpiredHolds();
+		order.verify(gapService).recordExpiredGaps();
+		order.verify(gapService).settleExpiredHolds();
 	}
 
 	@Test
-	void 보류_재시도는_한도를_넘은_보류를_먼저_면제로_확정한_뒤_나머지를_다시_돈다() {
+	void 보류_재시도는_한도를_넘은_보류를_먼저_확정한_뒤_나머지를_다시_돈다() {
 		scheduler.retryHolds();
 
 		InOrder order = inOrder(batchService, gapService);
-		order.verify(gapService).exemptExpiredHolds();
+		order.verify(gapService).settleExpiredHolds();
 		order.verify(batchService).retryHolds();
 	}
 

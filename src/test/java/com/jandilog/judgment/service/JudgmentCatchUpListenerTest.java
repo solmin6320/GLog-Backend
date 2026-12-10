@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
-// 기동 시 따라잡기 리스너 (E-34, Q-15, Q-16). 기동이 끝나면 한 번 부르고, 실패해도 서버 기동은 막지 않는다.
+// 기동 시 따라잡기 리스너 (E-34, Q-15, Q-16, Q-S02, Q-S04). 기동이 끝나면 한 번 부르고, 실패해도 서버 기동은 막지 않는다.
 // test 프로필이나 스케줄러를 끈 환경에서는 등록하지 않는다
 class JudgmentCatchUpListenerTest {
 
@@ -20,13 +20,14 @@ class JudgmentCatchUpListenerTest {
 	private final JudgmentGapService gapService = mock(JudgmentGapService.class);
 
 	@Test
-	void 기동이_끝나면_따라잡기_빈_판정_채우기_보류_정리를_차례로_한_번씩_부른다() {
+	void 기동이_끝나면_따라잡기_빈_판정_채우기_한도_밖_빈_주_기록_보류_정리를_차례로_한_번씩_부른다() {
 		new JudgmentCatchUpListener(catchUpService, gapService).onApplicationReady();
 
 		InOrder order = inOrder(catchUpService, gapService);
 		order.verify(catchUpService, times(1)).catchUp();
 		order.verify(gapService, times(1)).fillGaps();
-		order.verify(gapService, times(1)).exemptExpiredHolds();
+		order.verify(gapService, times(1)).recordExpiredGaps();
+		order.verify(gapService, times(1)).settleExpiredHolds();
 	}
 
 	@Test
@@ -39,7 +40,8 @@ class JudgmentCatchUpListenerTest {
 
 		verify(catchUpService, times(1)).catchUp();
 		verify(gapService, times(1)).fillGaps();
-		verify(gapService, times(1)).exemptExpiredHolds();
+		verify(gapService, times(1)).recordExpiredGaps();
+		verify(gapService, times(1)).settleExpiredHolds();
 	}
 
 	@Test
