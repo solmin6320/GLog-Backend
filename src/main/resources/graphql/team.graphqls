@@ -19,6 +19,14 @@ extend type Query {
     sentTeamInvitations(teamId: ID!, "이전 페이지의 nextCursor" after: String): SentTeamInvitationPage!
 }
 
+extend type Query {
+    """
+    전체 팀 목록 (시스템 관리자 전용, Q-18). 삭제되지 않은 팀만, 최근 만든 순, 커서 기반 20개.
+    비공개 팀도 실제 이름이다. 팀을 누르면 team·teamBoard·teamMembers 같은 기존 팀 API를 관리자 권한으로 쓴다
+    """
+    adminTeams("이전 페이지의 nextCursor" after: String): AdminTeamPage!
+}
+
 extend type Mutation {
     "팀을 만든다. 만든 사람이 팀장이고, 초대코드가 이때 한 번 발급된다 (TM-02)"
     createTeam(input: CreateTeamInput!): CreateTeamPayload!
@@ -149,4 +157,22 @@ input CreateTeamInput {
 
 input UpdateTeamInput {
     isPublic: Boolean!
+}
+
+"관리자 전체 팀 목록 한 줄"
+type AdminTeam {
+    id: ID!
+    name: String!
+    leader: TeamPerson!
+    "지금 팀원 수 (팀장 포함)"
+    memberCount: Int!
+    isPublic: Boolean!
+    "만든 시각 (KST, ISO-8601)"
+    createdAt: String!
+}
+
+type AdminTeamPage {
+    items: [AdminTeam!]!
+    "다음 페이지 커서. null이면 마지막"
+    nextCursor: String
 }

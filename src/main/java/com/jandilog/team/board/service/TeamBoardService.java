@@ -83,7 +83,8 @@ public class TeamBoardService {
 		for (BoardMemberRow row : rows) {
 			members.add(memberResponse(row, viewerId, weeks.get(row.memberId()), warnings.get(row.memberId())));
 		}
-		return new TeamBoardResponse(weekStart.toString(), weekStart.plusDays(6).toString(),
+		return new TeamBoardResponse(team.getName(), team.getDescription(), team.isPublic(), weekStart.toString(),
+				weekStart.plusDays(6).toString(),
 				grassFetchedAt(weeks.values()), weeks.values().stream().anyMatch(w -> w.verifiedDays() == null),
 				members, recentPosts(teamId));
 	}

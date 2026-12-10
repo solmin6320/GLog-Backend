@@ -28,6 +28,12 @@ enum TeamBoardStatus {
 }
 
 type TeamBoard {
+    "팀 이름. 비공개 팀도 실제 이름 (볼 수 있는 사람이 팀원·팀장·시스템 관리자뿐이다)"
+    teamName: String!
+    "팀 소개. 없으면 null"
+    teamDescription: String
+    "공개 팀인가"
+    teamIsPublic: Boolean!
     "이번 주 월요일 (yyyy-MM-dd)"
     weekStart: String!
     "이번 주 일요일 (yyyy-MM-dd)"
