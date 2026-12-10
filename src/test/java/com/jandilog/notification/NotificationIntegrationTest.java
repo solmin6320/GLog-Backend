@@ -275,6 +275,33 @@ class NotificationIntegrationTest extends ChatNotifyIntegrationTest {
 	}
 
 	@Test
+	void 탈퇴_추방_팀_삭제로_나간_팀의_알림은_안_읽은_수에서_빠진다() {
+		long kicked = teammate("k");
+		long leaving = teammate("l");
+		long stays = teammate("s");
+		CreatedTeam other = chatTeam(stays);
+		long otherChannel = channel(other.id(), "다른-" + members.tag());
+		inviteAndAccept(stays, other, kicked);
+		send(leader, "하나", null);
+		send(leader, "둘", null);
+		messageService.send(stays, otherChannel, "다른 팀 글", null);
+		assertThat(gql(kicked, UNREAD).data().path("unreadNotificationCount").asInt()).isEqualTo(3);
+
+		leaveService.kick(leader, team.id(), kicked);
+		leaveService.leave(leaving, team.id());
+
+		// 다른 팀 알림은 그대로 남는다
+		assertThat(gql(kicked, UNREAD).data().path("unreadNotificationCount").asInt()).isEqualTo(1);
+		assertThat(gql(leaving, UNREAD).data().path("unreadNotificationCount").asInt()).isZero();
+		assertThat(gql(stays, UNREAD).data().path("unreadNotificationCount").asInt()).isEqualTo(2);
+
+		leaveService.delete(leader, team.id());
+
+		assertThat(gql(stays, UNREAD).data().path("unreadNotificationCount").asInt()).isZero();
+		assertThat(gql(leader, UNREAD).data().path("unreadNotificationCount").asInt()).isZero();
+	}
+
+	@Test
 	void 안_읽은_수와_고른_알림_읽음_모두_읽음() {
 		long a = teammate("a");
 		long b = teammate("b");
