@@ -33,6 +33,8 @@ type Notification {
     teamId: ID
     teamName: String
     channelId: ID
+    "채널 이름. 채널이 지워졌으면 null"
+    channelName: String
     "알림이 가리키는 메시지 id"
     messageId: ID
     "스레드 답글이면 최상위 메시지 id"

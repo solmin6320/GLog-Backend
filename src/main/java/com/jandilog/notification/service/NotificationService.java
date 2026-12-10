@@ -7,6 +7,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -18,9 +19,13 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
+import com.jandilog.chat.domain.ChatChannel;
+import com.jandilog.chat.domain.ChatChannelMute;
+import com.jandilog.chat.repository.ChatChannelMuteRepository;
+import com.jandilog.chat.repository.ChatChannelRepository;
+import com.jandilog.chat.service.ChatMessageCreatedEvent;
 import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.common.pagination.CursorCodec;
@@ -29,6 +34,7 @@ import com.jandilog.common.pagination.PageSlice;
 import com.jandilog.common.time.KstFormats;
 import com.jandilog.notification.domain.Notification;
 import com.jandilog.notification.domain.NotificationType;
+import com.jandilog.notification.dto.NotificationPush;
 import com.jandilog.notification.dto.NotificationResponse;
 import com.jandilog.team.domain.Team;
 import com.jandilog.team.domain.TeamMember;
@@ -46,20 +52,23 @@ public class NotificationService {
 	private final MongoTemplate mongo;
 	private final TeamMemberRepository teamMemberRepository;
 	private final TeamRepository teamRepository;
-	private final JdbcTemplate jdbc;
+	private final ChatChannelRepository channelRepository;
+	private final ChatChannelMuteRepository muteRepository;
 	private final Clock clock;
 
 	public NotificationService(MongoTemplate mongo, TeamMemberRepository teamMemberRepository,
-			TeamRepository teamRepository, JdbcTemplate jdbc, Clock clock) {
+			TeamRepository teamRepository, ChatChannelRepository channelRepository,
+			ChatChannelMuteRepository muteRepository, Clock clock) {
 		this.mongo = mongo;
 		this.teamMemberRepository = teamMemberRepository;
 		this.teamRepository = teamRepository;
-		this.jdbc = jdbc;
+		this.channelRepository = channelRepository;
+		this.muteRepository = muteRepository;
 		this.clock = clock;
 	}
 
 	// 메시지 하나로 알림을 만든다. 받는 사람이 없으면 빈 목록
-	public List<Notification> createFor(ChatMessageNotice notice) {
+	public List<Notification> createFor(ChatMessageCreatedEvent notice) {
 		List<Long> members = teamMemberRepository.findByTeamIdAndLeftAtIsNullOrderByJoinedAtAscIdAsc(notice.teamId())
 				.stream().map(TeamMember::getMemberId).toList();
 		if (members.isEmpty()) {
@@ -92,10 +101,14 @@ public class NotificationService {
 		PageSlice<Notification> slice = PageSlice.of(fetched, n -> CursorCodec.encode(n.getId().toHexString()));
 		Set<Long> myTeams = teamMemberRepository.findByMemberIdAndLeftAtIsNullOrderByJoinedAtAscIdAsc(memberId)
 				.stream().map(TeamMember::getTeamId).collect(Collectors.toSet());
-		Map<Long, String> teamNames = teamNames(slice.rows().stream().map(Notification::getTeamId)
-				.filter(myTeams::contains).collect(Collectors.toSet()));
+		List<Notification> visible = slice.rows().stream().filter(n -> myTeams.contains(n.getTeamId())).toList();
+		Map<Long, String> teamNames = teamNames(
+				visible.stream().map(Notification::getTeamId).collect(Collectors.toSet()));
+		Map<Long, String> channelNames = channelNames(
+				visible.stream().map(Notification::getChannelId).collect(Collectors.toSet()));
 		List<NotificationResponse> items = slice.rows().stream()
-				.map(n -> myTeams.contains(n.getTeamId()) ? toResponse(n, teamNames.get(n.getTeamId()))
+				.map(n -> myTeams.contains(n.getTeamId())
+						? toResponse(n, teamNames.get(n.getTeamId()), channelNames.get(n.getChannelId()))
 						: hidden(n))
 				.toList();
 		return new CursorPage<>(items, slice.nextCursor());
@@ -125,9 +138,20 @@ public class NotificationService {
 		return unreadCount(memberId);
 	}
 
-	// 새로 만든 알림을 받는 사람(지금 팀원)에게 보낼 모양으로
-	public NotificationResponse toPushResponse(Notification notification) {
-		return toResponse(notification, teamNames(Set.of(notification.getTeamId())).get(notification.getTeamId()));
+	// 한 메시지로 새로 만든 알림을 받는 사람(지금 팀원)에게 보낼 모양으로. 팀·채널은 모두 같다
+	public Map<Long, NotificationPush> toPushes(List<Notification> created) {
+		Map<Long, NotificationPush> pushes = new LinkedHashMap<>();
+		if (created.isEmpty()) {
+			return pushes;
+		}
+		Notification first = created.get(0);
+		String teamName = teamNames(Set.of(first.getTeamId())).get(first.getTeamId());
+		String channelName = channelNames(Set.of(first.getChannelId())).get(first.getChannelId());
+		for (Notification n : created) {
+			pushes.put(n.getMemberId(),
+					new NotificationPush(toResponse(n, teamName, channelName), unreadCount(n.getMemberId())));
+		}
+		return pushes;
 	}
 
 	private void markRead(Criteria criteria) {
@@ -136,8 +160,8 @@ public class NotificationService {
 
 	// 채널 알림을 끈 회원 (DB명세서 1-19)
 	private Set<Long> mutedMembers(long channelId) {
-		return new HashSet<>(jdbc.queryForList("select member_id from chat_channel_mute where channel_id = ?",
-				Long.class, channelId));
+		return muteRepository.findByChannelId(channelId).stream().map(ChatChannelMute::getMemberId)
+				.collect(Collectors.toSet());
 	}
 
 	private Map<Long, String> teamNames(Set<Long> teamIds) {
@@ -148,16 +172,25 @@ public class NotificationService {
 				.collect(Collectors.toMap(Team::getId, Team::getName, (a, b) -> a));
 	}
 
-	private static NotificationResponse toResponse(Notification n, String teamName) {
+	// 지운 채널의 알림이면 채널 이름이 null
+	private Map<Long, String> channelNames(Set<Long> channelIds) {
+		if (channelIds.isEmpty()) {
+			return Map.of();
+		}
+		return channelRepository.findAllById(channelIds).stream()
+				.collect(Collectors.toMap(ChatChannel::getId, ChatChannel::getName, (a, b) -> a));
+	}
+
+	private static NotificationResponse toResponse(Notification n, String teamName, String channelName) {
 		return new NotificationResponse(n.getId().toHexString(), n.getType(), true, n.getTeamId(), teamName,
-				n.getChannelId(), hex(n.getMessageId()), hex(n.getParentId()), n.getActorId(), n.getPreview(),
+				n.getChannelId(), channelName, hex(n.getMessageId()), hex(n.getParentId()), n.getActorId(), n.getPreview(),
 				KstFormats.of(n.getCreatedAt()), n.getReadAt() != null);
 	}
 
 	// 지금 그 팀원이 아니면 내용 대신 볼 수 없는 알림으로
 	private static NotificationResponse hidden(Notification n) {
 		return new NotificationResponse(n.getId().toHexString(), n.getType(), false, null, null, null, null, null,
-				null, null, KstFormats.of(n.getCreatedAt()), n.getReadAt() != null);
+				null, null, null, KstFormats.of(n.getCreatedAt()), n.getReadAt() != null);
 	}
 
 	static String preview(String raw) {
