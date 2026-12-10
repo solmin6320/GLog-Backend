@@ -26,9 +26,15 @@
 	request_body @graphql {
 		max_size 256KB
 	}
+	# GitHub 웹훅 본문 1MB 상한 (기능명세서 12장, 앱 쪽도 1MB)
+	@github_webhook path /webhooks/github/*
+	request_body @github_webhook {
+		max_size 1MB
+	}
 	# 그 밖의 경로는 본문을 받는 앱 기능이 없어 4KB. /graphql;x=1 같은 변형도 여기로 온다(빈도 제한 없음, S2-11)
+	# /ws 웹소켓은 업그레이드 요청(GET)에 본문이 없어 여기에 든다
 	# 채팅 이미지 업로드(10MB, S3)가 생기면 그 경로 상한은 따로 정한다
-	@other not path /graphql
+	@other not path /graphql /webhooks/github/*
 	request_body @other {
 		max_size 4KB
 	}
@@ -74,6 +80,24 @@
 			}
 			key {remote_host}
 			events 600
+			window 1m
+		}
+		# 웹소켓 연결(/ws 업그레이드 요청) 빈도. 연결 뒤 주고받는 프레임은 세지 않는다 (팀 채팅, 2026-12-10)
+		zone websocket {
+			match {
+				path /ws
+			}
+			key {remote_host}
+			events 30
+			window 1m
+		}
+		# GitHub 웹훅: GitHub 전송 서버 IP별로 센다
+		zone github_webhook {
+			match {
+				path /webhooks/github/*
+			}
+			key {remote_host}
+			events 120
 			window 1m
 		}
 	}
