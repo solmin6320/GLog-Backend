@@ -15,6 +15,11 @@ extend type Mutation {
     linkTeamRepo(teamId: ID!, repoFullName: String!, channelId: ID!): TeamRepoLink!
     "봇 메시지를 올릴 채널을 바꾼다. 같은 팀의 채널만"
     changeTeamRepoChannel(linkId: ID!, channelId: ID!): TeamRepoLink!
+    """
+    웹훅 비밀값을 새로 만들어 돌려준다. 옛 값으로 서명한 요청은 바로 401이 된다.
+    GitHub 레포 웹훅 설정의 Secret도 새 값으로 바꿔야 한다
+    """
+    regenerateTeamRepoSecret(linkId: ID!): TeamRepoLink!
     "레포 연결을 해제한다. 이후 그 웹훅 주소로 오는 요청은 404"
     unlinkTeamRepo(linkId: ID!): Boolean!
 }

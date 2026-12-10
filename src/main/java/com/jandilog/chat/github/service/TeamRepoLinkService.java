@@ -86,6 +86,16 @@ public class TeamRepoLinkService {
 		return toResponse(link, channel);
 	}
 
+	// 웹훅 비밀값을 새로 만든다. 옛 값은 바로 무효 (2026-12-10 사용자 결정, S2-C04)
+	@Transactional
+	public TeamRepoLinkResponse regenerateSecret(long memberId, long linkId) {
+		TeamRepoLink link = linkRepository.findById(linkId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+		access.requireLeader(link.getTeamId(), memberId);
+		link.regenerateSecret(newSecret());
+		linkRepository.flush();
+		return toResponse(link, channelRepository.findById(link.getChannelId()).orElse(null));
+	}
+
 	@Transactional
 	public void unlink(long memberId, long linkId) {
 		TeamRepoLink link = linkRepository.findById(linkId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));

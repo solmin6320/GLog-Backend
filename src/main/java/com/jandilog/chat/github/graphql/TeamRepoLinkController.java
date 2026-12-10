@@ -47,6 +47,13 @@ public class TeamRepoLinkController {
 
 	@MutationMapping
 	@PreAuthorize("hasRole('MEMBER')")
+	public TeamRepoLinkResponse regenerateTeamRepoSecret(@AuthenticationPrincipal AuthenticatedMember member,
+			@Argument String linkId) {
+		return linkService.regenerateSecret(member.id(), InputRules.id(linkId));
+	}
+
+	@MutationMapping
+	@PreAuthorize("hasRole('MEMBER')")
 	public boolean unlinkTeamRepo(@AuthenticationPrincipal AuthenticatedMember member, @Argument String linkId) {
 		linkService.unlink(member.id(), InputRules.id(linkId));
 		return true;
