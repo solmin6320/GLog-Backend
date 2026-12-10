@@ -12,11 +12,13 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
+import org.bson.Document;
 import org.bson.types.ObjectId;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.aggregation.Aggregation;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
@@ -227,14 +229,35 @@ public class ChatMessageService {
 
 	// ----- 안 읽은 수 -----
 
-	// 최상위 메시지 중 lastReadId보다 뒤이고, 내가 쓰지 않았고, 삭제되지 않은 것 (DB명세서 1-18)
-	public long unreadCount(long channelId, long memberId, String lastReadId) {
-		Criteria criteria = Criteria.where("channelId").is(channelId).and("parentId").is(null)
-				.and("deletedAt").is(null).and("authorId").ne(memberId);
-		if (lastReadId != null && ObjectId.isValid(lastReadId)) {
-			criteria = criteria.and("_id").gt(new ObjectId(lastReadId));
+	// 채널별 안 읽은 수를 집계 한 번으로 센다 (C-04). 최상위 메시지 중 읽음 위치보다 뒤이고, 내가 쓰지 않았고,
+	// 삭제되지 않은 것 (DB명세서 1-18). 결과에 없는 채널은 0
+	public Map<Long, Long> unreadCounts(long memberId, Collection<Long> channelIds, Map<Long, String> lastReadIds) {
+		if (channelIds.isEmpty()) {
+			return Map.of();
 		}
-		return mongo.count(Query.query(criteria), ChatMessage.class);
+		List<Long> neverRead = new ArrayList<>();
+		List<Criteria> branches = new ArrayList<>();
+		for (Long channelId : channelIds) {
+			String lastReadId = lastReadIds.get(channelId);
+			if (lastReadId != null && ObjectId.isValid(lastReadId)) {
+				branches.add(Criteria.where("channelId").is(channelId).and("_id").gt(new ObjectId(lastReadId)));
+			} else {
+				neverRead.add(channelId);
+			}
+		}
+		if (!neverRead.isEmpty()) {
+			branches.add(Criteria.where("channelId").in(neverRead));
+		}
+		Criteria match = new Criteria().andOperator(Criteria.where("parentId").is(null),
+				Criteria.where("deletedAt").is(null), Criteria.where("authorId").ne(memberId),
+				new Criteria().orOperator(branches));
+		Aggregation aggregation = Aggregation.newAggregation(Aggregation.match(match),
+				Aggregation.group("channelId").count().as("count"));
+		Map<Long, Long> counts = new HashMap<>();
+		for (Document row : mongo.aggregate(aggregation, ChatMessage.class, Document.class)) {
+			counts.put(((Number) row.get("_id")).longValue(), ((Number) row.get("count")).longValue());
+		}
+		return counts;
 	}
 
 	// 읽음 위치로 쓸 최상위 메시지. 이 채널의 최상위 메시지가 아니면 INVALID_INPUT
@@ -363,10 +386,11 @@ public class ChatMessageService {
 				KstFormats.of(message.getCreatedAt()), KstFormats.of(message.getEditedAt()), false);
 	}
 
-	// 앞뒤 빈 칸 글자를 지우고(5-2-8), 비었거나 4000자(코드포인트)를 넘으면 INVALID_INPUT
+	// 앞뒤 빈 칸 글자를 지우고(5-2-8), 비었거나 4000자(코드포인트)를 넘거나 줄바꿈·탭 밖의 제어 문자가 있으면 INVALID_INPUT (C-07)
 	static String normalizeContent(String raw) {
 		String content = InputRules.trimBlank(raw);
-		if (content.isEmpty() || content.codePointCount(0, content.length()) > CONTENT_MAX_LENGTH) {
+		if (content.isEmpty() || content.codePointCount(0, content.length()) > CONTENT_MAX_LENGTH
+				|| InputRules.hasControlChar(content, true)) {
 			throw new ApiException(ErrorCode.INVALID_INPUT);
 		}
 		return content;
