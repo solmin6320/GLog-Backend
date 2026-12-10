@@ -37,8 +37,8 @@ import com.jandilog.member.repository.MemberRepository;
 // 잔디 조회(외부 호출)는 DB 트랜잭션 밖에서 하고, 회원 락은 저장 단계(JudgmentRecordService)에서만 잡는다.
 // 조회가 길어 그 사이 면제가 승인될 수 있으니 락 안에서 면제를 다시 확인한다.
 // 이미 확정된 주는 GitHub를 부르지 않고 건너뛴다. 보류 주는 저장된 소속 스냅샷으로 다시 돈다 (E-35, E-37).
-// 조회 한도(62일) 밖 주는 GitHub를 부르지 않는다: 보류 행은 사유째 그대로 두고(Q-S01, 정리는 JudgmentGapService),
-// 행이 없으면 제외·면제 사유가 없을 때 면제(LOOKUP_EXPIRED)로 저장한다 (Q-15, Q-S04)
+// 조회 한도(62일) 밖 주는 GitHub를 부르지 않는다: 제외·면제 사유가 있으면 그 사유로 저장하고, 없으면 보류 행은 사유째 그대로 두고
+// (Q-S01, 정리는 JudgmentGapService) 행이 없는 주는 면제(LOOKUP_EXPIRED)로 저장한다 (Q-15, Q-S04)
 @Service
 public class MemberJudgmentService {
 
@@ -82,9 +82,6 @@ public class MemberJudgmentService {
 			return new Outcome(Type.SKIPPED_CONFIRMED, existing);
 		}
 		boolean expired = GrassLookupLimit.isExpired(weekStart, today);
-		if (existing != null && expired) {
-			return new Outcome(Type.SKIPPED_EXPIRED, existing);
-		}
 		Member member = memberRepository.findById(memberId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
 
 		// 소속은 그 주에 하루라도 속했던 팀 (Q-04, 2026-12-09 변경). 보류 재실행은 처음 박아둔 스냅샷을 그대로 쓴다
@@ -100,6 +97,10 @@ public class MemberJudgmentService {
 				sourceRepository.hasApprovedPersonalExemption(memberId, weekStart), null, recordPosts);
 		// 제외·면제 주와 조회 한도 밖 주는 잔디를 조회하지 않는다 (FC-02)
 		boolean skipped = JudgmentCalculator.skipReason(withoutGrass) != null;
+		// 한도 밖 보류는 등록된 면제가 없으면 사유째 그대로 둔다 (Q-S01)
+		if (existing != null && expired && !skipped) {
+			return new Outcome(Type.SKIPPED_EXPIRED, existing);
+		}
 		GrassLookup grass = skipped || expired ? null : lookupGrass(member, weekStart, today);
 		JudgmentInput input = new JudgmentInput(weekStart, teamIds, member.getFirstTeamJoinedAt(),
 				withoutGrass.exemptionPeriod(), withoutGrass.personalExemption(), grass, recordPosts);

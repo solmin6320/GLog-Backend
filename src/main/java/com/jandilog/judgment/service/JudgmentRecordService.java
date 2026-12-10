@@ -130,8 +130,8 @@ public class JudgmentRecordService {
 	}
 
 	// 조회 한도를 넘어 판정할 수 없게 된 보류 주를 확정하고 그 회원의 경고를 다시 계산한다.
-	// API 오류(서버 사정)는 면제(LOOKUP_EXPIRED, Q-15), 아이디 불일치(회원 사정)는 미달(Q-S02, 2026-12-10)로 확정한다.
-	// 미달은 정기 판정처럼 경고를 만들고 그 주 시작 뒤 추방을 반영한다. 그 주에 등록된 면제가 있으면 면제로 둔다(기능명세서 5장).
+	// 그 주에 등록된 면제가 있으면 그 면제로 둔다(기능명세서 5장). 없으면 API 오류(서버 사정)는 면제(LOOKUP_EXPIRED, Q-15),
+	// 아이디 불일치(회원 사정)는 미달(Q-S02, 2026-12-10)로 확정하고, 미달은 정기 판정처럼 경고를 만들고 그 주 시작 뒤 추방을 반영한다.
 	// 팀 → 회원 순서로 잠근 뒤 다시 읽어 그 사이 확정된 주는 건너뛴다. 확정했으면 true
 	@Transactional
 	public boolean settleExpiredHold(long memberId, LocalDate weekStart, LocalDateTime now) {
@@ -143,19 +143,17 @@ public class JudgmentRecordService {
 			return false;
 		}
 		WeeklyJudgment judgment = held.get();
-		if (judgment.getHoldReason() != HoldReason.IDENTITY_MISMATCH) {
+		SkipReason exemption = registeredExemption(memberId, weekStart);
+		if (exemption != null) {
+			judgment.apply(JudgmentResult.skipped(exemption, now));
+		}
+		else if (judgment.getHoldReason() != HoldReason.IDENTITY_MISMATCH) {
 			judgment.expireHold(now);
 		}
 		else {
-			SkipReason exemption = registeredExemption(memberId, weekStart);
-			if (exemption != null) {
-				judgment.apply(JudgmentResult.skipped(exemption, now));
-			}
-			else {
-				judgment.failExpiredHold(now);
-				judgmentRepository.flush();
-				grantWarning(judgment, now);
-			}
+			judgment.failExpiredHold(now);
+			judgmentRepository.flush();
+			grantWarning(judgment, now);
 		}
 		judgmentRepository.flush();
 		recalculationService.recalculate(memberId);
