@@ -137,6 +137,81 @@ class GithubEventParserTest {
 		assertThat(GithubEventParser.objectParticle("")).isEqualTo("을(를)");
 	}
 
+	// ----- S2-C02 길이 상한 -----
+
+	@Test
+	void 아이디는_39자까지_자르고_봇_문장은_4000자를_넘지_않는다() {
+		ObjectNode payload = issues("assigned", "x");
+		((ObjectNode) payload.get("sender")).put("login", "a".repeat(1_000_000));
+		payload.putObject("assignee").put("login", "b".repeat(500_000));
+
+		GithubIssueEvent event = accepted(GithubEventParser.parse("issues", payload));
+
+		assertThat(event.actorLogin()).isEqualTo("a".repeat(39));
+		assertThat(event.content()).contains("b".repeat(39) + "님을").doesNotContain("b".repeat(40));
+		assertThat(event.content().codePointCount(0, event.content().length())).isLessThanOrEqualTo(4000);
+	}
+
+	@Test
+	void 댓글_작성자_아이디도_39자까지다() {
+		ObjectNode payload = comment("created");
+		((ObjectNode) payload.get("comment").get("user")).put("login", "c".repeat(100));
+
+		assertThat(accepted(GithubEventParser.parse("issue_comment", payload)).actorLogin()).isEqualTo("c".repeat(39));
+	}
+
+	@Test
+	void 앱_봇_아이디는_그대로_둔다() {
+		ObjectNode payload = issues("closed", "x");
+		((ObjectNode) payload.get("sender")).put("login", "github-actions[bot]");
+
+		assertThat(accepted(GithubEventParser.parse("issues", payload)).actorLogin()).isEqualTo("github-actions[bot]");
+	}
+
+	@Test
+	void 아이디와_제목의_제어_서식_문자는_지우고_줄바꿈은_빈_칸으로_바꾼다() {
+		ObjectNode payload = issues("assigned", "보안\u202E공지\u2028다시\u0085로그인\u200B해 주세요");
+		((ObjectNode) payload.get("sender")).put("login", "eve\n@all");
+		payload.putObject("assignee").put("login", "\u202Emallory\u0000");
+
+		GithubIssueEvent event = accepted(GithubEventParser.parse("issues", payload));
+
+		assertThat(event.issueTitle()).isEqualTo("보안공지 다시로그인해 주세요");
+		assertThat(event.actorLogin()).isEqualTo("eve @all");
+		assertThat(event.content()).contains("mallory님을").doesNotContain("\u202E").doesNotContain("\u0000");
+	}
+
+	@Test
+	void 빈_칸과_서식_문자만_있는_아이디는_잘못된_본문이다() {
+		ObjectNode payload = issues("opened", "x");
+		((ObjectNode) payload.get("sender")).put("login", " \u200B\u202E ");
+
+		assertThatThrownBy(() -> GithubEventParser.parse("issues", payload)).isInstanceOf(IllegalArgumentException.class);
+	}
+
+	// ----- S2-C03 이슈 주소 -----
+
+	@Test
+	void 연결한_레포의_그_이슈_주소만_남긴다() {
+		assertThat(issueUrlOf("https://github.com/Owner/Repo/issues/12")).isEqualTo("https://github.com/Owner/Repo/issues/12");
+		assertThat(issueUrlOf("https://github.com/owner/repo/issues/12")).isEqualTo("https://github.com/owner/repo/issues/12");
+		assertThat(issueUrlOf("HTTPS://GITHUB.COM/OWNER/REPO/ISSUES/12")).isEqualTo("HTTPS://GITHUB.COM/OWNER/REPO/ISSUES/12");
+
+		assertThat(issueUrlOf("https://evil.example/login")).isNull();
+		assertThat(issueUrlOf("https://github.com/Other/Repo/issues/12")).isNull();
+		assertThat(issueUrlOf("https://github.com/Owner/Repo/issues/13")).isNull();
+		assertThat(issueUrlOf("https://github.com/Owner/Repo/issues/12/../../../../evil")).isNull();
+		assertThat(issueUrlOf("https://github.com.evil.example/Owner/Repo/issues/12")).isNull();
+		assertThat(issueUrlOf("https://github.com/Owner/Repo/issues/12?x=1")).isNull();
+		assertThat(issueUrlOf("http://github.com/Owner/Repo/issues/12")).isNull();
+	}
+
+	private static String issueUrlOf(String url) {
+		ObjectNode payload = issues("opened", "x");
+		((ObjectNode) payload.get("issue")).put("html_url", url);
+		return accepted(GithubEventParser.parse("issues", payload)).issueUrl();
+	}
+
 	@Test
 	void https가_아닌_이슈_주소는_버린다() {
 		ObjectNode payload = issues("opened", "x");

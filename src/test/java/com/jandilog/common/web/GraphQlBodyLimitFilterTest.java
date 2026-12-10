@@ -219,4 +219,69 @@ class GraphQlBodyLimitFilterTest {
 		assertInvalidInput(response);
 	}
 
+
+	// ----- GitHub 웹훅 (S2-C09) -----
+
+	private static GraphQlBodyLimitFilter webhookFilter(Clock clock) {
+		return GraphQlBodyLimitFilter.forGithubWebhook(new SecurityErrorResponder(JSON), clock);
+	}
+
+	private static MockHttpServletRequest webhookPost(byte[] body) {
+		MockHttpServletRequest request = new MockHttpServletRequest("POST", "/webhooks/github/1");
+		request.setContentType("application/json");
+		request.setContent(body);
+		return request;
+	}
+
+	@Test
+	void 웹훅은_Caddy와_같은_1_000_000바이트까지_받는다() throws Exception {
+		MockFilterChain chain = new MockFilterChain();
+
+		webhookFilter(Clock.systemUTC()).doFilter(webhookPost(new byte[1_000_000]), new MockHttpServletResponse(),
+				chain);
+
+		assertThat(chain.getRequest()).isNotNull();
+	}
+
+	@Test
+	void 웹훅_본문이_상한을_넘으면_빈_본문_413이다() throws Exception {
+		MockHttpServletResponse declared = new MockHttpServletResponse();
+		MockFilterChain chain = new MockFilterChain();
+		webhookFilter(Clock.systemUTC()).doFilter(webhookPost(new byte[1_000_001]), declared, chain);
+
+		MockHttpServletRequest undeclared = webhookPost(new byte[1_000_001]);
+		MockHttpServletRequest chunked = new MockHttpServletRequest("POST", "/webhooks/github/1") {
+			@Override
+			public long getContentLengthLong() {
+				return -1;
+			}
+
+			@Override
+			public ServletInputStream getInputStream() {
+				return undeclared.getInputStream();
+			}
+		};
+		MockHttpServletResponse streamed = new MockHttpServletResponse();
+		webhookFilter(Clock.systemUTC()).doFilter(chunked, streamed, chain);
+
+		assertThat(chain.getRequest()).isNull();
+		for (MockHttpServletResponse response : java.util.List.of(declared, streamed)) {
+			assertThat(response.getStatus()).isEqualTo(413);
+			assertThat(response.getContentAsByteArray()).isEmpty();
+			assertThat(response.getHeader("Connection")).isEqualTo("close");
+		}
+	}
+
+	@Test
+	void 웹훅_본문을_마감_안에_다_못_받으면_빈_본문_400이다() throws Exception {
+		MockHttpServletResponse response = new MockHttpServletResponse();
+		MockFilterChain chain = new MockFilterChain();
+
+		webhookFilter(steppingClock(11_000)).doFilter(webhookPost(new byte[20_000]), response, chain);
+
+		assertThat(chain.getRequest()).isNull();
+		assertThat(response.getStatus()).isEqualTo(400);
+		assertThat(response.getContentAsByteArray()).isEmpty();
+	}
+
 }

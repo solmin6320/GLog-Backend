@@ -24,6 +24,8 @@ class TeamRepoLinkIntegrationTest extends ChatNotifyIntegrationTest {
 			mutation($linkId: ID!, $channelId: ID!) { changeTeamRepoChannel(linkId: $linkId, channelId: $channelId) { %s } }
 			""".formatted(FIELDS);
 	private static final String UNLINK = "mutation($linkId: ID!) { unlinkTeamRepo(linkId: $linkId) }";
+	private static final String REGENERATE = "mutation($linkId: ID!) { regenerateTeamRepoSecret(linkId: $linkId) { %s } }"
+			.formatted(FIELDS);
 
 	private GraphQlResponse link(long memberId, long teamId, String repo, long channelId) {
 		return gql(memberId, LINK, Map.of("teamId", teamId, "repo", repo, "channelId", channelId));
@@ -68,6 +70,51 @@ class TeamRepoLinkIntegrationTest extends ChatNotifyIntegrationTest {
 				.asText();
 
 		assertThat(first).isNotEqualTo(second);
+	}
+
+	// ----- 비밀값 재발급 (S2-C04) -----
+
+	@Test
+	void 팀장이_비밀값을_재발급하면_옛_값은_바로_401이고_새_값으로_받는다() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		long channelId = channel(team.id(), "이슈");
+		JsonNode created = link(leader, team.id(), "Owner/Repo", channelId).data().path("linkTeamRepo");
+		long linkId = created.path("id").asLong();
+		String oldSecret = created.path("webhookSecret").asText();
+		String body = issuesBody("opened", "Owner/Repo", 3, "x");
+		assertThat(webhook(linkId, "issues", oldSecret, newDeliveryId(), body).status()).isEqualTo(200);
+
+		GraphQlResponse regenerated = gql(leader, REGENERATE, Map.of("linkId", linkId));
+
+		assertGraphQlOk(regenerated);
+		JsonNode link = regenerated.data().path("regenerateTeamRepoSecret");
+		String newSecret = link.path("webhookSecret").asText();
+		assertThat(newSecret).matches("[0-9a-f]{64}").isNotEqualTo(oldSecret);
+		assertThat(link.path("id").asLong()).isEqualTo(linkId);
+		assertThat(link.path("channel").path("id").asLong()).isEqualTo(channelId);
+		assertThat(link.path("webhookUrl").asText()).endsWith("/webhooks/github/" + linkId);
+		assertThat(webhook(linkId, "issues", oldSecret, newDeliveryId(), body).status()).isEqualTo(401);
+		assertThat(webhook(linkId, "issues", newSecret, newDeliveryId(), body).status()).isEqualTo(200);
+		assertThat(gql(leader, LIST, Map.of("teamId", team.id())).data().path("teamRepoLinks").path(0)
+				.path("webhookSecret").asText()).isEqualTo(newSecret);
+	}
+
+	@Test
+	void 비밀값_재발급은_지금_팀장만_한다() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		long teammate = joinedMember(team);
+		long admin = adminMember();
+		long channelId = channel(team.id(), "이슈");
+		long linkId = link(leader, team.id(), "Owner/Repo", channelId).data().path("linkTeamRepo").path("id").asLong();
+		leaveService.transferLeadership(leader, team.id(), teammate);
+
+		assertGraphQlError(gql(leader, REGENERATE, Map.of("linkId", linkId)), ErrorCode.FORBIDDEN);
+		assertGraphQlError(gql(admin, REGENERATE, Map.of("linkId", linkId)), ErrorCode.FORBIDDEN);
+		assertGraphQlError(gql(member(), REGENERATE, Map.of("linkId", linkId)), ErrorCode.FORBIDDEN);
+		assertGraphQlError(gql(teammate, REGENERATE, Map.of("linkId", 987654321L)), ErrorCode.NOT_FOUND);
+		assertGraphQlOk(gql(teammate, REGENERATE, Map.of("linkId", linkId)));
 	}
 
 	@Test

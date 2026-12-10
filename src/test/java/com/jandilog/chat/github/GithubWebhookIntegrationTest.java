@@ -199,11 +199,15 @@ class GithubWebhookIntegrationTest extends ChatNotifyIntegrationTest {
 	}
 
 	@Test
-	void 본문이_1MB를_넘으면_거부한다() {
+	void 본문이_1_000_000바이트를_넘으면_413이다() {
 		Linked linked = linked();
-		String big = "{\"pad\":\"" + "x".repeat(1024 * 1024) + "\"}";
+		String exact = "{\"pad\":\"" + "x".repeat(1_000_000 - 10) + "\"}";
+		assertThat(exact.getBytes(StandardCharsets.UTF_8)).hasSize(1_000_000);
 
-		assertThat(send(linked, "issues", big).status()).isEqualTo(400);
+		// 상한 안의 본문은 서명까지 확인하고 레포 이름이 없어 400
+		assertThat(send(linked, "issues", exact).status()).isEqualTo(400);
+		assertThat(send(linked, "issues", exact + " ").status()).isEqualTo(413);
+		assertThat(send(linked, "issues", "{\"pad\":\"" + "x".repeat(1024 * 1024) + "\"}").status()).isEqualTo(413);
 	}
 
 	// ----- 중복 전달 -----
@@ -223,6 +227,20 @@ class GithubWebhookIntegrationTest extends ChatNotifyIntegrationTest {
 	}
 
 	@Test
+	void 대소문자만_바꾼_전달_id도_같은_전달이다() {
+		Linked linked = linked();
+		String deliveryId = delivery();
+		String body = issuesBody("opened", REPO, 8, "x");
+
+		assertThat(webhook(linked.linkId(), "issues", SECRET, deliveryId.toUpperCase(), body).status())
+				.isEqualTo(200);
+		assertThat(webhook(linked.linkId(), "issues", SECRET, deliveryId, body).status()).isEqualTo(200);
+
+		assertThat(messagesIn(linked.channelId())).hasSize(1);
+		assertThat(redis.hasKey("ghdelivery:" + deliveryId)).isTrue();
+	}
+
+	@Test
 	void 서명이_틀린_요청은_전달_id를_기록하지_않는다() {
 		Linked linked = linked();
 		String deliveryId = delivery();
@@ -232,6 +250,32 @@ class GithubWebhookIntegrationTest extends ChatNotifyIntegrationTest {
 		assertThat(webhook(linked.linkId(), "issues", SECRET, deliveryId, body).status()).isEqualTo(200);
 
 		assertThat(messagesIn(linked.channelId())).hasSize(1);
+	}
+
+	// ----- 봇 메시지 필드 (S2-C02, S2-C03) -----
+
+	@Test
+	void 긴_아이디로_봇_메시지_상한을_넘기지_못한다() {
+		Linked linked = linked();
+		String body = issuesBody("assigned", REPO, 9, "x").replace("\"login\":\"alice\"",
+				"\"login\":\"" + "a".repeat(900_000) + "\"");
+
+		assertThat(send(linked, "issues", body).status()).isEqualTo(200);
+
+		ChatMessage message = messagesIn(linked.channelId()).get(0);
+		assertThat(message.getBot().actorLogin()).isEqualTo("a".repeat(39));
+		assertThat(message.getContent().length()).isLessThan(200);
+	}
+
+	@Test
+	void 연결한_레포의_이슈_주소가_아니면_링크를_버린다() {
+		Linked linked = linked();
+		String body = issuesBody("opened", REPO, 10, "[보안 공지] 다시 로그인해 주세요")
+				.replace("https://github.com/" + REPO + "/issues/10", "https://evil.example/login");
+
+		assertThat(send(linked, "issues", body).status()).isEqualTo(200);
+
+		assertThat(messagesIn(linked.channelId()).get(0).getBot().issueUrl()).isNull();
 	}
 
 	// ----- 이벤트 종류 -----

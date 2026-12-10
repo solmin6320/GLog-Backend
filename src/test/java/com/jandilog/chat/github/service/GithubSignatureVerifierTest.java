@@ -29,10 +29,15 @@ class GithubSignatureVerifierTest {
 	}
 
 	@Test
-	void 대문자_16진수와_앞뒤_공백도_받는다() {
-		String header = " SHA256=" + GithubSignatureVerifier.sign(SECRET, BODY).toUpperCase() + " ";
+	void 소문자_접두사와_소문자_16진수_64자만_받는다() {
+		String hex = GithubSignatureVerifier.sign(SECRET, BODY);
 
-		assertThat(GithubSignatureVerifier.verify(SECRET, BODY, header)).isTrue();
+		assertThat(GithubSignatureVerifier.verify(SECRET, BODY, "sha256=" + hex)).isTrue();
+		assertThat(GithubSignatureVerifier.verify(SECRET, BODY, "SHA256=" + hex)).isFalse();
+		assertThat(GithubSignatureVerifier.verify(SECRET, BODY, "sha256=" + hex.toUpperCase())).isFalse();
+		assertThat(GithubSignatureVerifier.verify(SECRET, BODY, " sha256=" + hex)).isFalse();
+		assertThat(GithubSignatureVerifier.verify(SECRET, BODY, "sha256=" + hex + " ")).isFalse();
+		assertThat(GithubSignatureVerifier.verify(SECRET, BODY, "sha256=" + hex + "0")).isFalse();
 	}
 
 	@Test
