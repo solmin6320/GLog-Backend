@@ -90,7 +90,7 @@ type ActivityDay {
     recordCount: Int
 }
 
-"한 주의 판정 결과. 제외·면제·보류 주는 인증일·기록글이 null"
+"한 주의 판정 결과. 제외·면제·보류 주와 조회 한도를 넘겨 미달로 확정한 주는 인증일·기록글이 null"
 type WeekJudgment {
     status: JudgmentStatus!
     skipReason: JudgmentSkipReason
