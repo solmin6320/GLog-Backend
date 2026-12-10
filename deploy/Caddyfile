@@ -91,12 +91,13 @@
 			events 30
 			window 1m
 		}
-		# GitHub 웹훅: GitHub 전송 서버 IP별로 센다
+		# GitHub 웹훅: 접속 IP와 경로(연결 id)별로 센다. 모든 팀이 GitHub 전송 서버 IP 하나의 몫을 나눠 쓰지 않게 하고,
+		# 남이 한 팀의 웹훅 주소로 요청을 쏟아도 GitHub에서 오는 몫은 줄지 않는다 (S2-C07)
 		zone github_webhook {
 			match {
 				path /webhooks/github/*
 			}
-			key {remote_host}
+			key {remote_host}{path}
 			events 120
 			window 1m
 		}
