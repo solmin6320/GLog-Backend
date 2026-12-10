@@ -99,7 +99,7 @@ public final class GithubEventParser {
 	private static Issue issue(JsonNode payload) {
 		JsonNode issue = payload.path("issue");
 		JsonNode number = issue.path("number");
-		if (!number.canConvertToLong() || number.asLong() <= 0) {
+		if (!number.canConvertToInt() || number.asInt() <= 0) {
 			throw new IllegalArgumentException("issue.number 없음");
 		}
 		return new Issue(number.asLong(), title(issue.path("title").asText("")), httpsUrl(issue.path("html_url")));

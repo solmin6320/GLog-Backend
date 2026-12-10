@@ -120,6 +120,10 @@ jandilog:
     # 잔디 조회용 GitHub 서버 토큰. 기본값 없음, 환경변수로만 받고 로그에 남기지 않는다
     github-api-token: ${GITHUB_API_TOKEN}
 
+  github-webhook:
+    # 레포 연결 화면에 보여 줄 웹훅 주소의 앞부분. OAuth 콜백과 같은 백엔드 공개 주소를 쓴다
+    public-base-url: ${BACKEND_BASE_URL:http://localhost:8080}
+
   mongo:
     # MongoDB 연결·응답·서버 선택·풀 대기 상한. 환경변수로 덮어쓰고, MONGODB_URI에 같은 옵션이 있으면 URI 값을 쓴다
     connect-timeout: ${MONGO_CONNECT_TIMEOUT:5s}

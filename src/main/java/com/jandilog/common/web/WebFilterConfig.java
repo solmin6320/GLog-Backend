@@ -23,4 +23,17 @@ public class WebFilterConfig {
 		return registration;
 	}
 
+	// GitHub 웹훅 본문도 같은 1MB 상한·10초 마감으로 먼저 읽는다 (기능명세서 12장)
+	@Bean
+	FilterRegistrationBean<GraphQlBodyLimitFilter> githubWebhookBodyLimitFilter(SecurityErrorResponder errorResponder,
+			Clock clock) {
+		FilterRegistrationBean<GraphQlBodyLimitFilter> registration = new FilterRegistrationBean<>(
+				new GraphQlBodyLimitFilter(errorResponder, clock));
+		// 같은 필터 클래스라 이름을 따로 줘야 두 번째 등록이 빠지지 않는다
+		registration.setName("githubWebhookBodyLimitFilter");
+		registration.addUrlPatterns("/webhooks/github/*");
+		registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 10);
+		return registration;
+	}
+
 }
