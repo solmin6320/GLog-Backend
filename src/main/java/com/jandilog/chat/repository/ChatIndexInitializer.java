@@ -1,0 +1,46 @@
+package com.jandilog.chat.repository;
+
+import java.util.List;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.index.Index;
+import org.springframework.stereotype.Component;
+
+import com.jandilog.chat.domain.ChatMessage;
+
+// 기동할 때 chat_messages 인덱스를 만든다 (DB명세서 3-3). 같은 정의는 다시 만들어도 변화가 없다
+@Component
+public class ChatIndexInitializer implements ApplicationRunner {
+
+	private static final Logger log = LoggerFactory.getLogger(ChatIndexInitializer.class);
+
+	private final MongoTemplate mongo;
+
+	public ChatIndexInitializer(MongoTemplate mongo) {
+		this.mongo = mongo;
+	}
+
+	@Override
+	public void run(ApplicationArguments args) {
+		List<Index> indexes = List.of(
+				// 채널 목록(최상위, 최신순 커서)·안 읽은 수
+				new Index().on("channelId", Sort.Direction.ASC).on("parentId", Sort.Direction.ASC)
+						.on("_id", Sort.Direction.DESC).named("chat_channelId_parentId_id"),
+				// 스레드 답글 목록
+				new Index().on("parentId", Sort.Direction.ASC).on("_id", Sort.Direction.ASC)
+						.named("chat_parentId_id"));
+		for (Index index : indexes) {
+			try {
+				mongo.indexOps(ChatMessage.class).createIndex(index);
+			} catch (RuntimeException e) {
+				log.error("MongoDB 인덱스를 만들지 못했어요. (collection=chat_messages)", e);
+			}
+		}
+	}
+
+}
