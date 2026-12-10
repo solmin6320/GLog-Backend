@@ -130,7 +130,7 @@ public abstract class JudgmentPipelineIntegrationTest extends JudgmentIntegratio
 			jdbc.update("delete from admin_action_log where admin_id = ?", id);
 			jdbc.update("delete from personal_exemption where member_id = ? or requested_by = ?", id, id);
 			jdbc.update("delete from post_index where author_id = ?", id);
-			jdbc.update("delete from team_invitation where invitee_id = ?", id);
+			jdbc.update("delete from team_invitation where invitee_id = ? or invited_by = ?", id, id);
 			jdbc.update("delete from team_member where member_id = ?", id);
 			jdbc.update("delete from exemption_period where created_by = ?", id);
 		}
