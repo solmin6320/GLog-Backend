@@ -3,6 +3,7 @@ package com.jandilog.chat;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import java.io.IOException;
 import java.lang.reflect.Type;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -25,8 +26,12 @@ import org.springframework.messaging.simp.stomp.StompFrameHandler;
 import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSession;
 import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
+import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketHttpHeaders;
+import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
+import org.springframework.web.socket.handler.TextWebSocketHandler;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -50,6 +55,7 @@ class ChatStompIntegrationTest extends ChatIntegrationTest {
 	private ChatRealtimePublisher publisher;
 
 	private final List<Client> clients = new CopyOnWriteArrayList<>();
+	private final List<RawClient> rawClients = new CopyOnWriteArrayList<>();
 
 	@AfterEach
 	void closeClients() {
@@ -57,6 +63,10 @@ class ChatStompIntegrationTest extends ChatIntegrationTest {
 			client.close();
 		}
 		clients.clear();
+		for (RawClient client : rawClients) {
+			client.close();
+		}
+		rawClients.clear();
 	}
 
 	// ----- CONNECT 인증 -----
@@ -237,6 +247,159 @@ class ChatStompIntegrationTest extends ChatIntegrationTest {
 		assertThat(others.poll(otherQueue, Duration.ofMillis(500))).isNull();
 	}
 
+	// ----- 명령 허용 목록 (C-01) -----
+
+	@Test
+	void 클라이언트가_보낸_MESSAGE_프레임은_구독자에게_가지_않고_연결이_닫힌다() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		long victim = joinedMember(team);
+		long general = defaultChannel(leader, team);
+		Client victimClient = connected(victim);
+		BlockingQueue<JsonNode> channelQueue = victimClient.subscribe(ChatRealtimePublisher.channelTopic(general));
+		BlockingQueue<JsonNode> teamQueue = victimClient.subscribe(ChatRealtimePublisher.teamChannelsTopic(team.id()));
+		BlockingQueue<JsonNode> myQueue = victimClient.subscribe("/user/queue/notifications");
+		victimClient.awaitSubscribed(sessionRegistry, victim);
+
+		String[] destinations = {ChatRealtimePublisher.channelTopic(general),
+				ChatRealtimePublisher.teamChannelsTopic(team.id()), "/user/" + victim + "/queue/notifications"};
+		for (String destination : destinations) {
+			RawClient attacker = rawConnected(member());
+			attacker.send("MESSAGE\ndestination:" + destination + "\ncontent-type:application/json\nsubscription:x\n"
+					+ "message-id:forged\n\n{\"type\":\"MESSAGE_CREATED\",\"channelId\":\"" + general + "\"}\0");
+			attacker.awaitClosed();
+		}
+
+		assertThat(victimClient.poll(channelQueue, Duration.ofMillis(700))).isNull();
+		assertThat(victimClient.poll(teamQueue, Duration.ofMillis(100))).isNull();
+		assertThat(victimClient.poll(myQueue, Duration.ofMillis(100))).isNull();
+		assertThat(victimClient.session.isConnected()).isTrue();
+	}
+
+	@Test
+	void 팀원이_보낸_MESSAGE_프레임도_자기_채널에_퍼지지_않는다() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		long teammate = joinedMember(team);
+		long general = defaultChannel(leader, team);
+		Client leaderClient = connected(leader);
+		BlockingQueue<JsonNode> queue = leaderClient.subscribe(ChatRealtimePublisher.channelTopic(general));
+		leaderClient.awaitSubscribed(sessionRegistry, leader);
+
+		RawClient forger = rawConnected(teammate);
+		forger.send("SUBSCRIBE\nid:s1\ndestination:" + ChatRealtimePublisher.channelTopic(general) + "\n\n\0");
+		forger.send("MESSAGE\ndestination:" + ChatRealtimePublisher.channelTopic(general) + "\n\n{}\0");
+
+		forger.awaitClosed();
+		assertThat(leaderClient.poll(queue, Duration.ofMillis(700))).isNull();
+	}
+
+	@Test
+	void 하트비트는_받는다() {
+		long member = member();
+		RawClient client = rawConnected(member);
+
+		client.send("\n");
+		client.send("SUBSCRIBE\nid:s1\ndestination:/user/queue/notifications\n\n\0");
+		client.awaitUserMessage(publisher, member);
+
+		assertThat(client.closed).isFalse();
+	}
+
+	// ----- 구독 상한 (S2-C01, C-03) -----
+
+	@Test
+	void 같은_목적지를_두_번_구독하면_연결이_닫힌다() {
+		long member = member();
+		Client client = connected(member);
+
+		client.subscribe("/user/queue/notifications");
+		client.subscribe("/user/queue/notifications");
+
+		assertThat(client.awaitClosed()).isTrue();
+	}
+
+	@Test
+	void 같은_구독_id를_다시_쓰면_연결이_닫힌다() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		RawClient client = rawConnected(leader);
+
+		client.send("SUBSCRIBE\nid:same\ndestination:/user/queue/notifications\n\n\0");
+		client.send("SUBSCRIBE\nid:same\ndestination:" + ChatRealtimePublisher.teamChannelsTopic(team.id())
+				+ "\n\n\0");
+
+		client.awaitClosed();
+	}
+
+	@Test
+	void 세션당_구독은_60개까지이고_구독을_풀면_다시_할_수_있다() {
+		long leader = member();
+		CreatedTeam first = chatTeam(leader);
+		CreatedTeam second = chatTeam(leader);
+		for (int i = 2; i <= 50; i++) {
+			channelService.create(leader, first.id(), "가" + i);
+		}
+		for (int i = 2; i <= 12; i++) {
+			channelService.create(leader, second.id(), "나" + i);
+		}
+		List<String> destinations = new java.util.ArrayList<>();
+		destinations.add("/user/queue/notifications");
+		for (CreatedTeam team : List.of(first, second)) {
+			destinations.add(ChatRealtimePublisher.teamChannelsTopic(team.id()));
+			channelService.teamChannels(leader, team.id())
+					.forEach(c -> destinations.add(ChatRealtimePublisher.channelTopic(Long.parseLong(c.id()))));
+		}
+		assertThat(destinations.size()).isGreaterThan(61);
+		RawClient client = rawConnected(leader);
+		StringBuilder frames = new StringBuilder();
+		for (int i = 0; i < 60; i++) {
+			frames.append("SUBSCRIBE\nid:s").append(i).append("\ndestination:").append(destinations.get(i))
+					.append("\n\n\0");
+		}
+		client.send(frames.toString());
+		client.send("UNSUBSCRIBE\nid:s59\n\n\0");
+		client.send("SUBSCRIBE\nid:again\ndestination:" + destinations.get(60) + "\n\n\0");
+		client.awaitUserMessage(publisher, leader);
+		assertThat(client.closed).isFalse();
+
+		client.send("SUBSCRIBE\nid:over\ndestination:" + destinations.get(61) + "\n\n\0");
+
+		client.awaitClosed();
+	}
+
+	// ----- 동시 연결 상한 (C-02, S2-C05) -----
+
+	@Test
+	void 회원당_연결이_10개를_넘으면_가장_오래된_연결을_닫는다() {
+		long member = member();
+		List<Client> sessions = new java.util.ArrayList<>();
+		for (int i = 0; i < 10; i++) {
+			sessions.add(connected(member));
+			int expected = i + 1;
+			await().atMost(WAIT).until(() -> sessionRegistry.openSessionCount(member) == expected);
+		}
+
+		Client eleventh = connected(member);
+
+		assertThat(sessions.get(0).awaitClosed()).isTrue();
+		assertThat(eleventh.session.isConnected()).isTrue();
+		await().atMost(WAIT).until(() -> sessionRegistry.openSessionCount(member) == 10);
+		for (int i = 1; i < 10; i++) {
+			assertThat(sessions.get(i).session.isConnected()).isTrue();
+		}
+	}
+
+	@Test
+	void CONNECT를_보내지_않은_연결은_10초_뒤_닫힌다() {
+		RawClient idle = raw();
+		long started = System.nanoTime();
+
+		await().atMost(Duration.ofSeconds(20)).until(() -> idle.closed);
+
+		assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThan(Duration.ofSeconds(8));
+	}
+
 	// ----- 소속이 끝나면 세션 종료 -----
 
 	@Test
@@ -282,6 +445,80 @@ class ChatStompIntegrationTest extends ChatIntegrationTest {
 	}
 
 	// ----- 도우미 -----
+
+	// 원시 STOMP 프레임을 보내는 웹소켓 클라이언트
+	private RawClient raw() {
+		RawClient client = new RawClient();
+		rawClients.add(client);
+		try {
+			client.session = new StandardWebSocketClient()
+					.execute(client, new WebSocketHttpHeaders(), URI.create("ws://localhost:" + port + "/ws"))
+					.get(10, TimeUnit.SECONDS);
+		} catch (Exception e) {
+			throw new IllegalStateException(e);
+		}
+		return client;
+	}
+
+	private RawClient rawConnected(long memberId) {
+		RawClient client = raw();
+		client.send("CONNECT\naccept-version:1.2\nhost:localhost\nAuthorization:Bearer " + bearerFor(memberId)
+				+ "\n\n\0");
+		await().atMost(WAIT).until(() -> client.frames.stream().anyMatch(f -> f.startsWith("CONNECTED")));
+		return client;
+	}
+
+	private static final class RawClient extends TextWebSocketHandler {
+
+		private final List<String> frames = new CopyOnWriteArrayList<>();
+		private volatile WebSocketSession session;
+		private volatile boolean closed;
+
+		@Override
+		protected void handleTextMessage(WebSocketSession session, TextMessage message) {
+			frames.add(message.getPayload());
+		}
+
+		@Override
+		public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
+			closed = true;
+		}
+
+		void send(String payload) {
+			try {
+				session.sendMessage(new TextMessage(payload));
+			} catch (IOException | IllegalStateException e) {
+				closed = true;
+			}
+		}
+
+		// 개인 큐 구독이 브로커에 등록될 때까지 소식을 다시 보내며 받기를 기다린다
+		void awaitUserMessage(ChatRealtimePublisher publisher, long memberId) {
+			await().atMost(WAIT).pollInterval(Duration.ofMillis(200)).until(() -> {
+				if (closed) {
+					return true;
+				}
+				publisher.toUser(memberId, Map.of("type", "ALIVE"));
+				return frames.stream().anyMatch(f -> f.startsWith("MESSAGE") && f.contains("ALIVE"));
+			});
+		}
+
+		// ERROR 프레임을 받거나 연결이 닫힐 때까지 기다린다
+		void awaitClosed() {
+			await().atMost(WAIT).until(() -> closed || frames.stream().anyMatch(f -> f.startsWith("ERROR")));
+		}
+
+		void close() {
+			try {
+				if (session != null && session.isOpen()) {
+					session.close();
+				}
+			} catch (IOException e) {
+				// 테스트 정리
+			}
+		}
+
+	}
 
 	private Client connected(long memberId) {
 		Client client = connect(bearerFor(memberId));
