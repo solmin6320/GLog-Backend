@@ -140,4 +140,22 @@ class PostInputBlankCharsTest {
 		assertCode(() -> PostInputRules.tagFilter("ﷺﷺ"), ErrorCode.INVALID_INPUT);
 	}
 
+	// ----- C-05 한글 채움 문자 -----
+
+	@ParameterizedTest
+	@ValueSource(strings = {"\u3164", "\u115F", "\u1160", "\uFFA0"})
+	void 한글_채움_문자는_빈_칸_글자다(String filler) {
+		assertThat(InputRules.isBlank(filler)).isTrue();
+		assertThat(InputRules.trimBlank(filler + "제목" + filler)).isEqualTo("제목");
+		assertCode(() -> PostInputRules.title(filler), ErrorCode.TITLE_REQUIRED);
+	}
+
+	@Test
+	void 태그_안쪽의_한글_채움_문자는_지워진다() {
+		assertThat(PostInputRules.normalizeTag("re\u3164act")).isEqualTo("react");
+		assertThat(PostInputRules.normalizeTag("re\uFFA0act")).isEqualTo("react");
+		assertThat(PostInputRules.normalizeTag("re\u115Fact")).isEqualTo("react");
+		assertThat(PostInputRules.normalizeTag("\u3164")).isNull();
+	}
+
 }
