@@ -122,12 +122,15 @@ public class ExemptionPeriodService {
 		return ExemptionPeriodResponse.from(period);
 	}
 
-	// 삭제도 admin_action_log에 남긴다. 대상 id는 지운 행의 id다 (Q-14)
+	// 삭제도 admin_action_log에 남긴다. 대상 id는 지운 행의 id다 (Q-14).
+	// 동시 삭제에서 진 요청은 지운 행이 없어 NOT_FOUND다 (Q-S05)
 	@Transactional
 	public void delete(long adminId, String id) {
 		ExemptionPeriod period = periodRepository.findById(InputRules.id(id))
 				.orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
-		periodRepository.delete(period);
+		if (periodRepository.deleteRowById(period.getId()) == 0) {
+			throw new ApiException(ErrorCode.NOT_FOUND);
+		}
 		logAction(adminId, AdminActionType.DELETE_EXEMPTION_PERIOD, period, LocalDateTime.now(clock));
 	}
 
