@@ -99,14 +99,18 @@ type ReceivedTeamInvitation {
     id: ID!
     teamId: ID!
     teamName: String!
-    "초대한 팀장"
+    "그 팀의 현재 팀장. 프론트가 invitedBy로 옮기면 뺀다"
     inviter: TeamPerson!
+    "초대를 보낸 사람(팀장 또는 시스템 관리자). 보낸 사람이 저장되지 않은 예전 초대는 그 팀의 현재 팀장"
+    invitedBy: TeamPerson!
     createdAt: String!
 }
 
 type SentTeamInvitation {
     id: ID!
     invitee: TeamPerson!
+    "초대를 보낸 사람(팀장 또는 시스템 관리자). 보낸 사람이 저장되지 않은 예전 초대는 그 팀의 현재 팀장"
+    invitedBy: TeamPerson!
     createdAt: String!
 }
 

@@ -11,7 +11,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-// V2 team_invitation 매핑 (DB명세서 1-4). 초대한 사람은 따로 저장하지 않고 팀의 현재 팀장으로 보여준다
+// V2 team_invitation 매핑 (DB명세서 1-4). 보낸 사람(invited_by)은 V7에서 더했고, 그 전 초대는 NULL이라 팀의 현재 팀장으로 보여준다 (Q-20)
 @Entity
 @Table(name = "team_invitation")
 public class TeamInvitation {
@@ -26,6 +26,9 @@ public class TeamInvitation {
 	@Column(name = "invitee_id", nullable = false, updatable = false)
 	private long inviteeId;
 
+	@Column(name = "invited_by", updatable = false)
+	private Long invitedBy;
+
 	@Enumerated(EnumType.STRING)
 	@Column(nullable = false)
 	private InvitationStatus status;
@@ -39,10 +42,11 @@ public class TeamInvitation {
 	protected TeamInvitation() {
 	}
 
-	public static TeamInvitation create(long teamId, long inviteeId, LocalDateTime now) {
+	public static TeamInvitation create(long teamId, long inviteeId, long invitedBy, LocalDateTime now) {
 		TeamInvitation invitation = new TeamInvitation();
 		invitation.teamId = teamId;
 		invitation.inviteeId = inviteeId;
+		invitation.invitedBy = invitedBy;
 		invitation.status = InvitationStatus.PENDING;
 		invitation.createdAt = now;
 		return invitation;
@@ -73,6 +77,11 @@ public class TeamInvitation {
 
 	public long getInviteeId() {
 		return inviteeId;
+	}
+
+	// 보낸 팀장 또는 시스템 관리자. V7 전에 만든 초대는 null
+	public Long getInvitedBy() {
+		return invitedBy;
 	}
 
 	public InvitationStatus getStatus() {
