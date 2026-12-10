@@ -27,7 +27,6 @@ import com.jandilog.chat.domain.ChatChannel;
 import com.jandilog.chat.domain.ChatMessage;
 import com.jandilog.chat.dto.ChatChannelEvent;
 import com.jandilog.chat.dto.ChatMessageView;
-import com.jandilog.chat.dto.ChatThreadView;
 import com.jandilog.chat.realtime.ChatRealtimePublisher;
 import com.jandilog.chat.repository.ChatChannelRepository;
 import com.jandilog.common.exception.ApiException;
@@ -91,8 +90,8 @@ public class ChatMessageService {
 		return new CursorPage<>(views(page.rows()), page.nextCursor());
 	}
 
-	// 스레드: 최상위 메시지와 답글(오래된 순 20개)
-	public ChatThreadView thread(long viewerId, String messageId, String after) {
+	// 스레드 답글, 오래된 순 20개. 최상위 메시지는 채널 목록에서 받는다
+	public CursorPage<ChatMessageView> thread(long viewerId, String messageId, String after) {
 		ChatMessage parent = requireVisible(messageId);
 		access.requireChannelMember(parent.getChannelId(), viewerId);
 		if (parent.isReply()) {
@@ -106,11 +105,7 @@ public class ChatMessageService {
 		Query query = Query.query(criteria).with(Sort.by(Sort.Direction.ASC, "_id")).limit(CursorCodec.PAGE_SIZE + 1);
 		PageSlice<ChatMessage> page = PageSlice.of(mongo.find(query, ChatMessage.class),
 				m -> CursorCodec.encode(m.getId().toHexString()));
-		List<ChatMessage> all = new ArrayList<>();
-		all.add(parent);
-		all.addAll(page.rows());
-		List<ChatMessageView> views = views(all);
-		return new ChatThreadView(views.get(0), views.subList(1, views.size()), page.nextCursor());
+		return new CursorPage<>(views(page.rows()), page.nextCursor());
 	}
 
 	// ----- 보내기·수정·삭제 -----

@@ -4,7 +4,9 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Set;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.jandilog.admin.domain.AdminActionLog;
 import com.jandilog.admin.domain.AdminActionType;
 import com.jandilog.admin.repository.AdminActionLogRepository;
+import com.jandilog.chat.repository.TeamRepoLinkRepository;
 import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.team.domain.Team;
@@ -42,13 +45,16 @@ public class TeamLeaveService {
 	private final TeamWarningService warningService;
 	private final TeamPostLinkService postLinkService;
 	private final AdminActionLogRepository actionLogRepository;
+	private final TeamRepoLinkRepository repoLinkRepository;
+	private final ApplicationEventPublisher events;
 	private final Clock clock;
 
 	public TeamLeaveService(TeamRepository teamRepository, TeamMemberRepository teamMemberRepository,
 			TeamInvitationRepository invitationRepository, TeamWarningRepository teamWarningRepository,
 			TeamAccessService access, TeamService teamService, TeamBanService banService,
 			TeamWarningService warningService, TeamPostLinkService postLinkService,
-			AdminActionLogRepository actionLogRepository, Clock clock) {
+			AdminActionLogRepository actionLogRepository, TeamRepoLinkRepository repoLinkRepository,
+			ApplicationEventPublisher events, Clock clock) {
 		this.teamRepository = teamRepository;
 		this.teamMemberRepository = teamMemberRepository;
 		this.invitationRepository = invitationRepository;
@@ -59,6 +65,8 @@ public class TeamLeaveService {
 		this.warningService = warningService;
 		this.postLinkService = postLinkService;
 		this.actionLogRepository = actionLogRepository;
+		this.repoLinkRepository = repoLinkRepository;
+		this.events = events;
 		this.clock = clock;
 	}
 
@@ -72,6 +80,7 @@ public class TeamLeaveService {
 			throw new ApiException(alone ? ErrorCode.LEADER_LAST_MEMBER : ErrorCode.LEADER_MUST_TRANSFER);
 		}
 		membership.leave(now(), TeamLeaveType.SELF);
+		events.publishEvent(new TeamMembershipEndedEvent(teamId, Set.of(memberId)));
 	}
 
 	// 팀장 넘기기(팀장 또는 시스템 관리자): 현재 팀원에게만. 되돌릴 수 없고, 넘긴 사람은 일반 팀원이 된다
@@ -120,6 +129,7 @@ public class TeamLeaveService {
 		}
 		// 마지막 단계: Redis가 실패하면 앞선 DB 변경도 롤백된다
 		banService.ban(teamId, targetId, now);
+		events.publishEvent(new TeamMembershipEndedEvent(teamId, Set.of(targetId)));
 		if (asAdmin) {
 			access.logAdminUse("추방", actorId, teamId, targetId);
 		}
@@ -151,8 +161,12 @@ public class TeamLeaveService {
 		if (asAdmin) {
 			recordAdminAction(actorId, AdminActionType.DELETE_TEAM, TARGET_TYPE_TEAM, teamId, now);
 		}
+		// 레포 연결을 지운다. 채팅 채널·메시지는 남기되 팀원이 없어 아무도 못 본다 (DB명세서 4-4 6번)
+		repoLinkRepository.deleteByTeamId(teamId);
 		// 마지막 단계: Mongo가 실패하면 앞선 PostgreSQL 변경도 롤백된다
 		postLinkService.unlinkTeam(teamId);
+		events.publishEvent(new TeamMembershipEndedEvent(teamId,
+				members.stream().map(TeamMember::getMemberId).collect(java.util.stream.Collectors.toSet())));
 		if (asAdmin) {
 			access.logAdminUse("팀 삭제", actorId, teamId, null);
 		}
