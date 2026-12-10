@@ -12,11 +12,13 @@ import org.junit.jupiter.api.Test;
 import com.jandilog.admin.domain.AdminActionType;
 import com.jandilog.testsupport.auth.AuthIntegrationTest;
 
-// admin_action_log.action 허용 값(CHECK)에 KICK_MEMBER·DELETE_TEAM(V4), PROMOTE_ADMIN(V5)을 끝에 붙인 마이그레이션 확인 (DB명세서 1-16)
+// admin_action_log.action 허용 값(CHECK)에 KICK_MEMBER·DELETE_TEAM(V4), PROMOTE_ADMIN(V5), 면제 다섯 값(V7, Q-14)을 끝에 붙인 마이그레이션 확인 (DB명세서 1-16)
 class AdminActionLogSchemaIntegrationTest extends AuthIntegrationTest {
 
 	private static final List<String> EXPECTED = List.of("REJECT_MEMBER", "DELETE_POST", "DELETE_COMMENT",
-			"FULFILL_PENALTY", "CORRECT_JUDGMENT", "RESTORE_WARNING", "KICK_MEMBER", "DELETE_TEAM", "PROMOTE_ADMIN");
+			"FULFILL_PENALTY", "CORRECT_JUDGMENT", "RESTORE_WARNING", "KICK_MEMBER", "DELETE_TEAM", "PROMOTE_ADMIN",
+			"APPROVE_PERSONAL_EXEMPTION", "REJECT_PERSONAL_EXEMPTION", "CREATE_EXEMPTION_PERIOD", "UPDATE_EXEMPTION_PERIOD",
+			"DELETE_EXEMPTION_PERIOD");
 
 	private String actionCheck() {
 		return jdbc.queryForObject("select pg_get_constraintdef(oid) from pg_constraint "
@@ -64,11 +66,11 @@ class AdminActionLogSchemaIntegrationTest extends AuthIntegrationTest {
 	}
 
 	@Test
-	void Flyway가_V1부터_V5까지_성공으로_적용했다() {
+	void Flyway가_V1부터_V5와_V7을_성공으로_적용했다() {
 		List<Map<String, Object>> rows = jdbc.queryForList(
 				"select version, success from flyway_schema_history where version is not null order by installed_rank");
 
-		assertThat(rows).extracting(r -> r.get("version").toString()).contains("1", "2", "3", "4", "5");
+		assertThat(rows).extracting(r -> r.get("version").toString()).contains("1", "2", "3", "4", "5", "7");
 		assertThat(rows).allSatisfy(r -> assertThat(String.valueOf(r.get("success"))).isIn("true", "1"));
 	}
 
