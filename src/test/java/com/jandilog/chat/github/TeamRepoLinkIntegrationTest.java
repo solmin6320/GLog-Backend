@@ -1,0 +1,189 @@
+package com.jandilog.chat.github;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.jandilog.common.exception.ErrorCode;
+import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
+import com.jandilog.testsupport.chat.ChatNotifyIntegrationTest;
+
+// 레포 연결 관리: 팀장 전용, 입력 검사, 중복, 같은 팀 채널, 비밀값 (기능명세서 12장, DB명세서 1-20)
+class TeamRepoLinkIntegrationTest extends ChatNotifyIntegrationTest {
+
+	private static final String FIELDS = "id repoFullName channel { id name } webhookUrl webhookSecret createdAt";
+	private static final String LIST = "query($teamId: ID!) { teamRepoLinks(teamId: $teamId) { " + FIELDS + " } }";
+	private static final String LINK = """
+			mutation($teamId: ID!, $repo: String!, $channelId: ID!) {
+			  linkTeamRepo(teamId: $teamId, repoFullName: $repo, channelId: $channelId) { %s }
+			}""".formatted(FIELDS);
+	private static final String CHANGE = """
+			mutation($linkId: ID!, $channelId: ID!) { changeTeamRepoChannel(linkId: $linkId, channelId: $channelId) { %s } }
+			""".formatted(FIELDS);
+	private static final String UNLINK = "mutation($linkId: ID!) { unlinkTeamRepo(linkId: $linkId) }";
+
+	private GraphQlResponse link(long memberId, long teamId, String repo, long channelId) {
+		return gql(memberId, LINK, Map.of("teamId", teamId, "repo", repo, "channelId", channelId));
+	}
+
+	@Test
+	void 팀장이_레포를_연결하면_웹훅_주소와_64자_비밀값을_받고_목록에서_다시_본다() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		long channelId = channel(team.id(), "이슈");
+
+		GraphQlResponse created = link(leader, team.id(), " Jandi-Org/GLog ", channelId);
+
+		assertGraphQlOk(created);
+		JsonNode link = created.data().path("linkTeamRepo");
+		String linkId = link.path("id").asText();
+		assertThat(link.path("repoFullName").asText()).isEqualTo("Jandi-Org/GLog");
+		assertThat(link.path("channel").path("id").asLong()).isEqualTo(channelId);
+		assertThat(link.path("channel").path("name").asText()).isEqualTo("이슈");
+		assertThat(link.path("webhookUrl").asText()).isEqualTo("http://localhost:8080/webhooks/github/" + linkId);
+		assertThat(link.path("webhookSecret").asText()).matches("[0-9a-f]{64}");
+		assertThat(link.path("createdAt").asText()).isNotBlank();
+		assertThat(jdbc.queryForObject("select webhook_secret from team_repo_link where id = ?", String.class,
+				Long.parseLong(linkId))).isEqualTo(link.path("webhookSecret").asText());
+
+		GraphQlResponse list = gql(leader, LIST, Map.of("teamId", team.id()));
+		assertGraphQlOk(list);
+		assertThat(list.data().path("teamRepoLinks")).hasSize(1);
+		assertThat(list.data().path("teamRepoLinks").path(0).path("webhookSecret").asText())
+				.isEqualTo(link.path("webhookSecret").asText());
+	}
+
+	@Test
+	void 연결할_때마다_비밀값이_새로_만들어진다() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		long channelId = channel(team.id(), "이슈");
+
+		String first = link(leader, team.id(), "a/one", channelId).data().path("linkTeamRepo").path("webhookSecret")
+				.asText();
+		String second = link(leader, team.id(), "a/two", channelId).data().path("linkTeamRepo").path("webhookSecret")
+				.asText();
+
+		assertThat(first).isNotEqualTo(second);
+	}
+
+	@Test
+	void 같은_레포는_대소문자를_가리지_않고_중복이다() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		long channelId = channel(team.id(), "이슈");
+		assertGraphQlOk(link(leader, team.id(), "Owner/Repo", channelId));
+
+		assertGraphQlError(link(leader, team.id(), "owner/REPO", channelId), ErrorCode.CONFLICT);
+	}
+
+	@Test
+	void 다른_팀은_같은_레포를_연결할_수_있다() {
+		long leaderA = member();
+		long leaderB = member();
+		CreatedTeam a = chatTeam(leaderA);
+		CreatedTeam b = chatTeam(leaderB);
+
+		assertGraphQlOk(link(leaderA, a.id(), "owner/repo", channel(a.id(), "이슈")));
+		assertGraphQlOk(link(leaderB, b.id(), "owner/repo", channel(b.id(), "이슈")));
+	}
+
+	@Test
+	void 레포_이름_형식이_틀리면_INVALID_INPUT() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		long channelId = channel(team.id(), "이슈");
+
+		assertGraphQlError(link(leader, team.id(), "owner", channelId), ErrorCode.INVALID_INPUT);
+		assertGraphQlError(link(leader, team.id(), "https://github.com/owner/repo", channelId), ErrorCode.INVALID_INPUT);
+		assertGraphQlError(link(leader, team.id(), "o/" + "r".repeat(140), channelId), ErrorCode.INVALID_INPUT);
+	}
+
+	@Test
+	void 다른_팀의_채널로는_연결할_수_없다() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		CreatedTeam other = chatTeam(member());
+		long otherChannel = channel(other.id(), "이슈");
+
+		assertGraphQlError(link(leader, team.id(), "owner/repo", otherChannel), ErrorCode.NOT_FOUND);
+	}
+
+	@Test
+	void 채널을_바꾸고_연결을_해제한다() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		long first = channel(team.id(), "이슈");
+		long second = channel(team.id(), "알림");
+		long linkId = link(leader, team.id(), "owner/repo", first).data().path("linkTeamRepo").path("id").asLong();
+
+		GraphQlResponse changed = gql(leader, CHANGE, Map.of("linkId", linkId, "channelId", second));
+		assertGraphQlOk(changed);
+		assertThat(changed.data().path("changeTeamRepoChannel").path("channel").path("id").asLong()).isEqualTo(second);
+		assertThat(jdbc.queryForObject("select channel_id from team_repo_link where id = ?", Long.class, linkId))
+				.isEqualTo(second);
+
+		CreatedTeam other = chatTeam(member());
+		assertGraphQlError(gql(leader, CHANGE, Map.of("linkId", linkId, "channelId", channel(other.id(), "남"))),
+				ErrorCode.NOT_FOUND);
+
+		assertGraphQlOk(gql(leader, UNLINK, Map.of("linkId", linkId)));
+		assertThat(jdbc.queryForObject("select count(*) from team_repo_link where id = ?", Long.class, linkId))
+				.isZero();
+		assertGraphQlError(gql(leader, UNLINK, Map.of("linkId", linkId)), ErrorCode.NOT_FOUND);
+	}
+
+	// ----- 팀장 전용 -----
+
+	@Test
+	void 팀원_비팀원_팀원이_아닌_시스템_관리자는_쓸_수_없다() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		long teammate = joinedMember(team);
+		long outsider = member();
+		long admin = adminMember();
+		long channelId = channel(team.id(), "이슈");
+		long linkId = link(leader, team.id(), "owner/repo", channelId).data().path("linkTeamRepo").path("id").asLong();
+
+		for (long actor : new long[] { teammate, outsider, admin }) {
+			assertGraphQlError(gql(actor, LIST, Map.of("teamId", team.id())), ErrorCode.FORBIDDEN);
+			assertGraphQlError(link(actor, team.id(), "owner/other", channelId), ErrorCode.FORBIDDEN);
+			assertGraphQlError(gql(actor, CHANGE, Map.of("linkId", linkId, "channelId", channelId)),
+					ErrorCode.FORBIDDEN);
+			assertGraphQlError(gql(actor, UNLINK, Map.of("linkId", linkId)), ErrorCode.FORBIDDEN);
+		}
+		assertThat(jdbc.queryForObject("select count(*) from team_repo_link where team_id = ?", Long.class, team.id()))
+				.isEqualTo(1);
+	}
+
+	@Test
+	void 팀장을_넘기면_예전_팀장은_쓸_수_없다() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		long next = joinedMember(team);
+		leaveService.transferLeadership(leader, team.id(), next);
+
+		assertGraphQlError(gql(leader, LIST, Map.of("teamId", team.id())), ErrorCode.FORBIDDEN);
+		assertGraphQlOk(gql(next, LIST, Map.of("teamId", team.id())));
+	}
+
+	@Test
+	void 삭제된_팀은_NOT_FOUND() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		jdbc.update("update team set deleted_at = now() where id = ?", team.id());
+
+		assertGraphQlError(gql(leader, LIST, Map.of("teamId", team.id())), ErrorCode.NOT_FOUND);
+	}
+
+	@Test
+	void 승인_대기_회원은_루트_필드에서_막힌다() {
+		long pending = pendingMember();
+
+		assertGraphQlError(gql(pending, LIST, Map.of("teamId", 1)), ErrorCode.ACCOUNT_PENDING);
+	}
+
+}
