@@ -118,6 +118,7 @@ public abstract class TeamIntegrationTest extends AuthIntegrationTest {
 		jdbc.update("delete from post_index where author_id in (" + m + ") or team_id in (" + t + ")");
 		jdbc.update("delete from team_invitation where invitee_id in (" + m + ") or team_id in (" + t + ")");
 		jdbc.update("delete from team_member where member_id in (" + m + ") or team_id in (" + t + ")");
+		jdbc.update("delete from chat_channel where team_id in (select id from team where id in (" + t + ") or leader_id in (" + m + "))");
 		jdbc.update("delete from team where id in (" + t + ") or leader_id in (" + m + ")");
 	}
 

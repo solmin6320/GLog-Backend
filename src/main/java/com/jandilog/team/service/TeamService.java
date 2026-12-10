@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.jandilog.chat.service.ChatChannelService;
 import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.common.pagination.CursorPage;
@@ -53,17 +54,19 @@ public class TeamService {
 	private final MemberRepository memberRepository;
 	private final TeamAccessService access;
 	private final TeamMembershipWriter membershipWriter;
+	private final ChatChannelService chatChannelService;
 	private final Clock clock;
 	private final SecureRandom random = new SecureRandom();
 
 	public TeamService(TeamRepository teamRepository, TeamMemberRepository teamMemberRepository,
 			MemberRepository memberRepository, TeamAccessService access, TeamMembershipWriter membershipWriter,
-			Clock clock) {
+			ChatChannelService chatChannelService, Clock clock) {
 		this.teamRepository = teamRepository;
 		this.teamMemberRepository = teamMemberRepository;
 		this.memberRepository = memberRepository;
 		this.access = access;
 		this.membershipWriter = membershipWriter;
+		this.chatChannelService = chatChannelService;
 		this.clock = clock;
 	}
 
@@ -79,6 +82,8 @@ public class TeamService {
 		Team team = teamRepository.saveAndFlush(Team.create(name, description, memberId, code, publicTeam, now));
 		// 팀장도 소속 행이 있어야 판정 소속·팀원 수에 잡힌다. 초대코드로 들어온 것과 같은 방식으로 적는다
 		TeamMember membership = membershipWriter.add(team.getId(), memberId, TeamJoinedBy.INVITE_CODE, code, now);
+		// 팀 채팅 '일반' 채널을 함께 만든다 (기능명세서 12장 구현 결정 '기본 채널')
+		chatChannelService.createDefault(team.getId(), now);
 
 		TeamResponse response = TeamResponse.of(team, personOf(memberId), memberId, 1, membership.getJoinedAt());
 		return new CreateTeamPayload(response, code);

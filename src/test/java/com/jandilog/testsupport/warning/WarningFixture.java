@@ -210,6 +210,7 @@ public class WarningFixture {
 		for (long id : teams) {
 			jdbc.update("delete from judgment_team where team_id = ?", id);
 			jdbc.update("delete from warning_team where team_id = ?", id);
+			jdbc.update("delete from chat_channel where team_id = ?", id);
 			jdbc.update("delete from team where id = ?", id);
 		}
 		for (long id : members) {
