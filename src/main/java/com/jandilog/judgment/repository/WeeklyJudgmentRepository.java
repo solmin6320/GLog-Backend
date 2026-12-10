@@ -41,11 +41,10 @@ public interface WeeklyJudgmentRepository extends JpaRepository<WeeklyJudgment, 
 	@Query("select min(j.weekStart) from WeeklyJudgment j")
 	Optional<LocalDate> findEarliestWeekStart();
 
-	// 조회 한도 밖 주의 보류 중 아이디 불일치가 아닌 것. 면제로 확정할 대상이다 (Q-15)
+	// 조회 한도 밖 주의 보류. 정리할 대상이다 (API 오류는 면제 Q-15, 아이디 불일치는 미달 Q-S02)
 	@Query("""
 			select j from WeeklyJudgment j
 			where j.status = com.jandilog.judgment.domain.JudgmentStatus.HOLD
-			  and (j.holdReason is null or j.holdReason <> com.jandilog.judgment.domain.HoldReason.IDENTITY_MISMATCH)
 			  and j.weekStart < :earliestDay
 			order by j.weekStart asc, j.memberId asc
 			""")

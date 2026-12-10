@@ -80,17 +80,23 @@ public class WeeklyJudgmentBatchService {
 		return judgeMembers(missing, weekStart);
 	}
 
-	// 그 주에 하루라도 팀에 속했고 판정 행이 없는 회원만 판정한다. 확정·보류 행은 건드리지 않는다 (Q-16)
-	public JudgmentSummary judgeTeamMembersWithoutJudgment(LocalDate weekStart) {
-		return judgeMembers(sourceRepository.findTeamMembersWithoutJudgment(weekStart), weekStart);
+	// 그 주에 하루라도 팀에 속했고 판정 행이 없는 회원만 판정한다. 확정·보류 행은 건드리지 않는다 (Q-16).
+	// today: 호출한 쪽이 조회 한도를 따진 날. 판정·잔디 조회가 같은 날을 쓴다 (Q-S03)
+	public JudgmentSummary judgeTeamMembersWithoutJudgment(LocalDate weekStart, LocalDate today) {
+		return judgeMembers(sourceRepository.findTeamMembersWithoutJudgment(weekStart), weekStart, today);
 	}
 
-	// 주어진 회원들의 weekStart 주를 회원마다 따로 판정하고 결과를 센다
 	private JudgmentSummary judgeMembers(List<MemberRef> members, LocalDate weekStart) {
+		return judgeMembers(members, weekStart, null);
+	}
+
+	// 주어진 회원들의 weekStart 주를 회원마다 따로 판정하고 결과를 센다. today가 null이면 회원마다 지금 날짜를 쓴다
+	private JudgmentSummary judgeMembers(List<MemberRef> members, LocalDate weekStart, LocalDate today) {
 		Counter counter = new Counter(members.size());
 		for (MemberRef member : members) {
 			try {
-				counter.add(memberJudgmentService.judge(member.id(), weekStart, false));
+				counter.add(today == null ? memberJudgmentService.judge(member.id(), weekStart, false)
+						: memberJudgmentService.judge(member.id(), weekStart, false, today));
 			}
 			catch (RuntimeException e) {
 				counter.failed++;
@@ -141,6 +147,9 @@ public class WeeklyJudgmentBatchService {
 				case CREATED -> created++;
 				case UPDATED -> updated++;
 				case SKIPPED_CONFIRMED -> skippedConfirmed++;
+				// 한도 밖 보류는 보류 그대로라 아래 hold로만 센다
+				case SKIPPED_EXPIRED -> {
+				}
 			}
 			if (outcome.judgment().getStatus() == JudgmentStatus.HOLD) {
 				hold++;

@@ -231,7 +231,12 @@ public class GrassCacheService {
 	// requiredFrom부터 오늘까지 덮는 오늘 캐시를 돌려준다. 못 덮으면(서버가 오래 꺼졌다 뒤늦게 판정하는 경우) 더 넓게 다시 부른다.
 	// githubId: 회원의 GitHub 숫자 id. 있으면 아이디의 현재 주인이 같은 계정인지 확인한다 (판정·일괄 갱신은 항상 넘긴다)
 	public GrassSnapshot getOrFetchCovering(long memberId, Long githubId, String githubLogin, LocalDate requiredFrom) {
-		LocalDate today = today();
+		return getOrFetchCovering(memberId, githubId, githubLogin, requiredFrom, today());
+	}
+
+	// today: 호출한 쪽이 조회 한도를 따진 날. 판정 중 자정을 넘겨도 조회 구간이 한도(62일)를 넘지 않게 같은 날을 쓴다 (Q-S03)
+	public GrassSnapshot getOrFetchCovering(long memberId, Long githubId, String githubLogin, LocalDate requiredFrom,
+			LocalDate today) {
 		Optional<GrassSnapshot> cached = findCovering(memberId, today, requiredFrom);
 		if (cached.isPresent()) {
 			return cached.get();
