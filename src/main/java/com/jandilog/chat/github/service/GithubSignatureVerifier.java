@@ -5,7 +5,7 @@ import java.security.InvalidKeyException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
-import java.util.Locale;
+import java.util.regex.Pattern;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -15,23 +15,20 @@ public final class GithubSignatureVerifier {
 
 	private static final String PREFIX = "sha256=";
 	private static final String ALGORITHM = "HmacSHA256";
-	private static final int HEX_LENGTH = 64;
+	// GitHub가 보내는 형식 그대로: 소문자 접두사 + 소문자 16진수 64자, 앞뒤 공백 없음 (S2-C10)
+	private static final Pattern HEADER = Pattern.compile("sha256=[0-9a-f]{64}");
 
 	private GithubSignatureVerifier() {
 	}
 
 	// 헤더가 없거나 형식이 틀리거나 값이 다르면 false. 비교는 상수 시간
 	public static boolean verify(String secret, byte[] body, String signatureHeader) {
-		if (secret == null || secret.isEmpty() || body == null || signatureHeader == null) {
-			return false;
-		}
-		String header = signatureHeader.strip();
-		if (!header.regionMatches(true, 0, PREFIX, 0, PREFIX.length())
-				|| header.length() != PREFIX.length() + HEX_LENGTH) {
+		if (secret == null || secret.isEmpty() || body == null || signatureHeader == null
+				|| !HEADER.matcher(signatureHeader).matches()) {
 			return false;
 		}
 		byte[] expected = sign(secret, body).getBytes(StandardCharsets.US_ASCII);
-		byte[] actual = header.substring(PREFIX.length()).toLowerCase(Locale.ROOT).getBytes(StandardCharsets.US_ASCII);
+		byte[] actual = signatureHeader.substring(PREFIX.length()).getBytes(StandardCharsets.US_ASCII);
 		return MessageDigest.isEqual(expected, actual);
 	}
 

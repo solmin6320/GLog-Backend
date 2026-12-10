@@ -9,6 +9,11 @@ import com.fasterxml.jackson.databind.JsonNode;
 public final class GithubEventParser {
 
 	static final int TITLE_MAX_LENGTH = 100;
+	// GitHub 아이디 상한. 앱 봇 아이디(이름[bot])도 이 안에 든다
+	static final int LOGIN_MAX_LENGTH = 39;
+	// 채팅 메시지 상한과 같다 (기능명세서 12장 메시지 4000자)
+	static final int CONTENT_MAX_LENGTH = 4000;
+	private static final String ISSUE_URL_PREFIX = "https://github.com/";
 
 	private static final Map<String, String> ISSUE_VERBS = Map.of(
 			"opened", "열었어요",
@@ -58,13 +63,13 @@ public final class GithubEventParser {
 			return new Ignored();
 		}
 		Issue issue = issue(payload);
-		String actor = requiredText(payload.path("sender").path("login"));
+		String actor = login(payload.path("sender").path("login"));
 		String content;
 		if (verb != null) {
 			content = actor + "님이 이슈 #" + issue.number() + " '" + issue.title() + "'" + objectParticle(issue.title())
 					+ " " + verb;
 		} else {
-			String assignee = requiredText(payload.path("assignee").path("login"));
+			String assignee = login(payload.path("assignee").path("login"));
 			content = actor + "님이 이슈 #" + issue.number() + " '" + issue.title() + "'의 담당자로 "
 					+ assignee + "님을 지정했어요";
 		}
@@ -80,7 +85,7 @@ public final class GithubEventParser {
 			return new Ignored();
 		}
 		Issue issue = issue(payload);
-		String actor = requiredText(payload.path("comment").path("user").path("login"));
+		String actor = login(payload.path("comment").path("user").path("login"));
 		String content = actor + "님이 이슈 #" + issue.number() + " '" + issue.title() + "'에 댓글을 달았어요";
 		return accepted(payload, "issue_comment.created", issue, actor, content);
 	}
@@ -90,7 +95,9 @@ public final class GithubEventParser {
 		if (repo == null) {
 			throw new IllegalArgumentException("repository.full_name 없음");
 		}
-		return new Accepted(new GithubIssueEvent(repo, event, issue.number(), issue.title(), issue.url(), actor, content));
+		String url = issueUrl(issue.url(), repo, issue.number());
+		return new Accepted(new GithubIssueEvent(repo, event, issue.number(), issue.title(), url, actor,
+				truncate(content, CONTENT_MAX_LENGTH)));
 	}
 
 	private record Issue(long number, String title, String url) {
@@ -102,22 +109,59 @@ public final class GithubEventParser {
 		if (!number.canConvertToInt() || number.asInt() <= 0) {
 			throw new IllegalArgumentException("issue.number 없음");
 		}
-		return new Issue(number.asLong(), title(issue.path("title").asText("")), httpsUrl(issue.path("html_url")));
+		return new Issue(number.asLong(), title(issue.path("title").asText("")), issue.path("html_url").asText(""));
 	}
 
-	// 이슈 제목은 줄바꿈을 빈 칸으로 바꾸고 앞 100자만
+	// 이슈 제목은 제어·서식 글자를 정리하고 앞 100자만 (S2-C02)
 	static String title(String raw) {
-		String flat = raw.replaceAll("[\\r\\n\\t]+", " ").strip();
-		if (flat.codePointCount(0, flat.length()) <= TITLE_MAX_LENGTH) {
-			return flat;
-		}
-		return flat.substring(0, flat.offsetByCodePoints(0, TITLE_MAX_LENGTH));
+		return truncate(clean(raw), TITLE_MAX_LENGTH);
 	}
 
-	// 화면 링크로 쓰므로 https 주소만 남긴다
-	private static String httpsUrl(JsonNode node) {
-		String url = node.asText("");
-		return url.startsWith("https://") ? url : null;
+	// GitHub 아이디는 제어·서식 글자를 정리하고 39자까지. 비었으면 잘못된 본문 (S2-C02)
+	static String login(JsonNode node) {
+		String login = truncate(clean(node.asText("")), LOGIN_MAX_LENGTH);
+		if (login.isEmpty()) {
+			throw new IllegalArgumentException("필수 값 없음");
+		}
+		return login;
+	}
+
+	// 화면 링크는 연결한 레포의 그 이슈 주소(https://github.com/{레포}/issues/{번호}, 대소문자 무시)만 남긴다 (S2-C03)
+	static String issueUrl(String raw, String repo, long number) {
+		String expected = ISSUE_URL_PREFIX + repo + "/issues/" + number;
+		return raw != null && raw.equalsIgnoreCase(expected) ? raw : null;
+	}
+
+	// 줄바꿈·탭은 빈 칸으로, 그 밖의 제어 문자(Cc)·서식 문자(Cf, 방향 바꾸기·제로폭)·줄/문단 구분자는 지우고 빈 칸을 하나로 모은다
+	static String clean(String raw) {
+		StringBuilder out = new StringBuilder(Math.min(raw.length(), 4 * CONTENT_MAX_LENGTH));
+		boolean space = false;
+		for (int i = 0; i < raw.length() && out.length() < 4 * CONTENT_MAX_LENGTH;) {
+			int cp = raw.codePointAt(i);
+			i += Character.charCount(cp);
+			int type = Character.getType(cp);
+			if (Character.isWhitespace(cp) || Character.isSpaceChar(cp)) {
+				space = true;
+				continue;
+			}
+			if (type == Character.CONTROL || type == Character.FORMAT || type == Character.LINE_SEPARATOR
+					|| type == Character.PARAGRAPH_SEPARATOR) {
+				continue;
+			}
+			if (space && !out.isEmpty()) {
+				out.append(' ');
+			}
+			space = false;
+			out.appendCodePoint(cp);
+		}
+		return out.toString();
+	}
+
+	static String truncate(String value, int maxLength) {
+		if (value.codePointCount(0, value.length()) <= maxLength) {
+			return value;
+		}
+		return value.substring(0, value.offsetByCodePoints(0, maxLength));
 	}
 
 	// 제목 끝 글자의 받침으로 을/를을 고른다. 한글·숫자가 아니면 을(를)
@@ -134,14 +178,6 @@ public final class GithubEventParser {
 			return "013678".indexOf(last) >= 0 ? "을" : "를";
 		}
 		return "을(를)";
-	}
-
-	private static String requiredText(JsonNode node) {
-		String value = node.asText("");
-		if (value.isBlank()) {
-			throw new IllegalArgumentException("필수 값 없음");
-		}
-		return value;
 	}
 
 }

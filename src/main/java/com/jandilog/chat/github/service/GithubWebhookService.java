@@ -1,6 +1,7 @@
 package com.jandilog.chat.github.service;
 
 import java.io.IOException;
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
@@ -77,14 +78,16 @@ public class GithubWebhookService {
 		if (deliveryId == null || !DELIVERY_ID.matcher(deliveryId).matches()) {
 			return HttpStatus.BAD_REQUEST;
 		}
-		if (!deliveryGuard.claim(deliveryId)) {
+		// 대소문자만 바꾼 같은 전달 id로 한 번 더 올리지 못하게 소문자로 맞춘다 (S2-C06)
+		String delivery = deliveryId.toLowerCase(Locale.ROOT);
+		if (!deliveryGuard.claim(delivery)) {
 			// 이미 받은 전달: GitHub가 다시 보내지 않게 성공으로 답한다
 			return HttpStatus.OK;
 		}
 		try {
 			post(link, accepted.event());
 		} catch (RuntimeException e) {
-			deliveryGuard.release(deliveryId);
+			deliveryGuard.release(delivery);
 			throw e;
 		}
 		return HttpStatus.OK;
