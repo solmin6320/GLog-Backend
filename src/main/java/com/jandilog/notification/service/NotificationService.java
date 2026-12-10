@@ -6,6 +6,7 @@ import static org.springframework.data.mongodb.core.query.Query.query;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -131,6 +132,13 @@ public class NotificationService {
 			markRead(where("memberId").is(memberId).and("_id").in(objectIds).and("readAt").is(null));
 		}
 		return unreadCount(memberId);
+	}
+
+	// 팀을 나간(탈퇴·추방·팀 삭제) 회원의 그 팀 알림을 읽음으로. 볼 수 없는 알림이 안 읽은 수에 남지 않게 한다 (S2-C08)
+	public void markTeamRead(long teamId, Collection<Long> memberIds) {
+		if (!memberIds.isEmpty()) {
+			markRead(where("memberId").in(memberIds).and("teamId").is(teamId).and("readAt").is(null));
+		}
 	}
 
 	public long markAllRead(long memberId) {
