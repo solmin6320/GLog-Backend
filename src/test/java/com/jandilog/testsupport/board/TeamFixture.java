@@ -70,6 +70,7 @@ public class TeamFixture {
 		for (Long id : teamIds) {
 			jdbc.update("delete from team_invitation where team_id = ?", id);
 			jdbc.update("delete from team_member where team_id = ?", id);
+			jdbc.update("delete from chat_channel where team_id = ?", id);
 			jdbc.update("delete from team where id = ?", id);
 		}
 		teamIds.clear();

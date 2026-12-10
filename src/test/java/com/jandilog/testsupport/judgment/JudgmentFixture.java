@@ -193,6 +193,7 @@ public class JudgmentFixture {
 		for (Long teamId : teams) {
 			jdbc.update("delete from judgment_team where team_id = ?", teamId);
 			jdbc.update("delete from warning_team where team_id = ?", teamId);
+			jdbc.update("delete from chat_channel where team_id = ?", teamId);
 			jdbc.update("delete from team where id = ?", teamId);
 		}
 		for (Long memberId : members) {
