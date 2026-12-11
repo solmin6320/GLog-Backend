@@ -1,0 +1,141 @@
+name: CD
+
+# main 푸시의 CI가 성공하면 운영 EC2에 배포한다. Actions 화면에서 손으로도 돌릴 수 있다
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 배포는 한 번에 하나만, 진행 중인 배포는 끊지 않는다
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      (github.event_name == 'workflow_run'
+        && github.event.workflow_run.conclusion == 'success'
+        && github.event.workflow_run.event == 'push'
+        && github.event.workflow_run.head_branch == 'main'
+        && github.event.workflow_run.head_repository.full_name == github.repository)
+      || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # AWS 역할 신뢰 조건이 이 환경 이름에 묶여 있다
+    environment: production
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      APP_IMAGE: ghcr.io/solmin6320/glog-backend
+      CADDY_IMAGE: ghcr.io/solmin6320/glog-caddy
+      AWS_REGION: ap-northeast-2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 앱 이미지 빌드·푸시
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.APP_IMAGE }}:${{ env.SHA }}
+            ${{ env.APP_IMAGE }}:latest
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha,scope=app
+          cache-to: type=gha,mode=max,scope=app
+
+      - name: Caddy 이미지 빌드·푸시
+        uses: docker/build-push-action@v6
+        with:
+          context: deploy/caddy
+          push: true
+          tags: |
+            ${{ env.CADDY_IMAGE }}:${{ env.SHA }}
+            ${{ env.CADDY_IMAGE }}:latest
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha,scope=caddy
+          cache-to: type=gha,mode=max,scope=caddy
+
+      # 저장한 AWS 키 없이 OIDC로 배포 전용 역할을 받는다
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: EC2에 배포 (SSM)
+        env:
+          INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+        run: |
+          set -euo pipefail
+          # EC2에서 돌 스크립트: 저장소를 이 커밋으로 맞추고 이미지를 받아 교체한다
+          script=$(cat <<EOF
+          set -euo pipefail
+          cd /home/ubuntu/GLog-Backend
+          runuser -u ubuntu -- git fetch --quiet origin main
+          runuser -u ubuntu -- git checkout --quiet main
+          runuser -u ubuntu -- git merge --quiet --ff-only ${SHA}
+          export IMAGE_TAG=${SHA}
+          docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env pull app caddy
+          docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env up -d --no-build
+          docker image prune -f
+          EOF
+          )
+          params=$(jq -n --arg s "$script" '{commands: [$s], executionTimeout: ["1200"]}')
+          command_id=$(aws ssm send-command \
+            --instance-ids "$INSTANCE_ID" \
+            --document-name AWS-RunShellScript \
+            --comment "deploy ${SHA:0:12}" \
+            --parameters "$params" \
+            --query Command.CommandId --output text)
+          echo "SSM 명령 $command_id"
+          # 끝날 때까지 5초마다 확인한다 (최대 20분)
+          status=Pending
+          for _ in $(seq 1 240); do
+            sleep 5
+            status=$(aws ssm get-command-invocation --command-id "$command_id" --instance-id "$INSTANCE_ID" \
+              --query Status --output text 2>/dev/null || echo Pending)
+            case "$status" in
+              Pending|InProgress|Delayed) continue ;;
+              *) break ;;
+            esac
+          done
+          aws ssm get-command-invocation --command-id "$command_id" --instance-id "$INSTANCE_ID" \
+            --query '[StandardOutputContent, StandardErrorContent]' --output text || true
+          if [ "$status" != "Success" ]; then
+            echo "배포 실패: $status"
+            exit 1
+          fi
+
+      - name: 헬스체크
+        env:
+          DOMAIN: ${{ vars.DEPLOY_DOMAIN }}
+        run: |
+          # 앱 기동(약 20초)을 기다리며 최대 3분 확인한다
+          for _ in $(seq 1 36); do
+            if curl -fsS --max-time 5 "https://${DOMAIN}/actuator/health" | grep -q '"UP"'; then
+              echo "배포 완료: ${SHA}"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "헬스체크 실패. EC2에서 docker compose logs app으로 원인을 본다"
+          exit 1
