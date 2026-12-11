@@ -173,6 +173,22 @@ class GithubWebhookIntegrationTest extends ChatNotifyIntegrationTest {
 	}
 
 	@Test
+	void 연결_id의_다른_표기는_없는_연결이다() {
+		Linked linked = linked();
+		byte[] body = issuesBody("opened", REPO, 1, "x").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+		String signature = "sha256=" + GithubSignatureVerifier.sign(SECRET, body);
+
+		// 앞 0·+ 기호로 같은 연결에 닿지 않는다 (S2-C14·C-16)
+		for (String path : List.of("0" + linked.linkId(), "00" + linked.linkId(), "+" + linked.linkId(), "0")) {
+			assertThat(webhook("/webhooks/github/" + path, headers("issues", delivery(), signature), body).status())
+					.as(path).isEqualTo(404);
+		}
+		assertThat(messagesIn(linked.channelId())).isEmpty();
+		assertThat(webhook("/webhooks/github/" + linked.linkId(), headers("issues", delivery(), signature), body)
+				.status()).isEqualTo(200);
+	}
+
+	@Test
 	void 팀이_삭제됐으면_404() {
 		Linked linked = linked();
 		jdbc.update("update team set deleted_at = now() where id = ?", linked.team().id());

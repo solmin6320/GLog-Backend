@@ -1,10 +1,20 @@
 package com.jandilog.chat.github;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.jandilog.common.exception.ErrorCode;
@@ -26,6 +36,9 @@ class TeamRepoLinkIntegrationTest extends ChatNotifyIntegrationTest {
 	private static final String UNLINK = "mutation($linkId: ID!) { unlinkTeamRepo(linkId: $linkId) }";
 	private static final String REGENERATE = "mutation($linkId: ID!) { regenerateTeamRepoSecret(linkId: $linkId) { %s } }"
 			.formatted(FIELDS);
+
+	@Autowired
+	private PlatformTransactionManager transactionManager;
 
 	private GraphQlResponse link(long memberId, long teamId, String repo, long channelId) {
 		return gql(memberId, LINK, Map.of("teamId", teamId, "repo", repo, "channelId", channelId));
@@ -98,6 +111,49 @@ class TeamRepoLinkIntegrationTest extends ChatNotifyIntegrationTest {
 		assertThat(webhook(linkId, "issues", newSecret, newDeliveryId(), body).status()).isEqualTo(200);
 		assertThat(gql(leader, LIST, Map.of("teamId", team.id())).data().path("teamRepoLinks").path(0)
 				.path("webhookSecret").asText()).isEqualTo(newSecret);
+	}
+
+	@Test
+	void 재발급은_연결_행을_잠근_뒤_읽어_동시에_바뀐_값을_덮어쓰지_않는다() throws Exception {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		long linkId = link(leader, team.id(), "Owner/Repo", channel(team.id(), "이슈")).data().path("linkTeamRepo")
+				.path("id").asLong();
+		long otherChannel = channel(team.id(), "다른");
+		CountDownLatch locked = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		ExecutorService pool = Executors.newFixedThreadPool(2);
+		try {
+			// 다른 트랜잭션이 연결 행을 바꾸고 잠근 동안 재발급은 읽기 전에 기다린다 (C-17)
+			Future<?> holder = pool.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(tx -> {
+				jdbc.update("update team_repo_link set channel_id = ? where id = ?", otherChannel, linkId);
+				locked.countDown();
+				try {
+					release.await(30, TimeUnit.SECONDS);
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+				}
+			}));
+			assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+			Future<GraphQlResponse> regenerated = pool.submit(() -> gql(leader, REGENERATE, Map.of("linkId", linkId)));
+
+			assertThatThrownBy(() -> regenerated.get(700, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+			release.countDown();
+			holder.get(10, TimeUnit.SECONDS);
+			GraphQlResponse response = regenerated.get(10, TimeUnit.SECONDS);
+
+			assertGraphQlOk(response);
+			JsonNode regeneratedLink = response.data().path("regenerateTeamRepoSecret");
+			assertThat(jdbc.queryForObject("select webhook_secret from team_repo_link where id = ?", String.class,
+					linkId)).isEqualTo(regeneratedLink.path("webhookSecret").asText());
+			// 잠그지 않고 먼저 읽으면 옛 채널로 응답하고 저장도 옛 채널로 되돌렸다
+			assertThat(regeneratedLink.path("channel").path("id").asLong()).isEqualTo(otherChannel);
+			assertThat(jdbc.queryForObject("select channel_id from team_repo_link where id = ?", Long.class, linkId))
+					.isEqualTo(otherChannel);
+		} finally {
+			release.countDown();
+			pool.shutdownNow();
+		}
 	}
 
 	@Test

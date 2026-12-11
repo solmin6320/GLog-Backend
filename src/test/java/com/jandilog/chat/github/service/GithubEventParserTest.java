@@ -206,6 +206,18 @@ class GithubEventParserTest {
 		assertThat(issueUrlOf("http://github.com/Owner/Repo/issues/12")).isNull();
 	}
 
+	@Test
+	void 비ASCII_글자가_섞인_이슈_주소는_버린다() {
+		// 터키어 ı·İ, 긴 s(ſ)는 equalsIgnoreCase로 i·s와 같게 보였다 (S2-C13)
+		assertThat(issueUrlOf("https://g\u0131thub.com/Owner/Repo/issues/12")).isNull();
+		assertThat(issueUrlOf("https://g\u0130thub.com/Owner/Repo/issues/12")).isNull();
+		assertThat(issueUrlOf("https://github.com/Owner/Repo/\u0131ssues/12")).isNull();
+		assertThat(issueUrlOf("http\u017F://github.com/Owner/Repo/issues/12")).isNull();
+		assertThat(issueUrlOf("https://github.com/Owner/Repo/issues/\uFF11\uFF12")).isNull();
+		assertThat(GithubEventParser.issueUrl("https://github.com/Owner/Repo/issues/12", "Owner/Repo", 12))
+				.isEqualTo("https://github.com/Owner/Repo/issues/12");
+	}
+
 	private static String issueUrlOf(String url) {
 		ObjectNode payload = issues("opened", "x");
 		((ObjectNode) payload.get("issue")).put("html_url", url);
