@@ -8,6 +8,7 @@ import java.util.Set;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,12 +30,15 @@ public class MemberService {
 
 	private final MemberRepository memberRepository;
 	private final Clock clock;
+	private final ApplicationEventPublisher eventPublisher;
 	// ADMIN_GITHUB_IDS에 적힌 GitHub 숫자 id. 비어 있으면 아무도 승격되지 않는다
 	private final Set<Long> adminGithubIds;
 
-	public MemberService(MemberRepository memberRepository, Clock clock, AdminProperties adminProperties) {
+	public MemberService(MemberRepository memberRepository, Clock clock, AdminProperties adminProperties,
+			ApplicationEventPublisher eventPublisher) {
 		this.memberRepository = memberRepository;
 		this.clock = clock;
+		this.eventPublisher = eventPublisher;
 		this.adminGithubIds = adminProperties.githubIdSet();
 	}
 
@@ -62,6 +66,8 @@ public class MemberService {
 			return created;
 		}
 		member.syncGithubProfile(githubLogin, nickname, profileImageUrl);
+		// 커밋 뒤 아이디 불일치 보류 재판정 (Q-S06)
+		eventPublisher.publishEvent(new MemberLoggedInEvent(member.getId()));
 		if (listedAdmin && member.getStatus() != MemberStatus.REJECTED
 				&& !(member.getStatus() == MemberStatus.ACTIVE && member.getRole() == MemberRole.ADMIN)) {
 			return promoteToAdmin(member);

@@ -37,6 +37,10 @@ public interface WeeklyJudgmentRepository extends JpaRepository<WeeklyJudgment, 
 	List<WeeklyJudgment> findManualHolds(@Param("hold") JudgmentStatus hold, @Param("mismatch") HoldReason mismatch,
 			@Param("maxRetries") int maxRetries);
 
+	// 한 회원의 사유별 보류 가운데 기준 주 이후, 오래된 주부터. 재로그인 재판정 대상이다 (Q-S06)
+	List<WeeklyJudgment> findByMemberIdAndStatusAndHoldReasonAndWeekStartGreaterThanEqualOrderByWeekStartAsc(
+			long memberId, JudgmentStatus status, HoldReason holdReason, LocalDate weekStart);
+
 	// 판정 이력이 있는 가장 이른 주차 월요일. 빈 판정 채우기가 이보다 앞 주로 가지 않는다 (Q-16)
 	@Query("select min(j.weekStart) from WeeklyJudgment j")
 	Optional<LocalDate> findEarliestWeekStart();
