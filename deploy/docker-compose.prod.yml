@@ -1,5 +1,7 @@
 # 운영 EC2 구성: 앱과 Caddy만 둔다. DB는 RDS PostgreSQL·ElastiCache Valkey·MongoDB Atlas(모두 서울)를 쓴다
-# 실행(저장소 루트에서): docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env up -d --build
+# 배포는 CD(.github/workflows/cd.yml)가 한다: GHCR 이미지를 받아 IMAGE_TAG(커밋 SHA)로 띄운다
+# 손으로 다시 띄울 때(저장소 루트에서): IMAGE_TAG=$(git rev-parse HEAD) docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env up -d
+# EC2에서 직접 빌드할 때: 위 명령 끝에 --build
 # 보안 그룹은 SSH(관리자 IP)·80·443만 연다. 앱 8080은 호스트에 열지 않고 Caddy만 붙는다
 name: jandilog
 
@@ -8,7 +10,7 @@ services:
     build:
       context: ..
       dockerfile: Dockerfile
-    image: jandilog-backend:latest
+    image: ghcr.io/solmin6320/glog-backend:${IMAGE_TAG:-latest}
     restart: unless-stopped
     env_file: .env
     environment:
@@ -29,7 +31,7 @@ services:
   caddy:
     build:
       context: ./caddy
-    image: jandilog-caddy:latest
+    image: ghcr.io/solmin6320/glog-caddy:${IMAGE_TAG:-latest}
     restart: unless-stopped
     depends_on:
       - app
