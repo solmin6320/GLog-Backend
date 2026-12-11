@@ -1,6 +1,7 @@
 package com.jandilog.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import java.io.IOException;
@@ -368,7 +369,48 @@ class ChatStompIntegrationTest extends ChatIntegrationTest {
 		client.awaitClosed();
 	}
 
+	@Test
+	void SUBSCRIBE를_1분에_200번_넘게_보내면_연결이_닫힌다() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		String topic = ChatRealtimePublisher.teamChannelsTopic(team.id());
+		RawClient client = rawConnected(leader);
+		StringBuilder pairs = new StringBuilder();
+		// 199번 + 아래 알림 큐 구독 1번 = 200번
+		for (int i = 0; i < 199; i++) {
+			pairs.append("SUBSCRIBE\nid:z\ndestination:").append(topic).append("\n\n\0UNSUBSCRIBE\nid:z\n\n\0");
+		}
+		// 받는 메시지 16KB 상한 아래로 나눠 보낸다
+		int half = pairs.length() / 2;
+		int cut = pairs.indexOf("SUBSCRIBE", half);
+		client.send(pairs.substring(0, cut));
+		client.send(pairs.substring(cut));
+		client.send("SUBSCRIBE\nid:n\ndestination:/user/queue/notifications\n\n\0");
+		client.awaitUserMessage(publisher, leader);
+		assertThat(client.closed).isFalse();
+		client.send("UNSUBSCRIBE\nid:n\n\n\0");
+
+		client.send("SUBSCRIBE\nid:z\ndestination:" + topic + "\n\n\0");
+
+		client.awaitClosed();
+	}
+
 	// ----- 동시 연결 상한 (C-02, S2-C05) -----
+
+	@Test
+	void 같은_IP의_연결은_20개까지이고_다른_IP는_따로_센다() {
+		// 테스트 서버에는 루프백으로 붙어 X-Forwarded-For 맨 뒤 값을 접속 IP로 본다
+		for (int i = 0; i < 20; i++) {
+			raw("198.51.100.77");
+		}
+		await().atMost(WAIT).until(() -> sessionRegistry.openSessionCountOfIp("198.51.100.77") == 20);
+
+		assertThatThrownBy(() -> raw("198.51.100.77")).isInstanceOf(IllegalStateException.class);
+		// 앞쪽 값을 바꿔도 맨 뒤 값으로 센다
+		assertThatThrownBy(() -> raw("10.1.1.1, 198.51.100.77")).isInstanceOf(IllegalStateException.class);
+		Client other = connect(bearerFor(member()), forwardedFor("198.51.100.78"));
+		assertThat(other.awaitConnected()).isTrue();
+	}
 
 	@Test
 	void 회원당_연결이_10개를_넘으면_가장_오래된_연결을_닫는다() {
@@ -448,11 +490,15 @@ class ChatStompIntegrationTest extends ChatIntegrationTest {
 
 	// 원시 STOMP 프레임을 보내는 웹소켓 클라이언트
 	private RawClient raw() {
+		return raw(null);
+	}
+
+	private RawClient raw(String forwardedFor) {
 		RawClient client = new RawClient();
 		rawClients.add(client);
 		try {
 			client.session = new StandardWebSocketClient()
-					.execute(client, new WebSocketHttpHeaders(), URI.create("ws://localhost:" + port + "/ws"))
+					.execute(client, forwardedFor(forwardedFor), URI.create("ws://localhost:" + port + "/ws"))
 					.get(10, TimeUnit.SECONDS);
 		} catch (Exception e) {
 			throw new IllegalStateException(e);
@@ -518,6 +564,14 @@ class ChatStompIntegrationTest extends ChatIntegrationTest {
 			}
 		}
 
+	}
+
+	private static WebSocketHttpHeaders forwardedFor(String value) {
+		WebSocketHttpHeaders headers = new WebSocketHttpHeaders();
+		if (value != null) {
+			headers.add("X-Forwarded-For", value);
+		}
+		return headers;
 	}
 
 	private Client connected(long memberId) {
