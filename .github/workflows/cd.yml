@@ -87,8 +87,9 @@ jobs:
         run: |
           set -euo pipefail
           # EC2에서 돌 스크립트: 저장소를 이 커밋으로 맞추고 이미지를 받아 교체한다
+          # SSM은 sh(dash)로 돌리므로 pipefail을 쓰지 않는다
           script=$(cat <<EOF
-          set -euo pipefail
+          set -eu
           cd /home/ubuntu/GLog-Backend
           runuser -u ubuntu -- git fetch --quiet origin main
           runuser -u ubuntu -- git checkout --quiet main
