@@ -53,9 +53,16 @@ public class ChatChannel {
 	public static String keyOf(String name) {
 		String normalized = Normalizer.normalize(name, Normalizer.Form.NFKC);
 		StringBuilder key = new StringBuilder(normalized.length());
-		normalized.codePoints().filter(codePoint -> !InputRules.isInvisibleChar(codePoint))
+		normalized.codePoints().filter(codePoint -> !InputRules.isInvisibleChar(codePoint) && !isIgnorableInKey(codePoint))
 				.forEach(key::appendCodePoint);
 		return key.toString().toLowerCase(Locale.ROOT);
+	}
+
+	// 키에서 지우는 글자: 서식 문자 Cf(방향 제어·태그 문자·U+2061~2064·U+180E 등), 결합 문자 무시 기호 CGJ(U+034F),
+	// 변형 선택자(U+FE00~FE0F, U+E0100~E01EF) (C-06, S2-C17)
+	static boolean isIgnorableInKey(int codePoint) {
+		return Character.getType(codePoint) == Character.FORMAT || codePoint == 0x034F
+				|| (codePoint >= 0xFE00 && codePoint <= 0xFE0F) || (codePoint >= 0xE0100 && codePoint <= 0xE01EF);
 	}
 
 	public void rename(String name) {

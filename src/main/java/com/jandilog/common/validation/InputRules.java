@@ -83,9 +83,9 @@ public final class InputRules {
 		return codePoint == 0x3164 || codePoint == 0x115F || codePoint == 0x1160 || codePoint == 0xFFA0;
 	}
 
-	// 제어 문자(U+0000~U+001F)가 있는가. allowLineBreakAndTab이면 줄바꿈(LF·CR)과 탭은 뺀다 (C-07)
+	// 제어 문자(U+0000~U+001F, DEL·C1 U+007F~U+009F)가 있는가. allowLineBreakAndTab이면 줄바꿈(LF·CR)과 탭은 뺀다 (C-07, S2-C17)
 	public static boolean hasControlChar(String value, boolean allowLineBreakAndTab) {
-		return value.chars().anyMatch(c -> c < 0x20
+		return value.chars().anyMatch(c -> (c < 0x20 || (c >= 0x7F && c <= 0x9F))
 				&& !(allowLineBreakAndTab && (c == '\n' || c == '\r' || c == '\t')));
 	}
 
