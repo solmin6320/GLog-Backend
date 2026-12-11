@@ -9,7 +9,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-// V6 team_repo_link 매핑 (DB명세서 1-20). 웹훅 비밀값은 평문 (2026-12-10 사용자 결정)
+// V6 team_repo_link 매핑 (DB명세서 1-20). 웹훅 비밀값은 평문, 팀장이 재발급할 수 있다 (2026-12-10 사용자 결정)
 @Entity
 @Table(name = "team_repo_link")
 public class TeamRepoLink {
@@ -27,7 +27,7 @@ public class TeamRepoLink {
 	@Column(name = "repo_full_name", nullable = false, length = 140, updatable = false)
 	private String repoFullName;
 
-	@Column(name = "webhook_secret", nullable = false, length = 64, updatable = false)
+	@Column(name = "webhook_secret", nullable = false, length = 64)
 	private String webhookSecret;
 
 	@Column(name = "created_by", nullable = false, updatable = false)
@@ -53,6 +53,11 @@ public class TeamRepoLink {
 
 	public void changeChannel(long channelId) {
 		this.channelId = channelId;
+	}
+
+	// 비밀값을 바꾼다. 옛 값으로 서명한 웹훅은 바로 401이 된다
+	public void regenerateSecret(String webhookSecret) {
+		this.webhookSecret = webhookSecret;
 	}
 
 	public Long getId() {

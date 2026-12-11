@@ -44,6 +44,8 @@ jandilog:
   auth:
     # https 여부는 ProdProfileValidator가 기동 때 검사한다
     web-base-url: ${WEB_BASE_URL}
+  github-webhook:
+    public-base-url: ${BACKEND_BASE_URL}
 
 # 헬스체크만 노출한다. 상세 정보와 Redis 항목은 제외
 management:

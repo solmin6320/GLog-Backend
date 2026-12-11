@@ -1,0 +1,239 @@
+package com.jandilog.notification.service;
+
+import static org.springframework.data.mongodb.core.query.Criteria.where;
+import static org.springframework.data.mongodb.core.query.Query.query;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import org.bson.types.ObjectId;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
+import org.springframework.stereotype.Service;
+
+import com.jandilog.chat.domain.ChatChannel;
+import com.jandilog.chat.domain.ChatChannelMute;
+import com.jandilog.chat.repository.ChatChannelMuteRepository;
+import com.jandilog.chat.repository.ChatChannelRepository;
+import com.jandilog.chat.service.ChatMessageCreatedEvent;
+import com.jandilog.common.exception.ApiException;
+import com.jandilog.common.exception.ErrorCode;
+import com.jandilog.common.pagination.CursorCodec;
+import com.jandilog.common.pagination.CursorPage;
+import com.jandilog.common.pagination.PageSlice;
+import com.jandilog.common.time.KstFormats;
+import com.jandilog.notification.domain.Notification;
+import com.jandilog.notification.domain.NotificationType;
+import com.jandilog.notification.dto.NotificationPush;
+import com.jandilog.notification.dto.NotificationResponse;
+import com.jandilog.team.domain.Team;
+import com.jandilog.team.domain.TeamMember;
+import com.jandilog.team.repository.TeamMemberRepository;
+import com.jandilog.team.repository.TeamRepository;
+
+// 사이트 안 알림 만들기·목록·읽음 (기능명세서 12장, DB명세서 3-4)
+@Service
+public class NotificationService {
+
+	static final int PREVIEW_MAX_LENGTH = 100;
+	// 한 번에 읽음 처리할 수 있는 알림 수
+	static final int MARK_READ_MAX_IDS = 100;
+
+	private final MongoTemplate mongo;
+	private final TeamMemberRepository teamMemberRepository;
+	private final TeamRepository teamRepository;
+	private final ChatChannelRepository channelRepository;
+	private final ChatChannelMuteRepository muteRepository;
+	private final Clock clock;
+
+	public NotificationService(MongoTemplate mongo, TeamMemberRepository teamMemberRepository,
+			TeamRepository teamRepository, ChatChannelRepository channelRepository,
+			ChatChannelMuteRepository muteRepository, Clock clock) {
+		this.mongo = mongo;
+		this.teamMemberRepository = teamMemberRepository;
+		this.teamRepository = teamRepository;
+		this.channelRepository = channelRepository;
+		this.muteRepository = muteRepository;
+		this.clock = clock;
+	}
+
+	// 메시지 하나로 알림을 만든다. 받는 사람이 없으면 빈 목록
+	public List<Notification> createFor(ChatMessageCreatedEvent notice) {
+		List<Long> members = teamMemberRepository.findByTeamIdAndLeftAtIsNullOrderByJoinedAtAscIdAsc(notice.teamId())
+				.stream().map(TeamMember::getMemberId).toList();
+		if (members.isEmpty()) {
+			return List.of();
+		}
+		Map<Long, NotificationType> targets = NotificationTargets.decide(notice, members,
+				mutedMembers(notice.channelId()));
+		if (targets.isEmpty()) {
+			return List.of();
+		}
+		Instant now = clock.instant();
+		ObjectId messageId = new ObjectId(notice.messageId());
+		ObjectId parentId = notice.parentId() == null ? null : new ObjectId(notice.parentId());
+		String preview = preview(notice.preview());
+		List<Notification> created = new ArrayList<>();
+		targets.forEach((memberId, type) -> created.add(Notification.create(memberId, type, notice.teamId(),
+				notice.channelId(), messageId, parentId, notice.authorId(), preview, now)));
+		List<Notification> saved = new ArrayList<>(mongo.insertAll(created));
+		// 받는 사람을 고른 뒤 팀을 나간 회원의 알림은 읽음으로 바꾸고 보내지 않는다.
+		// 나가기 정리(커밋 뒤 markTeamRead)가 저장보다 먼저 끝난 경합에서 볼 수 없는 안 읽은 알림이 남던 문제 (S2-C08)
+		Set<Long> stillMembers = currentMembers(notice.teamId());
+		List<Long> left = targets.keySet().stream().filter(memberId -> !stillMembers.contains(memberId)).toList();
+		if (!left.isEmpty()) {
+			markTeamRead(notice.teamId(), left);
+			saved.removeIf(n -> left.contains(n.getMemberId()));
+		}
+		return saved;
+	}
+
+	private Set<Long> currentMembers(long teamId) {
+		return teamMemberRepository.findByTeamIdAndLeftAtIsNullOrderByJoinedAtAscIdAsc(teamId).stream()
+				.map(TeamMember::getMemberId).collect(Collectors.toSet());
+	}
+
+	// 내 알림 목록. 최신순 커서 20개
+	public CursorPage<NotificationResponse> findPage(long memberId, String cursor) {
+		Criteria criteria = where("memberId").is(memberId);
+		String before = CursorCodec.decode(cursor);
+		if (before != null) {
+			criteria = criteria.and("_id").lt(objectId(before));
+		}
+		List<Notification> fetched = mongo.find(query(criteria).with(Sort.by(Sort.Direction.DESC, "_id"))
+				.limit(CursorCodec.PAGE_SIZE + 1), Notification.class);
+		PageSlice<Notification> slice = PageSlice.of(fetched, n -> CursorCodec.encode(n.getId().toHexString()));
+		Set<Long> myTeams = teamMemberRepository.findByMemberIdAndLeftAtIsNullOrderByJoinedAtAscIdAsc(memberId)
+				.stream().map(TeamMember::getTeamId).collect(Collectors.toSet());
+		List<Notification> visible = slice.rows().stream().filter(n -> myTeams.contains(n.getTeamId())).toList();
+		Map<Long, String> teamNames = teamNames(
+				visible.stream().map(Notification::getTeamId).collect(Collectors.toSet()));
+		Map<Long, String> channelNames = channelNames(
+				visible.stream().map(Notification::getChannelId).collect(Collectors.toSet()));
+		List<NotificationResponse> items = slice.rows().stream()
+				.map(n -> myTeams.contains(n.getTeamId())
+						? toResponse(n, teamNames.get(n.getTeamId()), channelNames.get(n.getChannelId()))
+						: hidden(n))
+				.toList();
+		return new CursorPage<>(items, slice.nextCursor());
+	}
+
+	public long unreadCount(long memberId) {
+		return mongo.count(query(where("memberId").is(memberId).and("readAt").is(null)), Notification.class);
+	}
+
+	// 내 알림 중 고른 것을 읽음으로. 남의 알림 id는 건너뛴다. 남은 안 읽은 수를 돌려준다
+	public long markRead(long memberId, List<String> ids) {
+		if (ids == null || ids.size() > MARK_READ_MAX_IDS) {
+			throw new ApiException(ErrorCode.INVALID_INPUT);
+		}
+		Set<ObjectId> objectIds = new HashSet<>();
+		for (String id : ids) {
+			objectIds.add(objectId(id));
+		}
+		if (!objectIds.isEmpty()) {
+			markRead(where("memberId").is(memberId).and("_id").in(objectIds).and("readAt").is(null));
+		}
+		return unreadCount(memberId);
+	}
+
+	// 팀을 나간(탈퇴·추방·팀 삭제) 회원의 그 팀 알림을 읽음으로. 볼 수 없는 알림이 안 읽은 수에 남지 않게 한다 (S2-C08)
+	public void markTeamRead(long teamId, Collection<Long> memberIds) {
+		if (!memberIds.isEmpty()) {
+			markRead(where("memberId").in(memberIds).and("teamId").is(teamId).and("readAt").is(null));
+		}
+	}
+
+	public long markAllRead(long memberId) {
+		markRead(where("memberId").is(memberId).and("readAt").is(null));
+		return unreadCount(memberId);
+	}
+
+	// 한 메시지로 새로 만든 알림을 받는 사람(지금 팀원)에게 보낼 모양으로. 팀·채널은 모두 같다
+	public Map<Long, NotificationPush> toPushes(List<Notification> created) {
+		Map<Long, NotificationPush> pushes = new LinkedHashMap<>();
+		if (created.isEmpty()) {
+			return pushes;
+		}
+		Notification first = created.get(0);
+		String teamName = teamNames(Set.of(first.getTeamId())).get(first.getTeamId());
+		String channelName = channelNames(Set.of(first.getChannelId())).get(first.getChannelId());
+		for (Notification n : created) {
+			pushes.put(n.getMemberId(),
+					new NotificationPush(toResponse(n, teamName, channelName), unreadCount(n.getMemberId())));
+		}
+		return pushes;
+	}
+
+	private void markRead(Criteria criteria) {
+		mongo.updateMulti(new Query(criteria), new Update().set("readAt", clock.instant()), Notification.class);
+	}
+
+	// 채널 알림을 끈 회원 (DB명세서 1-19)
+	private Set<Long> mutedMembers(long channelId) {
+		return muteRepository.findByChannelId(channelId).stream().map(ChatChannelMute::getMemberId)
+				.collect(Collectors.toSet());
+	}
+
+	private Map<Long, String> teamNames(Set<Long> teamIds) {
+		if (teamIds.isEmpty()) {
+			return Map.of();
+		}
+		return teamRepository.findByIdIn(teamIds).stream()
+				.collect(Collectors.toMap(Team::getId, Team::getName, (a, b) -> a));
+	}
+
+	// 지운 채널의 알림이면 채널 이름이 null
+	private Map<Long, String> channelNames(Set<Long> channelIds) {
+		if (channelIds.isEmpty()) {
+			return Map.of();
+		}
+		return channelRepository.findAllById(channelIds).stream()
+				.collect(Collectors.toMap(ChatChannel::getId, ChatChannel::getName, (a, b) -> a));
+	}
+
+	private static NotificationResponse toResponse(Notification n, String teamName, String channelName) {
+		return new NotificationResponse(n.getId().toHexString(), n.getType(), true, n.getTeamId(), teamName,
+				n.getChannelId(), channelName, hex(n.getMessageId()), hex(n.getParentId()), n.getActorId(), n.getPreview(),
+				KstFormats.of(n.getCreatedAt()), n.getReadAt() != null);
+	}
+
+	// 지금 그 팀원이 아니면 내용 대신 볼 수 없는 알림으로
+	private static NotificationResponse hidden(Notification n) {
+		return new NotificationResponse(n.getId().toHexString(), n.getType(), false, null, null, null, null, null,
+				null, null, null, KstFormats.of(n.getCreatedAt()), n.getReadAt() != null);
+	}
+
+	static String preview(String raw) {
+		if (raw == null) {
+			return "";
+		}
+		if (raw.codePointCount(0, raw.length()) <= PREVIEW_MAX_LENGTH) {
+			return raw;
+		}
+		return raw.substring(0, raw.offsetByCodePoints(0, PREVIEW_MAX_LENGTH));
+	}
+
+	private static ObjectId objectId(String raw) {
+		if (raw == null || !ObjectId.isValid(raw.strip())) {
+			throw new ApiException(ErrorCode.INVALID_INPUT);
+		}
+		return new ObjectId(raw.strip());
+	}
+
+	private static String hex(ObjectId id) {
+		return id == null ? null : id.toHexString();
+	}
+
+}

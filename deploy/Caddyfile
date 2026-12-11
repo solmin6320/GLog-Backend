@@ -26,9 +26,15 @@
 	request_body @graphql {
 		max_size 256KB
 	}
+	# GitHub 웹훅 본문 1MB 상한 (기능명세서 12장, 앱 쪽도 1MB)
+	@github_webhook path /webhooks/github/*
+	request_body @github_webhook {
+		max_size 1MB
+	}
 	# 그 밖의 경로는 본문을 받는 앱 기능이 없어 4KB. /graphql;x=1 같은 변형도 여기로 온다(빈도 제한 없음, S2-11)
+	# /ws 웹소켓은 업그레이드 요청(GET)에 본문이 없어 여기에 든다
 	# 채팅 이미지 업로드(10MB, S3)가 생기면 그 경로 상한은 따로 정한다
-	@other not path /graphql
+	@other not path /graphql /webhooks/github/*
 	request_body @other {
 		max_size 4KB
 	}
@@ -76,7 +82,36 @@
 			events 600
 			window 1m
 		}
+		# 웹소켓 연결(/ws 업그레이드 요청) 빈도. 연결 뒤 주고받는 프레임은 세지 않는다 (팀 채팅, 2026-12-10)
+		zone websocket {
+			match {
+				path /ws
+			}
+			key {remote_host}
+			events 30
+			window 1m
+		}
+		# GitHub 웹훅: 접속 IP만으로 센다. 키에 경로를 넣으면 경로 표기·없는 id마다 새 버킷이 생겨 IP당 상한이 사라지고
+		# Caddy 메모리가 늘었다 (S2-C14·C-16). 남이 쏟는 요청은 남의 IP 몫이라 GitHub에서 오는 몫은 줄지 않는다.
+		# GitHub 전송 IP 하나를 모든 팀이 나눠 쓰므로 예전 연결당 120의 2.5배인 300(초당 5건)으로 둔다.
+		# 이슈 사건은 사람이 만드는 속도라 팀 여러 개가 한꺼번에 이슈를 정리해도 남고, 공격 IP 하나의 1MB 본문은 분당 300건까지다
+		zone github_webhook {
+			match {
+				path /webhooks/github/*
+			}
+			key {remote_host}
+			events 300
+			window 1m
+		}
 	}
+
+	# 웹훅 주소는 /webhooks/github/{0으로 시작하지 않는 숫자}만 앱에 넘긴다. 02·+2·끝 /·대문자 경로 같은 다른 표기는
+	# 본문을 앱에 보내기 전에 404로 끊는다 (S2-C14·C-16). 빈도 제한(rate_limit)은 이보다 먼저 센다
+	@github_webhook_bad {
+		path /webhooks/github/*
+		not path_regexp ^/webhooks/github/[1-9][0-9]{0,17}$
+	}
+	respond @github_webhook_bad 404
 
 	# 앱 컨테이너(같은 Docker 네트워크의 app:8080)로 넘긴다. 앱 포트는 밖에 열지 않는다
 	reverse_proxy app:8080 {

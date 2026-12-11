@@ -1,0 +1,44 @@
+# GitHub 레포 연결 (기능명세서 12장, DB명세서 1-20). 지금 그 팀의 팀장만 쓴다(시스템 관리자도 팀장이 아니면 FORBIDDEN).
+# 없는/삭제된 팀·연결·다른 팀의 채널은 NOT_FOUND. 레포 관리자가 webhookUrl·webhookSecret으로 레포 설정에 웹훅을 추가한다
+# (Content type application/json, 이벤트 Issues·Issue comments)
+
+extend type Query {
+    "팀의 레포 연결 목록. 연결한 순서"
+    teamRepoLinks(teamId: ID!): [TeamRepoLink!]!
+}
+
+extend type Mutation {
+    """
+    레포를 연결하고 웹훅 비밀값을 새로 만든다. repoFullName은 owner/name(140자, GitHub 이름 규칙), 틀리면 INVALID_INPUT.
+    같은 팀에 같은 레포(대소문자 무시)가 이미 있으면 CONFLICT. channelId는 같은 팀의 채널
+    """
+    linkTeamRepo(teamId: ID!, repoFullName: String!, channelId: ID!): TeamRepoLink!
+    "봇 메시지를 올릴 채널을 바꾼다. 같은 팀의 채널만"
+    changeTeamRepoChannel(linkId: ID!, channelId: ID!): TeamRepoLink!
+    """
+    웹훅 비밀값을 새로 만들어 돌려준다. 옛 값으로 서명한 요청은 바로 401이 된다.
+    GitHub 레포 웹훅 설정의 Secret도 새 값으로 바꿔야 한다
+    """
+    regenerateTeamRepoSecret(linkId: ID!): TeamRepoLink!
+    "레포 연결을 해제한다. 이후 그 웹훅 주소로 오는 요청은 404"
+    unlinkTeamRepo(linkId: ID!): Boolean!
+}
+
+type TeamRepoLink {
+    id: ID!
+    "owner/name. 입력한 그대로"
+    repoFullName: String!
+    "봇 메시지가 올라갈 채널"
+    channel: TeamRepoLinkChannel!
+    "레포 웹훅 설정의 Payload URL"
+    webhookUrl: String!
+    "레포 웹훅 설정의 Secret. 평문으로 다시 볼 수 있다"
+    webhookSecret: String!
+    "연결한 시각 (KST, ISO-8601)"
+    createdAt: String!
+}
+
+type TeamRepoLinkChannel {
+    id: ID!
+    name: String!
+}
