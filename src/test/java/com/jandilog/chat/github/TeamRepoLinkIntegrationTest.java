@@ -157,6 +157,39 @@ class TeamRepoLinkIntegrationTest extends ChatNotifyIntegrationTest {
 	}
 
 	@Test
+	void 팀장이_아닌_재발급은_연결_행_잠금을_기다리지_않고_바로_거부된다() throws Exception {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		long linkId = link(leader, team.id(), "Owner/Repo", channel(team.id(), "이슈")).data().path("linkTeamRepo")
+				.path("id").asLong();
+		long outsider = member();
+		CountDownLatch locked = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		ExecutorService pool = Executors.newFixedThreadPool(2);
+		try {
+			// 다른 트랜잭션이 연결 행을 잠근 동안 (S2-C20)
+			Future<?> holder = pool.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(tx -> {
+				jdbc.queryForObject("select id from team_repo_link where id = ? for update", Long.class, linkId);
+				locked.countDown();
+				try {
+					release.await(30, TimeUnit.SECONDS);
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+				}
+			}));
+			assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+			Future<GraphQlResponse> outsiderCall = pool.submit(() -> gql(outsider, REGENERATE, Map.of("linkId", linkId)));
+
+			assertGraphQlError(outsiderCall.get(5, TimeUnit.SECONDS), ErrorCode.FORBIDDEN);
+			release.countDown();
+			holder.get(10, TimeUnit.SECONDS);
+		} finally {
+			release.countDown();
+			pool.shutdownNow();
+		}
+	}
+
+	@Test
 	void 비밀값_재발급은_지금_팀장만_한다() {
 		long leader = member();
 		CreatedTeam team = chatTeam(leader);
