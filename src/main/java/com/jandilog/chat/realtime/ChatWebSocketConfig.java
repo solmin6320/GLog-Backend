@@ -101,7 +101,7 @@ public class ChatWebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
 			@Override
 			public void afterConnectionEstablished(WebSocketSession session) throws Exception {
-				// 연결 상한(서버 전체·CONNECT 전·IP당)을 넘으면 STOMP 처리 전에 닫는다
+				// 연결 상한(서버 전체·IP당)을 넘으면 STOMP 처리 전에 닫는다
 				Object clientIp = session.getAttributes().get(CLIENT_IP);
 				if (!sessions.opened(session, clientIp instanceof String ip ? ip : ChatClientIp.UNKNOWN)) {
 					session.getAttributes().put(REJECTED, Boolean.TRUE);

@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
@@ -27,7 +28,8 @@ import jakarta.annotation.PreDestroy;
 
 // 열린 채팅 웹소켓 세션을 회원별로 들고 있다가 닫는다: 토큰 만료 시각, 팀 탈퇴·추방·팀 삭제 (DB명세서 4-7).
 // 동시 연결 상한(기능명세서 12장 '실시간 연결 상한'): 서버 전체 2000개(비인증 포함, 넘으면 새 연결 거부),
-// CONNECT 전 연결은 서버 전체 200개, 접속 IP당 20개(CONNECT 전후 모두, 2026-12-12 사용자 결정, C-14·S2-C15),
+// CONNECT 전 연결은 서버 전체 200개(차면 가장 오래된 CONNECT 전 연결을 1013으로 닫고 받음, S2-C15·C-19),
+// 접속 IP당 20개(CONNECT 전후 모두, 2026-12-12 사용자 결정, C-14·S2-C15),
 // 회원당 10개(넘으면 가장 오래된 세션을 닫음), CONNECT 없는 연결은 10초 뒤 닫음.
 // 세션당 구독은 60개까지, SUBSCRIBE는 세션당 1분에 200번까지 (C-15·S2-C16)
 @Component
@@ -48,13 +50,16 @@ public class ChatSessionRegistry {
 	static final Duration SUBSCRIBE_WINDOW = Duration.ofMinutes(1);
 
 	private final Map<String, WebSocketSession> sessions = new ConcurrentHashMap<>();
-	// 아래 세 수와 세션별 IP는 countLock으로 지킨다
+	// 아래 수·CONNECT 전 세션·세션별 IP는 countLock으로 지킨다
 	private int openCount;
-	private int unauthenticatedCount;
+	// CONNECT 전 세션, 열린 순서(오래된 것부터)
+	private final LinkedHashSet<String> unauthenticated = new LinkedHashSet<>();
 	private final Map<String, Integer> countOfIp = new HashMap<>();
 	private final Map<String, String> ipOfSession = new HashMap<>();
 	private final Object countLock = new Object();
 	private final Map<String, Long> memberOfSession = new ConcurrentHashMap<>();
+	// 닫는 중인 세션. 같은 세션을 두 번 닫지 않게 한다
+	private final Set<String> closing = ConcurrentHashMap.newKeySet();
 	// 회원별 세션, 묶인 순서(오래된 것부터). memberLock으로 지킨다
 	private final Map<Long, LinkedHashSet<String>> sessionsOfMember = new HashMap<>();
 	private final Object memberLock = new Object();
@@ -68,24 +73,30 @@ public class ChatSessionRegistry {
 		return thread;
 	});
 
-	// 새 연결을 받을 자리가 있는가 (핸드셰이크 전 빠른 거부용). 정확한 상한은 opened에서 다시 센다
+	// 새 연결을 받을 자리가 있는가 (핸드셰이크 전 빠른 거부용). 정확한 상한은 opened에서 다시 센다.
+	// CONNECT 전 몫은 차도 가장 오래된 것을 닫고 받으므로 보지 않는다
 	public boolean canAccept(String clientIp) {
 		synchronized (countLock) {
-			return openCount < MAX_SESSIONS && unauthenticatedCount < MAX_UNAUTHENTICATED_SESSIONS
-					&& countOfIp.getOrDefault(clientIp, 0) < MAX_SESSIONS_PER_IP;
+			return openCount < MAX_SESSIONS && countOfIp.getOrDefault(clientIp, 0) < MAX_SESSIONS_PER_IP;
 		}
 	}
 
-	// 새 연결을 센다. 상한을 넘으면 세지 않고 false. 받은 연결은 CONNECT 마감 타이머를 건다
+	// 새 연결을 센다. 서버 전체·IP당 상한을 넘으면 세지 않고 false.
+	// CONNECT 전 몫이 찼으면 가장 오래된 CONNECT 전 연결을 몫에서 빼고 닫는다. 받은 연결은 CONNECT 마감 타이머를 건다
 	public boolean opened(WebSocketSession session, String clientIp) {
 		String sessionId = session.getId();
+		String evicted = null;
 		synchronized (countLock) {
-			if (openCount >= MAX_SESSIONS || unauthenticatedCount >= MAX_UNAUTHENTICATED_SESSIONS
-					|| countOfIp.getOrDefault(clientIp, 0) >= MAX_SESSIONS_PER_IP) {
+			if (openCount >= MAX_SESSIONS || countOfIp.getOrDefault(clientIp, 0) >= MAX_SESSIONS_PER_IP) {
 				return false;
 			}
+			if (unauthenticated.size() >= MAX_UNAUTHENTICATED_SESSIONS) {
+				Iterator<String> oldest = unauthenticated.iterator();
+				evicted = oldest.next();
+				oldest.remove();
+			}
 			openCount++;
-			unauthenticatedCount++;
+			unauthenticated.add(sessionId);
 			countOfIp.merge(clientIp, 1, Integer::sum);
 			ipOfSession.put(sessionId, clientIp);
 			sessions.put(sessionId, session);
@@ -95,6 +106,10 @@ public class ChatSessionRegistry {
 				close(sessionId, CloseStatus.POLICY_VIOLATION);
 			}
 		}, CONNECT_DEADLINE.toMillis(), TimeUnit.MILLISECONDS));
+		if (evicted != null) {
+			cancel(connectTimers.remove(evicted));
+			close(evicted, CloseStatus.SERVICE_OVERLOAD);
+		}
 		return true;
 	}
 
@@ -103,12 +118,13 @@ public class ChatSessionRegistry {
 	public boolean bind(String sessionId, long memberId, Instant expiresAt) {
 		String oldest = null;
 		synchronized (memberLock) {
-			// 열린 세션 확인·묶기·CONNECT 전 수 빼기를 closed와 같은 잠금 안에서 한 번에 한다
+			// CONNECT 전 몫에서 빼기·묶기를 opened·closed와 같은 잠금 안에서 한 번에 한다.
+			// 닫힌 세션, 이미 묶인 세션, 몫에서 밀려나 닫히는 세션은 몫에 없으므로 묶지 않는다
 			synchronized (countLock) {
-				if (!sessions.containsKey(sessionId) || memberOfSession.putIfAbsent(sessionId, memberId) != null) {
+				if (!unauthenticated.remove(sessionId)) {
 					return false;
 				}
-				unauthenticatedCount--;
+				memberOfSession.put(sessionId, memberId);
 			}
 			LinkedHashSet<String> ids = sessionsOfMember.computeIfAbsent(memberId, id -> new LinkedHashSet<>());
 			ids.add(sessionId);
@@ -164,9 +180,7 @@ public class ChatSessionRegistry {
 		synchronized (countLock) {
 			if (sessions.remove(sessionId) != null) {
 				openCount--;
-				if (!memberOfSession.containsKey(sessionId)) {
-					unauthenticatedCount--;
-				}
+				unauthenticated.remove(sessionId);
 				String ip = ipOfSession.remove(sessionId);
 				if (ip != null) {
 					countOfIp.computeIfPresent(ip, (key, count) -> count > 1 ? count - 1 : null);
@@ -219,7 +233,7 @@ public class ChatSessionRegistry {
 	// CONNECT 전 연결 수
 	public int unauthenticatedSessionCount() {
 		synchronized (countLock) {
-			return unauthenticatedCount;
+			return unauthenticated.size();
 		}
 	}
 
@@ -237,17 +251,25 @@ public class ChatSessionRegistry {
 		}
 	}
 
+	// 닫는 중이면 그냥 돌아가고, 맡은 뒤에 아직 열려 있을 때만 닫는다 (한 세션은 한 번만 닫힘)
 	private void close(String sessionId, CloseStatus status) {
-		WebSocketSession session = sessions.get(sessionId);
-		if (session == null) {
+		if (!closing.add(sessionId)) {
 			return;
 		}
 		try {
-			session.close(status);
-		} catch (IOException | RuntimeException e) {
-			log.debug("채팅 세션을 닫지 못했어요. (sessionId={})", sessionId, e);
+			WebSocketSession session = sessions.get(sessionId);
+			if (session == null) {
+				return;
+			}
+			try {
+				session.close(status);
+			} catch (IOException | RuntimeException e) {
+				log.debug("채팅 세션을 닫지 못했어요. (sessionId={})", sessionId, e);
+			} finally {
+				closed(sessionId);
+			}
 		} finally {
-			closed(sessionId);
+			closing.remove(sessionId);
 		}
 	}
 
