@@ -41,7 +41,7 @@ class JudgmentExemptionRaceIntegrationTest extends ExemptionIntegrationTest {
 
 	@BeforeEach
 	void fixClock() {
-		fixClockAt(WEEK.plusWeeks(10).atTime(10, 0));
+		fixClockAt(WEEK.plusWeeks(2).atTime(10, 0));
 	}
 
 	@Test

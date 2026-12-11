@@ -1,6 +1,7 @@
 package com.jandilog.judgment.service;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -11,12 +12,16 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.jandilog.judgment.domain.DayResult;
+import com.jandilog.judgment.domain.HoldReason;
 import com.jandilog.judgment.domain.JudgmentDay;
 import com.jandilog.judgment.domain.JudgmentResult;
+import com.jandilog.judgment.domain.JudgmentStatus;
 import com.jandilog.judgment.domain.JudgmentTeam;
 import com.jandilog.judgment.domain.JudgmentWeek;
+import com.jandilog.judgment.domain.SkipReason;
 import com.jandilog.judgment.domain.WeeklyJudgment;
 import com.jandilog.judgment.repository.JudgmentDayRepository;
+import com.jandilog.judgment.repository.JudgmentSourceRepository;
 import com.jandilog.judgment.repository.JudgmentTeamRepository;
 import com.jandilog.judgment.repository.WeeklyJudgmentRepository;
 import com.jandilog.team.service.TeamWarningService;
@@ -38,7 +43,9 @@ public class JudgmentRecordService {
 		// 보류 주를 다시 돌려 갱신함
 		UPDATED,
 		// 이미 확정된 주라 아무것도 하지 않음
-		SKIPPED_CONFIRMED
+		SKIPPED_CONFIRMED,
+		// 조회 한도 밖 보류 주라 다시 판정하지 않음. 사유를 그대로 두고 정리는 JudgmentGapService가 한다 (Q-S01)
+		SKIPPED_EXPIRED
 	}
 
 	public record Outcome(Type type, WeeklyJudgment judgment) {
@@ -51,11 +58,12 @@ public class JudgmentRecordService {
 	private final WarningTeamRepository warningTeamRepository;
 	private final WarningRecalculationService recalculationService;
 	private final TeamWarningService teamWarningService;
+	private final JudgmentSourceRepository sourceRepository;
 
 	public JudgmentRecordService(WeeklyJudgmentRepository judgmentRepository, JudgmentTeamRepository teamRepository,
 			JudgmentDayRepository dayRepository, WarningRepository warningRepository,
 			WarningTeamRepository warningTeamRepository, WarningRecalculationService recalculationService,
-			TeamWarningService teamWarningService) {
+			TeamWarningService teamWarningService, JudgmentSourceRepository sourceRepository) {
 		this.judgmentRepository = judgmentRepository;
 		this.teamRepository = teamRepository;
 		this.dayRepository = dayRepository;
@@ -63,6 +71,7 @@ public class JudgmentRecordService {
 		this.warningTeamRepository = warningTeamRepository;
 		this.recalculationService = recalculationService;
 		this.teamWarningService = teamWarningService;
+		this.sourceRepository = sourceRepository;
 	}
 
 	// snapshotTeamIds: 그 주에 하루라도 속했던 팀 스냅샷. 처음 저장할 때만 쓰고 보류 재실행에서는 저장된 스냅샷을 그대로 쓴다
@@ -114,14 +123,54 @@ public class JudgmentRecordService {
 				dayRepository.save(JudgmentDay.of(judgment.getId(), day));
 			}
 			if (result.warningRequired()) {
-				grantWarning(judgment, result);
+				grantWarning(judgment, result.judgedAt());
 			}
 		}
 		return new Outcome(type, judgment);
 	}
 
+	// 조회 한도를 넘어 판정할 수 없게 된 보류 주를 확정하고 그 회원의 경고를 다시 계산한다.
+	// 그 주에 등록된 면제가 있으면 그 면제로 둔다(기능명세서 5장). 없으면 API 오류(서버 사정)는 면제(LOOKUP_EXPIRED, Q-15),
+	// 아이디 불일치(회원 사정)는 미달(Q-S02, 2026-12-10)로 확정하고, 미달은 정기 판정처럼 경고를 만들고 그 주 시작 뒤 추방을 반영한다.
+	// 팀 → 회원 순서로 잠근 뒤 다시 읽어 그 사이 확정된 주는 건너뛴다. 확정했으면 true
+	@Transactional
+	public boolean settleExpiredHold(long memberId, LocalDate weekStart, LocalDateTime now) {
+		teamWarningService.lockSnapshotTeams(teamRepository.findTeamIds(memberId, weekStart));
+		recalculationService.lockMember(memberId);
+		Optional<WeeklyJudgment> held = judgmentRepository.findByMemberIdAndWeekStart(memberId, weekStart)
+				.filter(j -> j.getStatus() == JudgmentStatus.HOLD);
+		if (held.isEmpty()) {
+			return false;
+		}
+		WeeklyJudgment judgment = held.get();
+		SkipReason exemption = registeredExemption(memberId, weekStart);
+		if (exemption != null) {
+			judgment.apply(JudgmentResult.skipped(exemption, now));
+		}
+		else if (judgment.getHoldReason() != HoldReason.IDENTITY_MISMATCH) {
+			judgment.expireHold(now);
+		}
+		else {
+			judgment.failExpiredHold(now);
+			judgmentRepository.flush();
+			grantWarning(judgment, now);
+		}
+		judgmentRepository.flush();
+		recalculationService.recalculate(memberId);
+		return true;
+	}
+
+	// 그 주에 등록된 면제. 겹치면 면제 기간을 앞에 둔다(JudgmentCalculator와 같은 순서). 없으면 null
+	private SkipReason registeredExemption(long memberId, LocalDate weekStart) {
+		if (sourceRepository.isExemptionPeriod(weekStart)) {
+			return SkipReason.EXEMPTION_PERIOD;
+		}
+		return sourceRepository.hasApprovedPersonalExemption(memberId, weekStart) ? SkipReason.PERSONAL_EXEMPTION
+				: null;
+	}
+
 	// 미달이면 경고 1개(사람당 1개)를 부여하고 스냅샷 팀 전부를 카테고리로 붙인다 (E-38)
-	private void grantWarning(WeeklyJudgment judgment, JudgmentResult result) {
+	private void grantWarning(WeeklyJudgment judgment, LocalDateTime judgedAt) {
 		if (warningRepository.findByMemberIdAndWeekStart(judgment.getMemberId(), judgment.getWeekStart()).isPresent()) {
 			return;
 		}
@@ -130,7 +179,7 @@ public class JudgmentRecordService {
 			throw new IllegalStateException("소속 스냅샷이 없는 미달 판정이에요: " + judgment.getWeekStart());
 		}
 		Warning warning = warningRepository.saveAndFlush(
-				Warning.create(judgment.getMemberId(), judgment.getWeekStart(), result.judgedAt()));
+				Warning.create(judgment.getMemberId(), judgment.getWeekStart(), judgedAt));
 		List<WarningTeam> categories = new ArrayList<>();
 		for (JudgmentTeam team : teams) {
 			categories.add(warningTeamRepository.save(WarningTeam.of(warning.getId(), team.getTeamId())));

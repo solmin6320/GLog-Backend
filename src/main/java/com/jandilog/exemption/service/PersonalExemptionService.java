@@ -16,6 +16,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.jandilog.admin.domain.AdminActionLog;
+import com.jandilog.admin.domain.AdminActionType;
+import com.jandilog.admin.repository.AdminActionLogRepository;
 import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.common.pagination.CursorCodec;
@@ -45,6 +48,7 @@ public class PersonalExemptionService {
 	// TM-08 ③ 사유 200자 이내 (제안)
 	static final int REQUEST_REASON_MAX_LENGTH = 200;
 	static final int REJECT_REASON_MAX_LENGTH = 500;
+	static final String TARGET_TYPE = "PERSONAL_EXEMPTION";
 	private static final Set<PersonalExemptionStatus> OPEN_STATUSES = EnumSet.of(PersonalExemptionStatus.PENDING,
 			PersonalExemptionStatus.APPROVED);
 
@@ -54,18 +58,20 @@ public class PersonalExemptionService {
 	private final TeamReadModel teams;
 	private final WarningRecalculationService recalculationService;
 	private final RetroactiveExemptionService retroactiveService;
+	private final AdminActionLogRepository actionLogRepository;
 	private final Clock clock;
 
 	public PersonalExemptionService(PersonalExemptionRepository exemptionRepository,
 			ExemptionPeriodRepository periodRepository, MemberRepository memberRepository, TeamReadModel teams,
 			WarningRecalculationService recalculationService, RetroactiveExemptionService retroactiveService,
-			Clock clock) {
+			AdminActionLogRepository actionLogRepository, Clock clock) {
 		this.exemptionRepository = exemptionRepository;
 		this.periodRepository = periodRepository;
 		this.memberRepository = memberRepository;
 		this.teams = teams;
 		this.recalculationService = recalculationService;
 		this.retroactiveService = retroactiveService;
+		this.actionLogRepository = actionLogRepository;
 		this.clock = clock;
 	}
 
@@ -125,21 +131,32 @@ public class PersonalExemptionService {
 		return retroactiveService.previewMember(exemption.getMemberId(), exemption.getWeekStart());
 	}
 
+	// 승인한 관리자는 같은 트랜잭션에서 admin_action_log에 남긴다 (Q-14)
 	@Transactional(isolation = Isolation.READ_COMMITTED)
-	public PersonalExemptionResponse approve(String id) {
+	public PersonalExemptionResponse approve(long adminId, String id) {
 		PersonalExemption exemption = lockAndLoadPending(InputRules.id(id));
-		exemption.approve(LocalDateTime.now(clock));
+		LocalDateTime now = LocalDateTime.now(clock);
+		exemption.approve(now);
 		retroactiveService.apply(exemption.getMemberId(), exemption.getWeekStart(), SkipReason.PERSONAL_EXEMPTION);
+		logAction(adminId, AdminActionType.APPROVE_PERSONAL_EXEMPTION, exemption, null, now);
 		return toResponses(List.of(exemption)).get(0);
 	}
 
-	// 거절은 사유 입력이 필수다 (E-48, 제안)
+	// 거절은 사유 입력이 필수다 (E-48, 제안). 거절한 관리자와 사유를 admin_action_log에 남긴다 (Q-14)
 	@Transactional(isolation = Isolation.READ_COMMITTED)
-	public PersonalExemptionResponse reject(String id, String rejectReason) {
+	public PersonalExemptionResponse reject(long adminId, String id, String rejectReason) {
 		String reason = InputRules.reason(rejectReason, REJECT_REASON_MAX_LENGTH, ErrorCode.REJECT_REASON_REQUIRED);
 		PersonalExemption exemption = lockAndLoadPending(InputRules.id(id));
-		exemption.reject(reason, LocalDateTime.now(clock));
+		LocalDateTime now = LocalDateTime.now(clock);
+		exemption.reject(reason, now);
+		logAction(adminId, AdminActionType.REJECT_PERSONAL_EXEMPTION, exemption, reason, now);
 		return toResponses(List.of(exemption)).get(0);
+	}
+
+	private void logAction(long adminId, AdminActionType action, PersonalExemption exemption, String reason,
+			LocalDateTime now) {
+		actionLogRepository.save(AdminActionLog.of(adminId, action, TARGET_TYPE, Long.toString(exemption.getId()),
+				reason, now));
 	}
 
 	// 대상 회원 락을 먼저 잡고 요청을 읽는다. 락 뒤에 읽어야 다른 관리자가 먼저 처리한 결과가 보인다

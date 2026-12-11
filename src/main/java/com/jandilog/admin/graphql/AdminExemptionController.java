@@ -63,27 +63,30 @@ public class AdminExemptionController {
 
 	@MutationMapping
 	@PreAuthorize("hasRole('ADMIN')")
-	public ExemptionPeriodResponse updateExemptionPeriod(@Argument String id, @Argument ExemptionPeriodInput input) {
-		return periodService.update(id, input);
+	public ExemptionPeriodResponse updateExemptionPeriod(@AuthenticationPrincipal AuthenticatedMember admin,
+			@Argument String id, @Argument ExemptionPeriodInput input) {
+		return periodService.update(admin.id(), id, input);
 	}
 
 	@MutationMapping
 	@PreAuthorize("hasRole('ADMIN')")
-	public boolean deleteExemptionPeriod(@Argument String id) {
-		periodService.delete(id);
+	public boolean deleteExemptionPeriod(@AuthenticationPrincipal AuthenticatedMember admin, @Argument String id) {
+		periodService.delete(admin.id(), id);
 		return true;
 	}
 
 	@MutationMapping
 	@PreAuthorize("hasRole('ADMIN')")
-	public PersonalExemptionResponse approvePersonalExemption(@Argument String id) {
-		return personalService.approve(id);
+	public PersonalExemptionResponse approvePersonalExemption(@AuthenticationPrincipal AuthenticatedMember admin,
+			@Argument String id) {
+		return personalService.approve(admin.id(), id);
 	}
 
 	@MutationMapping
 	@PreAuthorize("hasRole('ADMIN')")
-	public PersonalExemptionResponse rejectPersonalExemption(@Argument String id, @Argument String reason) {
-		return personalService.reject(id, reason);
+	public PersonalExemptionResponse rejectPersonalExemption(@AuthenticationPrincipal AuthenticatedMember admin,
+			@Argument String id, @Argument String reason) {
+		return personalService.reject(admin.id(), id, reason);
 	}
 
 }

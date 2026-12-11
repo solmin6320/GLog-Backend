@@ -88,6 +88,30 @@ public class WeeklyJudgment {
 		this.skipReason = reason;
 	}
 
+	// 조회 한도를 넘은 보류 주를 면제로 확정한다 (Q-15). 인증일·기록글 수는 없다
+	public void expireHold(LocalDateTime now) {
+		if (status != JudgmentStatus.HOLD) {
+			throw new IllegalStateException("보류 판정만 면제로 확정할 수 있어요: " + status);
+		}
+		this.status = JudgmentStatus.EXEMPT;
+		this.skipReason = SkipReason.LOOKUP_EXPIRED;
+		this.holdReason = null;
+		this.judgedAt = now;
+	}
+
+	// 조회 한도를 넘은 아이디 불일치 보류 주를 미달로 확정한다 (Q-S02, 2026-12-10). 잔디를 볼 수 없어 인증일·기록글 수와 일자별 근거는 없다
+	public void failExpiredHold(LocalDateTime now) {
+		if (status != JudgmentStatus.HOLD) {
+			throw new IllegalStateException("보류 판정만 미달로 확정할 수 있어요: " + status);
+		}
+		this.status = JudgmentStatus.FAIL;
+		this.skipReason = null;
+		this.holdReason = null;
+		this.verifiedDays = null;
+		this.recordCount = null;
+		this.judgedAt = now;
+	}
+
 	// 관리자 정정: 결과를 바꾸고 정정 표시를 남긴다. 면제로 정정하면 skipReason을 함께 넘긴다 (기능명세서 7장)
 	public void correctTo(JudgmentStatus after, SkipReason skipReason) {
 		if (after != JudgmentStatus.PASS && after != JudgmentStatus.FAIL && after != JudgmentStatus.EXEMPT) {

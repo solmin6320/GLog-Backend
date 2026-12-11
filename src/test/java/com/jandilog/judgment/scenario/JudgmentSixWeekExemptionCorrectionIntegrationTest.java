@@ -50,7 +50,7 @@ class JudgmentSixWeekExemptionCorrectionIntegrationTest extends JudgmentPipeline
 	private long requestAndApprovePersonal(Person target, int week) {
 		PersonalExemptionResponse requested = personalExemptionService.request(captain.id(), Long.toString(teamId),
 				Long.toString(target.id()), week(week).toString(), "개인 사정");
-		personalExemptionService.approve(Long.toString(requested.id()));
+		personalExemptionService.approve(adminId, Long.toString(requested.id()));
 		return requested.id();
 	}
 
@@ -166,7 +166,7 @@ class JudgmentSixWeekExemptionCorrectionIntegrationTest extends JudgmentPipeline
 			assertThat(item.impact().leavesPenalty()).isTrue();
 		});
 
-		personalExemptionService.approve(Long.toString(request.id()));
+		personalExemptionService.approve(adminId, Long.toString(request.id()));
 
 		assertThat(row(personalTarget, 1).status()).isEqualTo("EXEMPT");
 		assertThat(row(personalTarget, 1).skipReason()).isEqualTo("PERSONAL_EXEMPTION");

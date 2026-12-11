@@ -1,6 +1,7 @@
 package com.jandilog.judgment.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
@@ -15,13 +16,15 @@ import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 
 // 스케줄러 풀이 2개 이상이어도 판정 쪽 세 작업(잔디 갱신·주간 판정·보류 재시도)은 겹치지 않고 차례로 돈다.
 // 보류 재시도는 다른 작업이 돌고 있으면 건너뛴다
 class JudgmentSchedulerSerialTest {
 
 	private final WeeklyJudgmentBatchService batchService = mock(WeeklyJudgmentBatchService.class);
-	private final JudgmentScheduler scheduler = new JudgmentScheduler(batchService);
+	private final JudgmentGapService gapService = mock(JudgmentGapService.class);
+	private final JudgmentScheduler scheduler = new JudgmentScheduler(batchService, gapService);
 	private final ExecutorService pool = Executors.newFixedThreadPool(2);
 
 	@AfterEach
@@ -90,6 +93,26 @@ class JudgmentSchedulerSerialTest {
 		pool.submit(scheduler::judgeLastWeek).get(10, TimeUnit.SECONDS);
 
 		verify(batchService).judgeLastWeek();
+	}
+
+	@Test
+	void 주간_판정은_판정_뒤에_빈_판정을_채우고_한도_밖_빈_주를_기록한_뒤_한도를_넘은_보류를_정리한다() {
+		scheduler.judgeLastWeek();
+
+		InOrder order = inOrder(batchService, gapService);
+		order.verify(batchService).judgeLastWeek();
+		order.verify(gapService).fillGaps();
+		order.verify(gapService).recordExpiredGaps();
+		order.verify(gapService).settleExpiredHolds();
+	}
+
+	@Test
+	void 보류_재시도는_한도를_넘은_보류를_먼저_확정한_뒤_나머지를_다시_돈다() {
+		scheduler.retryHolds();
+
+		InOrder order = inOrder(batchService, gapService);
+		order.verify(gapService).settleExpiredHolds();
+		order.verify(batchService).retryHolds();
 	}
 
 	@Test

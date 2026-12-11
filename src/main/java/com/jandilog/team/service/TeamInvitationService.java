@@ -84,12 +84,13 @@ public class TeamInvitationService {
 			throw new ApiException(ErrorCode.INVITATION_DUPLICATE);
 		}
 		TeamInvitation invitation = invitationRepository.saveAndFlush(TeamInvitation.create(teamId, invitee.getId(),
-				LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS)));
+				actorId, LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS)));
 		if (asAdmin) {
 			access.logAdminUse("초대", actorId, teamId, invitee.getId());
 		}
+		Member sender = teamService.membersById(List.of(actorId)).get(actorId);
 		return new SentInvitationResponse(invitation.getId(), TeamPersonResponse.from(invitee),
-				TeamTimes.format(invitation.getCreatedAt()));
+				TeamPersonResponse.from(sender), TeamTimes.format(invitation.getCreatedAt()));
 	}
 
 	// TM-06 ③ 보낸 초대(대기 중), 최신순. 팀장과 시스템 관리자만. 커서 기반 20개 (Q-06)
@@ -105,15 +106,23 @@ public class TeamInvitationService {
 				? invitationRepository.findSentPage(teamId, TeamCursor.fetchSize())
 				: invitationRepository.findSentPageAfter(teamId, after.time(), after.id(), TeamCursor.fetchSize());
 		PageSlice<TeamInvitation> page = TeamCursor.slice(rows, i -> new TeamCursor(i.getCreatedAt(), i.getId()));
-		Map<Long, Member> invitees = teamService
-				.membersById(page.rows().stream().map(TeamInvitation::getInviteeId).toList());
+		List<Long> personIds = new ArrayList<>();
+		personIds.add(team.getLeaderId());
+		for (TeamInvitation invitation : page.rows()) {
+			personIds.add(invitation.getInviteeId());
+			if (invitation.getInvitedBy() != null) {
+				personIds.add(invitation.getInvitedBy());
+			}
+		}
+		Map<Long, Member> people = teamService.membersById(personIds.stream().distinct().toList());
 
 		List<SentInvitationResponse> items = new ArrayList<>();
 		for (TeamInvitation invitation : page.rows()) {
-			Member invitee = invitees.get(invitation.getInviteeId());
-			if (invitee != null) {
+			Member invitee = people.get(invitation.getInviteeId());
+			Member sender = senderOf(invitation, team.getLeaderId(), people);
+			if (invitee != null && sender != null) {
 				items.add(new SentInvitationResponse(invitation.getId(), TeamPersonResponse.from(invitee),
-						TeamTimes.format(invitation.getCreatedAt())));
+						TeamPersonResponse.from(sender), TeamTimes.format(invitation.getCreatedAt())));
 			}
 		}
 		return new CursorPage<>(items, page.nextCursor());
@@ -150,19 +159,28 @@ public class TeamInvitationService {
 		for (Team team : teamRepository.findByIdIn(page.rows().stream().map(TeamInvitation::getTeamId).toList())) {
 			teams.put(team.getId(), team);
 		}
-		Map<Long, Member> leaders = teamService
-				.membersById(teams.values().stream().map(Team::getLeaderId).distinct().toList());
+		List<Long> personIds = new ArrayList<>(teams.values().stream().map(Team::getLeaderId).toList());
+		page.rows().stream().map(TeamInvitation::getInvitedBy).filter(id -> id != null).forEach(personIds::add);
+		Map<Long, Member> people = teamService.membersById(personIds.stream().distinct().toList());
 
 		List<ReceivedInvitationResponse> items = new ArrayList<>();
 		for (TeamInvitation invitation : page.rows()) {
 			Team team = teams.get(invitation.getTeamId());
-			Member leader = team == null ? null : leaders.get(team.getLeaderId());
+			Member leader = team == null ? null : people.get(team.getLeaderId());
 			if (team != null && leader != null) {
+				Member sender = senderOf(invitation, team.getLeaderId(), people);
 				items.add(new ReceivedInvitationResponse(invitation.getId(), team.getId(), team.getName(),
-						TeamPersonResponse.from(leader), TeamTimes.format(invitation.getCreatedAt())));
+						TeamPersonResponse.from(leader), TeamPersonResponse.from(sender),
+						TeamTimes.format(invitation.getCreatedAt())));
 			}
 		}
 		return new CursorPage<>(items, page.nextCursor());
+	}
+
+	// 보낸 사람. 보낸 사람이 저장되지 않은 V7 전 초대는 그 팀의 현재 팀장으로 본다 (Q-20)
+	private static Member senderOf(TeamInvitation invitation, long leaderId, Map<Long, Member> people) {
+		Member sender = invitation.getInvitedBy() == null ? null : people.get(invitation.getInvitedBy());
+		return sender != null ? sender : people.get(leaderId);
 	}
 
 	// 수락 시점에 이미 다른 경로로 참가했거나(E-17) 팀이 삭제됐으면(E-18) 초대를 정리하고 그 사유를 값으로 돌려준다.

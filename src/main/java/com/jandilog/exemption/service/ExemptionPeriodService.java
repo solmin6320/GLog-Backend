@@ -15,6 +15,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.jandilog.admin.domain.AdminActionLog;
+import com.jandilog.admin.domain.AdminActionType;
+import com.jandilog.admin.repository.AdminActionLogRepository;
 import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.common.pagination.CursorCodec;
@@ -40,6 +43,7 @@ import com.jandilog.warning.service.WarningRecalculationService;
 public class ExemptionPeriodService {
 
 	static final int REASON_MAX_LENGTH = 200;
+	static final String TARGET_TYPE = "EXEMPTION_PERIOD";
 	private static final Set<JudgmentStatus> RETROACTIVE_TARGETS = EnumSet.of(JudgmentStatus.PASS, JudgmentStatus.FAIL);
 
 	private final ExemptionPeriodRepository periodRepository;
@@ -47,16 +51,19 @@ public class ExemptionPeriodService {
 	private final RetroactiveExemptionService retroactiveService;
 	private final WarningRecalculationService recalculationService;
 	private final MemberLockRepository memberLockRepository;
+	private final AdminActionLogRepository actionLogRepository;
 	private final Clock clock;
 
 	public ExemptionPeriodService(ExemptionPeriodRepository periodRepository,
 			JudgmentLookupRepository lookupRepository, RetroactiveExemptionService retroactiveService,
-			WarningRecalculationService recalculationService, MemberLockRepository memberLockRepository, Clock clock) {
+			WarningRecalculationService recalculationService, MemberLockRepository memberLockRepository,
+			AdminActionLogRepository actionLogRepository, Clock clock) {
 		this.periodRepository = periodRepository;
 		this.lookupRepository = lookupRepository;
 		this.retroactiveService = retroactiveService;
 		this.recalculationService = recalculationService;
 		this.memberLockRepository = memberLockRepository;
+		this.actionLogRepository = actionLogRepository;
 		this.clock = clock;
 	}
 
@@ -86,13 +93,16 @@ public class ExemptionPeriodService {
 		requireFree(week);
 		// created_by FK가 등록 관리자 행을 잡기 전에 회원 전체를 id 오름차순으로 잠근다
 		lockAllMembers();
-		ExemptionPeriod saved = save(ExemptionPeriod.create(week, reason, adminId, LocalDateTime.now(clock)));
+		LocalDateTime now = LocalDateTime.now(clock);
+		ExemptionPeriod saved = save(ExemptionPeriod.create(week, reason, adminId, now));
 		applyRetroactively(week);
+		logAction(adminId, AdminActionType.CREATE_EXEMPTION_PERIOD, saved, now);
 		return ExemptionPeriodResponse.from(saved);
 	}
 
+	// 수정은 주가 그대로여도 admin_action_log에 남긴다 (Q-14)
 	@Transactional(isolation = Isolation.READ_COMMITTED)
-	public ExemptionPeriodResponse update(String id, ExemptionPeriodInput input) {
+	public ExemptionPeriodResponse update(long adminId, String id, ExemptionPeriodInput input) {
 		ExemptionPeriod period = periodRepository.findById(InputRules.id(id))
 				.orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
 		LocalDate week = InputRules.weekStart(input.weekStart());
@@ -102,19 +112,31 @@ public class ExemptionPeriodService {
 			requireFree(week);
 			lockAllMembers();
 		}
-		period.change(week, reason, LocalDateTime.now(clock));
+		LocalDateTime now = LocalDateTime.now(clock);
+		period.change(week, reason, now);
 		if (weekChanged) {
 			save(period);
 			applyRetroactively(week);
 		}
+		logAction(adminId, AdminActionType.UPDATE_EXEMPTION_PERIOD, period, now);
 		return ExemptionPeriodResponse.from(period);
 	}
 
+	// 삭제도 admin_action_log에 남긴다. 대상 id는 지운 행의 id다 (Q-14).
+	// 동시 삭제에서 진 요청은 지운 행이 없어 NOT_FOUND다 (Q-S05)
 	@Transactional
-	public void delete(String id) {
+	public void delete(long adminId, String id) {
 		ExemptionPeriod period = periodRepository.findById(InputRules.id(id))
 				.orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
-		periodRepository.delete(period);
+		if (periodRepository.deleteRowById(period.getId()) == 0) {
+			throw new ApiException(ErrorCode.NOT_FOUND);
+		}
+		logAction(adminId, AdminActionType.DELETE_EXEMPTION_PERIOD, period, LocalDateTime.now(clock));
+	}
+
+	private void logAction(long adminId, AdminActionType action, ExemptionPeriod period, LocalDateTime now) {
+		actionLogRepository.save(AdminActionLog.of(adminId, action, TARGET_TYPE, Long.toString(period.getId()), null,
+				now));
 	}
 
 	// 면제 기간은 전체 회원에 걸리므로 판정 저장과 겹치지 않게 모든 회원 행을 id 오름차순으로 잠근다 (Q-08).

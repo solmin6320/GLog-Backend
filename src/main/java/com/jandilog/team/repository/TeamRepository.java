@@ -1,9 +1,11 @@
 package com.jandilog.team.repository;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -36,5 +38,19 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
 	// 공개이고 삭제되지 않은 팀의 이름. 글에 붙는 팀 이름표용 (비공개·삭제된 팀은 빠진다)
 	@Query("select t from Team t where t.id in :ids and t.deletedAt is null and t.publicTeam = true")
 	List<Team> findPublicAlive(@Param("ids") Collection<Long> ids);
+
+	// 관리자 전체 팀 목록 첫 페이지: 삭제되지 않은 팀, 최근 만든 순 (Q-18)
+	@Query("select t from Team t where t.deletedAt is null order by t.createdAt desc, t.id desc")
+	List<Team> findAlivePage(Pageable pageable);
+
+	// 관리자 전체 팀 목록 다음 페이지, 커서(만든 시각, id) 뒤부터
+	@Query("""
+			select t from Team t
+			where t.deletedAt is null
+			  and (t.createdAt < :createdAt or (t.createdAt = :createdAt and t.id < :id))
+			order by t.createdAt desc, t.id desc
+			""")
+	List<Team> findAlivePageAfter(@Param("createdAt") LocalDateTime createdAt, @Param("id") long id,
+			Pageable pageable);
 
 }

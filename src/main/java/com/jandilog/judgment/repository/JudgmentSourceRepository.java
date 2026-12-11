@@ -107,6 +107,28 @@ public class JudgmentSourceRepository {
 				.toList();
 	}
 
+	// 그 주에 하루라도 팀에 속했던 승인 회원 중 그 주 판정 행이 없는 회원 (Q-16, 대상 기준은 Q-04)
+	public List<MemberRef> findTeamMembersWithoutJudgment(LocalDate weekStart) {
+		List<?> rows = em.createNativeQuery("""
+				select m.id, m.github_login, m.github_id from member m
+				where m.status = 'ACTIVE'
+				  and exists (select 1 from team_member tm
+				              where tm.member_id = m.id and tm.joined_at < :weekEnd
+				                and (tm.left_at is null or tm.left_at > :weekStart))
+				  and not exists (select 1 from weekly_judgment j where j.member_id = m.id and j.week_start = :week)
+				order by m.id
+				""")
+				.setParameter("weekStart", JudgmentWeek.start(weekStart))
+				.setParameter("weekEnd", JudgmentWeek.endExclusive(weekStart))
+				.setParameter("week", weekStart)
+				.getResultList();
+		return rows.stream()
+				.map(row -> (Object[]) row)
+				.map(columns -> new MemberRef(((Number) columns[0]).longValue(), (String) columns[1],
+						((Number) columns[2]).longValue()))
+				.toList();
+	}
+
 	private long count(String sql, String name, Object value) {
 		return ((Number) em.createNativeQuery(sql).setParameter(name, value).getSingleResult()).longValue();
 	}

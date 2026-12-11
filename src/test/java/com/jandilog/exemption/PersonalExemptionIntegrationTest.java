@@ -298,7 +298,8 @@ class PersonalExemptionIntegrationTest extends ExemptionIntegrationTest {
 		assertThat(jdbc.queryForObject("select count(*) from judgment_team where judgment_id = ?", Integer.class,
 				exempt.judgment().getId())).isEqualTo(2);
 
-		// 같은 팀의 면제 아닌 팀원은 기록글이 없어 미달이다
+		// 같은 팀의 면제 아닌 팀원은 기록글이 없어 미달이다. 잔디를 조회하도록 조회 한도(62일) 안으로 시계를 옮긴다
+		fixClockAt(WEEK.plusWeeks(2).atTime(10, 0));
 		Outcome failed = memberJudgment.judge(mate, WEEK);
 		assertThat(failed.judgment().getStatus().name()).isEqualTo("FAIL");
 		assertThat(warningRowCount(mate)).isEqualTo(1);

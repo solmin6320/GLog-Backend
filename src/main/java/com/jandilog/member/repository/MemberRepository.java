@@ -64,11 +64,12 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
 @Query("select m from Member m where m.id = :id")
 Optional<Member> findByIdForShare(@Param("id") long id);
 
-// 관리자 지정 승격: 이미 활성 관리자가 아닐 때만 바꾼다. 동시에 로그인해도 한 번만 적용된다
+// 관리자 지정 승격: 이미 활성 관리자가 아니고 거절 회원이 아닐 때만 바꾼다. 동시에 로그인해도 한 번만 적용된다 (Q-22)
 	@Modifying(clearAutomatically = true, flushAutomatically = true)
 	@Query("""
 			update Member m set m.status = :status, m.role = :role, m.approvedAt = :approvedAt
 			where m.id = :id and not (m.status = :status and m.role = :role)
+			  and m.status <> com.jandilog.member.domain.MemberStatus.REJECTED
 			""")
 	int promoteToAdmin(@Param("id") long id, @Param("status") MemberStatus status, @Param("role") MemberRole role,
 			@Param("approvedAt") LocalDateTime approvedAt);

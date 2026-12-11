@@ -160,8 +160,8 @@ class TeamAdminLoginRelayIntegrationTest extends TeamIntegrationTest {
 	}
 
 	@ParameterizedTest
-	@CsvSource({"PENDING, ACCOUNT_PENDING", "REJECTED, ACCOUNT_REJECTED"})
-	void 승인_대기나_거절이던_목록_계정은_로그인_전_토큰이_막히고_승격되면_같은_토큰이_통과한다(MemberStatus status,
+	@CsvSource({"PENDING, ACCOUNT_PENDING"})
+	void 승인_대기이던_목록_계정은_로그인_전_토큰이_막히고_승격되면_같은_토큰이_통과한다(MemberStatus status,
 			ErrorCode beforeLogin) {
 		long id = members.insertWithGithubId(LISTED_3, status, MemberRole.MEMBER, "before-login", "이전 이름", EARLIER, null);
 		String token = bearerFor(id);
@@ -178,6 +178,22 @@ class TeamAdminLoginRelayIntegrationTest extends TeamIntegrationTest {
 		assertGraphQlOk(kick(token, teamA, mate));
 		assertThat(isActiveMember(teamA.id(), mate)).isFalse();
 		assertThat(adminLogs(id)).extracting(r -> r.get("action")).containsExactly("KICK_MEMBER");
+	}
+
+	// Q-22: 거절 계정은 목록에 있어도 승격되지 않아 로그인 뒤에도 같은 토큰이 막힌다
+	@Test
+	void 거절된_목록_계정은_로그인해도_승격되지_않고_같은_토큰이_계속_막힌다() {
+		long id = members.insertWithGithubId(LISTED_3, MemberStatus.REJECTED, MemberRole.MEMBER, "before-login", "이전 이름",
+				EARLIER, null);
+		String token = bearerFor(id);
+
+		driver.login(LISTED_3, "after-login", "홍길동");
+
+		assertThat(members.find(id).orElseThrow().status()).isEqualTo(MemberStatus.REJECTED);
+		assertGraphQlError(inviteCode(token, teamA), ErrorCode.ACCOUNT_REJECTED);
+		assertGraphQlError(kick(token, teamA, mate), ErrorCode.ACCOUNT_REJECTED);
+		assertTeamsUntouched();
+		assertThat(adminLogs(id)).isEmpty();
 	}
 
 	@Test
