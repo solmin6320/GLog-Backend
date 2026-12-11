@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.text.Normalizer;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
@@ -62,6 +63,11 @@ class ChatInputRulesTest {
 		assertError(() -> ChatChannelService.normalizeName("a\nb"), ErrorCode.INVALID_INPUT);
 		assertError(() -> ChatChannelService.normalizeName("a\tb"), ErrorCode.INVALID_INPUT);
 		assertError(() -> ChatChannelService.normalizeName("a\u001Bb"), ErrorCode.INVALID_INPUT);
+		// DEL·C1 (S2-C17)
+		assertError(() -> ChatChannelService.normalizeName("a\u007Fb"), ErrorCode.INVALID_INPUT);
+		assertError(() -> ChatChannelService.normalizeName("a\u0085b"), ErrorCode.INVALID_INPUT);
+		assertError(() -> ChatChannelService.normalizeName("a\u009Bb"), ErrorCode.INVALID_INPUT);
+		assertThat(ChatChannelService.normalizeName("a\u00A0b")).isEqualTo("a\u00A0b");
 	}
 
 	@Test
@@ -70,6 +76,9 @@ class ChatInputRulesTest {
 		assertError(() -> ChatMessageService.normalizeContent("a\u0000b"), ErrorCode.INVALID_INPUT);
 		assertError(() -> ChatMessageService.normalizeContent("a\u0007b"), ErrorCode.INVALID_INPUT);
 		assertError(() -> ChatMessageService.normalizeContent("a\u001Fb"), ErrorCode.INVALID_INPUT);
+		assertError(() -> ChatMessageService.normalizeContent("a\u007Fb"), ErrorCode.INVALID_INPUT);
+		assertError(() -> ChatMessageService.normalizeContent("a\u0085b"), ErrorCode.INVALID_INPUT);
+		assertError(() -> ChatMessageService.normalizeContent("a\u009Fb"), ErrorCode.INVALID_INPUT);
 	}
 
 	// ----- C-06 중복 검사 키 -----
@@ -86,6 +95,20 @@ class ChatInputRulesTest {
 		assertThat(ChatChannel.keyOf("일\u200B반")).isEqualTo(ilban);
 		assertThat(ChatChannel.keyOf("일반\u3164")).isEqualTo(ilban);
 		assertThat(ChatChannel.keyOf(Normalizer.normalize("일반", Normalizer.Form.NFD))).isEqualTo(ilban);
+	}
+
+	@Test
+	void 서식_문자와_CGJ와_변형_선택자는_중복_검사_키에서_지운다() {
+		String general = ChatChannel.keyOf("general");
+		// LRM·RLM·ALM, LRI…PDI, RLO, U+2061, U+180E, 태그 문자, CGJ, 변형 선택자 (C-06, S2-C17)
+		for (String variant : List.of("general\u200E", "\u200Fgeneral", "gen\u061Ceral", "\u2066general\u2069",
+				"gen\u202Eeral", "gen\u2061eral", "gen\u180Eeral", "general\uDB40\uDC67", "gen\u034Feral",
+				"general\uFE0F", "general\uFE00", "general\uDB40\uDD00")) {
+			assertThat(ChatChannel.keyOf(variant)).as(variant).isEqualTo(general);
+		}
+		// 보이는 글자는 그대로 둔다
+		assertThat(ChatChannel.keyOf("gener\u0430l")).isNotEqualTo(general);
+		assertThat(ChatChannel.keyOf("caf\u00E9")).isEqualTo("caf\u00E9");
 	}
 
 	@Test

@@ -12,7 +12,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,7 +27,9 @@ import jakarta.annotation.PreDestroy;
 
 // 열린 채팅 웹소켓 세션을 회원별로 들고 있다가 닫는다: 토큰 만료 시각, 팀 탈퇴·추방·팀 삭제 (DB명세서 4-7).
 // 동시 연결 상한(기능명세서 12장 '실시간 연결 상한'): 서버 전체 2000개(비인증 포함, 넘으면 새 연결 거부),
-// 회원당 10개(넘으면 가장 오래된 세션을 닫음), CONNECT 없는 연결은 10초 뒤 닫음. 세션당 구독은 60개까지
+// CONNECT 전 연결은 서버 전체 200개, 접속 IP당 20개(CONNECT 전후 모두, 2026-12-12 사용자 결정, C-14·S2-C15),
+// 회원당 10개(넘으면 가장 오래된 세션을 닫음), CONNECT 없는 연결은 10초 뒤 닫음.
+// 세션당 구독은 60개까지, SUBSCRIBE는 세션당 1분에 200번까지 (C-15·S2-C16)
 @Component
 public class ChatSessionRegistry {
 
@@ -36,18 +37,29 @@ public class ChatSessionRegistry {
 
 	static final int MAX_SESSIONS = 2000;
 	static final int MAX_SESSIONS_PER_MEMBER = 10;
+	static final int MAX_UNAUTHENTICATED_SESSIONS = 200;
+	static final int MAX_SESSIONS_PER_IP = 20;
 	static final Duration CONNECT_DEADLINE = Duration.ofSeconds(10);
 	// 한 팀의 채널 전부(50) + 팀 채널 소식(1) + 개인 알림 큐(1) = 52, 팀을 바꿀 때 겹치는 몫을 더해 60
 	static final int MAX_SUBSCRIPTIONS_PER_SESSION = 60;
+	// 연결 직후 52개 + 50채널 팀으로 두 번 바꾸기(해제·구독 52번씩) = 156번을 1분 안에 해도 남는 값.
+	// 구독마다 권한 검사(DB) 1번이라 회원 1명(세션 10개)의 DB 조회를 초당 약 33번으로 묶는다
+	static final int MAX_SUBSCRIBES_PER_WINDOW = 200;
+	static final Duration SUBSCRIBE_WINDOW = Duration.ofMinutes(1);
 
 	private final Map<String, WebSocketSession> sessions = new ConcurrentHashMap<>();
-	private final AtomicInteger openCount = new AtomicInteger();
+	// 아래 세 수와 세션별 IP는 countLock으로 지킨다
+	private int openCount;
+	private int unauthenticatedCount;
+	private final Map<String, Integer> countOfIp = new HashMap<>();
+	private final Map<String, String> ipOfSession = new HashMap<>();
+	private final Object countLock = new Object();
 	private final Map<String, Long> memberOfSession = new ConcurrentHashMap<>();
 	// 회원별 세션, 묶인 순서(오래된 것부터). memberLock으로 지킨다
 	private final Map<Long, LinkedHashSet<String>> sessionsOfMember = new HashMap<>();
 	private final Object memberLock = new Object();
-	// 세션별 구독 id → 목적지. 세션 맵 자체로 동기화한다
-	private final Map<String, Map<String, String>> subscriptions = new ConcurrentHashMap<>();
+	// 세션별 구독 기록. 기록 객체 자체로 동기화한다
+	private final Map<String, Subscriptions> subscriptions = new ConcurrentHashMap<>();
 	private final Map<String, ScheduledFuture<?>> connectTimers = new ConcurrentHashMap<>();
 	private final Map<String, ScheduledFuture<?>> expiryTimers = new ConcurrentHashMap<>();
 	private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
@@ -56,19 +68,28 @@ public class ChatSessionRegistry {
 		return thread;
 	});
 
-	// 서버 전체 상한에 닿았는가 (핸드셰이크 전 빠른 거부용)
-	public boolean isFull() {
-		return openCount.get() >= MAX_SESSIONS;
+	// 새 연결을 받을 자리가 있는가 (핸드셰이크 전 빠른 거부용). 정확한 상한은 opened에서 다시 센다
+	public boolean canAccept(String clientIp) {
+		synchronized (countLock) {
+			return openCount < MAX_SESSIONS && unauthenticatedCount < MAX_UNAUTHENTICATED_SESSIONS
+					&& countOfIp.getOrDefault(clientIp, 0) < MAX_SESSIONS_PER_IP;
+		}
 	}
 
 	// 새 연결을 센다. 상한을 넘으면 세지 않고 false. 받은 연결은 CONNECT 마감 타이머를 건다
-	public boolean opened(WebSocketSession session) {
-		if (openCount.incrementAndGet() > MAX_SESSIONS) {
-			openCount.decrementAndGet();
-			return false;
-		}
+	public boolean opened(WebSocketSession session, String clientIp) {
 		String sessionId = session.getId();
-		sessions.put(sessionId, session);
+		synchronized (countLock) {
+			if (openCount >= MAX_SESSIONS || unauthenticatedCount >= MAX_UNAUTHENTICATED_SESSIONS
+					|| countOfIp.getOrDefault(clientIp, 0) >= MAX_SESSIONS_PER_IP) {
+				return false;
+			}
+			openCount++;
+			unauthenticatedCount++;
+			countOfIp.merge(clientIp, 1, Integer::sum);
+			ipOfSession.put(sessionId, clientIp);
+			sessions.put(sessionId, session);
+		}
 		connectTimers.put(sessionId, scheduler.schedule(() -> {
 			if (!memberOfSession.containsKey(sessionId)) {
 				close(sessionId, CloseStatus.POLICY_VIOLATION);
@@ -82,8 +103,12 @@ public class ChatSessionRegistry {
 	public boolean bind(String sessionId, long memberId, Instant expiresAt) {
 		String oldest = null;
 		synchronized (memberLock) {
-			if (!sessions.containsKey(sessionId) || memberOfSession.putIfAbsent(sessionId, memberId) != null) {
-				return false;
+			// 열린 세션 확인·묶기·CONNECT 전 수 빼기를 closed와 같은 잠금 안에서 한 번에 한다
+			synchronized (countLock) {
+				if (!sessions.containsKey(sessionId) || memberOfSession.putIfAbsent(sessionId, memberId) != null) {
+					return false;
+				}
+				unauthenticatedCount--;
 			}
 			LinkedHashSet<String> ids = sessionsOfMember.computeIfAbsent(memberId, id -> new LinkedHashSet<>());
 			ids.add(sessionId);
@@ -102,34 +127,51 @@ public class ChatSessionRegistry {
 		return true;
 	}
 
-	// 구독을 기록한다. 같은 구독 id·같은 목적지가 이미 있거나 세션 구독 상한에 닿았으면 false
+	// 구독을 기록한다. 같은 구독 id·같은 목적지가 이미 있거나, 세션 구독 상한에 닿았거나, SUBSCRIBE 빈도를 넘으면 false
 	public boolean addSubscription(String sessionId, String subscriptionId, String destination) {
 		if (!sessions.containsKey(sessionId)) {
 			return false;
 		}
-		Map<String, String> subs = subscriptions.computeIfAbsent(sessionId, id -> new HashMap<>());
+		Subscriptions subs = subscriptions.computeIfAbsent(sessionId, id -> new Subscriptions());
 		synchronized (subs) {
-			if (subs.size() >= MAX_SUBSCRIPTIONS_PER_SESSION || subs.containsKey(subscriptionId)
-					|| subs.containsValue(destination)) {
+			long now = System.nanoTime();
+			if (subs.windowCount == 0 || now - subs.windowStart >= SUBSCRIBE_WINDOW.toNanos()) {
+				subs.windowStart = now;
+				subs.windowCount = 0;
+			}
+			if (++subs.windowCount > MAX_SUBSCRIBES_PER_WINDOW) {
 				return false;
 			}
-			subs.put(subscriptionId, destination);
+			if (subs.byId.size() >= MAX_SUBSCRIPTIONS_PER_SESSION || subs.byId.containsKey(subscriptionId)
+					|| subs.byId.containsValue(destination)) {
+				return false;
+			}
+			subs.byId.put(subscriptionId, destination);
 			return true;
 		}
 	}
 
 	public void removeSubscription(String sessionId, String subscriptionId) {
-		Map<String, String> subs = subscriptions.get(sessionId);
+		Subscriptions subs = subscriptions.get(sessionId);
 		if (subs != null && subscriptionId != null) {
 			synchronized (subs) {
-				subs.remove(subscriptionId);
+				subs.byId.remove(subscriptionId);
 			}
 		}
 	}
 
 	public void closed(String sessionId) {
-		if (sessions.remove(sessionId) != null) {
-			openCount.decrementAndGet();
+		synchronized (countLock) {
+			if (sessions.remove(sessionId) != null) {
+				openCount--;
+				if (!memberOfSession.containsKey(sessionId)) {
+					unauthenticatedCount--;
+				}
+				String ip = ipOfSession.remove(sessionId);
+				if (ip != null) {
+					countOfIp.computeIfPresent(ip, (key, count) -> count > 1 ? count - 1 : null);
+				}
+			}
 		}
 		cancel(connectTimers.remove(sessionId));
 		cancel(expiryTimers.remove(sessionId));
@@ -169,7 +211,23 @@ public class ChatSessionRegistry {
 
 	// 서버 전체 열린 연결 수 (비인증 포함)
 	public int openSessionCount() {
-		return openCount.get();
+		synchronized (countLock) {
+			return openCount;
+		}
+	}
+
+	// CONNECT 전 연결 수
+	public int unauthenticatedSessionCount() {
+		synchronized (countLock) {
+			return unauthenticatedCount;
+		}
+	}
+
+	// 그 IP의 열린 연결 수
+	public int openSessionCountOfIp(String clientIp) {
+		synchronized (countLock) {
+			return countOfIp.getOrDefault(clientIp, 0);
+		}
 	}
 
 	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
@@ -197,6 +255,14 @@ public class ChatSessionRegistry {
 		if (timer != null) {
 			timer.cancel(false);
 		}
+	}
+
+	private static final class Subscriptions {
+
+		private final Map<String, String> byId = new HashMap<>();
+		private long windowStart;
+		private int windowCount;
+
 	}
 
 	@PreDestroy
