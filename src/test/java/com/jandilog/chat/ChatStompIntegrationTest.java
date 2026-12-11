@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.Type;
+import java.net.Socket;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -46,6 +48,8 @@ import com.jandilog.testsupport.auth.TestTokens;
 class ChatStompIntegrationTest extends ChatIntegrationTest {
 
 	private static final Duration WAIT = Duration.ofSeconds(10);
+	// CONNECT 전 연결 서버 전체 몫
+	private static final int UNAUTHENTICATED_LIMIT = 200;
 
 	@LocalServerPort
 	private int port;
@@ -57,6 +61,8 @@ class ChatStompIntegrationTest extends ChatIntegrationTest {
 
 	private final List<Client> clients = new CopyOnWriteArrayList<>();
 	private final List<RawClient> rawClients = new CopyOnWriteArrayList<>();
+	private final StandardWebSocketClient rawSocketClient = new StandardWebSocketClient();
+	private final List<Socket> sockets = new CopyOnWriteArrayList<>();
 
 	@AfterEach
 	void closeClients() {
@@ -68,6 +74,14 @@ class ChatStompIntegrationTest extends ChatIntegrationTest {
 			client.close();
 		}
 		rawClients.clear();
+		for (Socket socket : sockets) {
+			try {
+				socket.close();
+			} catch (IOException e) {
+				// 테스트 정리
+			}
+		}
+		sockets.clear();
 	}
 
 	// ----- CONNECT 인증 -----
@@ -413,6 +427,32 @@ class ChatStompIntegrationTest extends ChatIntegrationTest {
 	}
 
 	@Test
+	void CONNECT_전_몫이_차면_가장_오래된_CONNECT_전_연결이_1013으로_닫히고_새_회원은_연결된다() throws IOException {
+		await().atMost(WAIT).until(() -> sessionRegistry.unauthenticatedSessionCount() == 0);
+		Client before = connected(member());
+		// IP 10개 × 20개 = CONNECT 전 200개. 닫기 코드를 그대로 읽으려고 TCP로 직접 업그레이드한다
+		// (Tomcat 웹소켓 클라이언트는 1013을 1002로 바꿔 알린다)
+		for (int i = 0; i < UNAUTHENTICATED_LIMIT; i++) {
+			tcpUpgraded("198.51.101." + (i / 20));
+			if (i == 0) {
+				await().atMost(WAIT).until(() -> sessionRegistry.unauthenticatedSessionCount() == 1);
+			}
+		}
+		await().atMost(WAIT).until(() -> sessionRegistry.unauthenticatedSessionCount() == UNAUTHENTICATED_LIMIT);
+
+		Client newcomer = connect(bearerFor(member()), forwardedFor("198.51.101.200"));
+
+		assertThat(newcomer.awaitConnected()).isTrue();
+		assertThat(closeCode(sockets.get(0))).isEqualTo(CloseStatus.SERVICE_OVERLOAD.getCode());
+		await().atMost(WAIT).until(() -> sessionRegistry.openSessionCountOfIp("198.51.101.0") == 19);
+		for (int ip = 1; ip < 10; ip++) {
+			assertThat(sessionRegistry.openSessionCountOfIp("198.51.101." + ip)).isEqualTo(20);
+		}
+		assertThat(before.session.isConnected()).isTrue();
+		assertThat(sessionRegistry.unauthenticatedSessionCount()).isEqualTo(UNAUTHENTICATED_LIMIT - 1);
+	}
+
+	@Test
 	void 회원당_연결이_10개를_넘으면_가장_오래된_연결을_닫는다() {
 		long member = member();
 		List<Client> sessions = new java.util.ArrayList<>();
@@ -497,7 +537,7 @@ class ChatStompIntegrationTest extends ChatIntegrationTest {
 		RawClient client = new RawClient();
 		rawClients.add(client);
 		try {
-			client.session = new StandardWebSocketClient()
+			client.session = rawSocketClient
 					.execute(client, forwardedFor(forwardedFor), URI.create("ws://localhost:" + port + "/ws"))
 					.get(10, TimeUnit.SECONDS);
 		} catch (Exception e) {
@@ -519,6 +559,7 @@ class ChatStompIntegrationTest extends ChatIntegrationTest {
 		private final List<String> frames = new CopyOnWriteArrayList<>();
 		private volatile WebSocketSession session;
 		private volatile boolean closed;
+		private volatile CloseStatus closeStatus;
 
 		@Override
 		protected void handleTextMessage(WebSocketSession session, TextMessage message) {
@@ -527,6 +568,7 @@ class ChatStompIntegrationTest extends ChatIntegrationTest {
 
 		@Override
 		public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
+			closeStatus = status;
 			closed = true;
 		}
 
@@ -564,6 +606,39 @@ class ChatStompIntegrationTest extends ChatIntegrationTest {
 			}
 		}
 
+	}
+
+	// 웹소켓 업그레이드만 하고 아무것도 보내지 않는 TCP 연결
+	private Socket tcpUpgraded(String forwardedFor) throws IOException {
+		Socket socket = new Socket("localhost", port);
+		sockets.add(socket);
+		socket.setSoTimeout((int) WAIT.toMillis());
+		String request = "GET /ws HTTP/1.1\r\nHost: localhost:" + port + "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+				+ "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n"
+				+ "Sec-WebSocket-Protocol: v12.stomp\r\nX-Forwarded-For: " + forwardedFor + "\r\n\r\n";
+		socket.getOutputStream().write(request.getBytes(StandardCharsets.US_ASCII));
+		socket.getOutputStream().flush();
+		StringBuilder head = new StringBuilder();
+		InputStream in = socket.getInputStream();
+		while (!head.toString().endsWith("\r\n\r\n")) {
+			int b = in.read();
+			if (b < 0) {
+				break;
+			}
+			head.append((char) b);
+		}
+		assertThat(head.toString()).startsWith("HTTP/1.1 101");
+		return socket;
+	}
+
+	// 서버가 보낸 첫 프레임이 닫기 프레임이면 그 코드
+	private static int closeCode(Socket socket) throws IOException {
+		InputStream in = socket.getInputStream();
+		int opcode = in.read() & 0x0F;
+		int length = in.read() & 0x7F;
+		assertThat(opcode).isEqualTo(0x8);
+		assertThat(length).isGreaterThanOrEqualTo(2);
+		return (in.read() << 8) | in.read();
 	}
 
 	private static WebSocketHttpHeaders forwardedFor(String value) {
