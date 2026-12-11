@@ -17,6 +17,10 @@ public interface TeamRepoLinkRepository extends JpaRepository<TeamRepoLink, Long
 
 	List<TeamRepoLink> findByTeamIdOrderByIdAsc(long teamId);
 
+	// 연결의 팀 id만 읽는다. 엔티티를 영속성 컨텍스트에 올리지 않아 뒤의 잠금 조회가 최신 행을 읽는다
+	@Query("select l.teamId from TeamRepoLink l where l.id = :id")
+	Optional<Long> findTeamIdById(@Param("id") long id);
+
 	// 연결 행 쓰기 잠금. 비밀값 재발급을 한 번에 하나씩 해서 응답한 값과 저장된 값을 맞춘다 (C-17)
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select l from TeamRepoLink l where l.id = :id")
