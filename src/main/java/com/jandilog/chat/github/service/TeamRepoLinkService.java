@@ -86,10 +86,12 @@ public class TeamRepoLinkService {
 		return toResponse(link, channel);
 	}
 
-	// 웹훅 비밀값을 새로 만든다. 옛 값은 바로 무효 (2026-12-10 사용자 결정, S2-C04)
+	// 웹훅 비밀값을 새로 만든다. 옛 값은 바로 무효 (2026-12-10 사용자 결정, S2-C04).
+	// 연결 행을 잠가 동시 재발급을 차례로 처리한다. 나중에 끝난 응답의 값이 저장된 값이다 (C-17)
 	@Transactional
 	public TeamRepoLinkResponse regenerateSecret(long memberId, long linkId) {
-		TeamRepoLink link = linkRepository.findById(linkId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+		TeamRepoLink link = linkRepository.findByIdForUpdate(linkId)
+				.orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
 		access.requireLeader(link.getTeamId(), memberId);
 		link.regenerateSecret(newSecret());
 		linkRepository.flush();

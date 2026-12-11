@@ -28,6 +28,8 @@ public class GithubWebhookService {
 	private static final Logger log = LoggerFactory.getLogger(GithubWebhookService.class);
 	// GitHub 전달 id(GUID). Redis 키에 들어가므로 글자와 길이를 제한한다
 	private static final Pattern DELIVERY_ID = Pattern.compile("[A-Za-z0-9-]{1,64}");
+	// 연결 id는 0으로 시작하지 않는 숫자만. 02·+2·2/ 같은 다른 표기로 같은 연결에 닿지 않게 한다 (S2-C14·C-16)
+	private static final Pattern LINK_ID = Pattern.compile("[1-9][0-9]{0,17}");
 
 	private final TeamRepoLinkRepository linkRepository;
 	private final TeamRepository teamRepository;
@@ -101,9 +103,11 @@ public class GithubWebhookService {
 	}
 
 	private TeamRepoLink findLink(String rawLinkId) {
+		if (rawLinkId == null || !LINK_ID.matcher(rawLinkId).matches()) {
+			return null;
+		}
 		try {
-			long id = Long.parseLong(rawLinkId);
-			return id > 0 ? linkRepository.findById(id).orElse(null) : null;
+			return linkRepository.findById(Long.parseLong(rawLinkId)).orElse(null);
 		} catch (NumberFormatException e) {
 			return null;
 		}

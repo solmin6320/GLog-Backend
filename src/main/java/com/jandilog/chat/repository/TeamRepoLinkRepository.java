@@ -1,17 +1,26 @@
 package com.jandilog.chat.repository;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.jandilog.chat.domain.TeamRepoLink;
 
+import jakarta.persistence.LockModeType;
+
 public interface TeamRepoLinkRepository extends JpaRepository<TeamRepoLink, Long> {
 
 	List<TeamRepoLink> findByTeamIdOrderByIdAsc(long teamId);
+
+	// 연결 행 쓰기 잠금. 비밀값 재발급을 한 번에 하나씩 해서 응답한 값과 저장된 값을 맞춘다 (C-17)
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select l from TeamRepoLink l where l.id = :id")
+	Optional<TeamRepoLink> findByIdForUpdate(@Param("id") long id);
 
 	// 같은 팀에 같은 레포(대소문자 무시) 연결이 있는가. repoKey는 소문자
 	@Query("select count(l) > 0 from TeamRepoLink l where l.teamId = :teamId and lower(l.repoFullName) = :repoKey")

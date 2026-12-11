@@ -1,5 +1,6 @@
 package com.jandilog.chat.github.service;
 
+import java.util.Locale;
 import java.util.Map;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -126,10 +127,18 @@ public final class GithubEventParser {
 		return login;
 	}
 
-	// 화면 링크는 연결한 레포의 그 이슈 주소(https://github.com/{레포}/issues/{번호}, 대소문자 무시)만 남긴다 (S2-C03)
+	// 화면 링크는 연결한 레포의 그 이슈 주소(https://github.com/{레포}/issues/{번호}, 대소문자 무시)만 남긴다 (S2-C03).
+	// 비교는 ASCII만: 비ASCII 글자가 있으면 버리고 Locale.ROOT로 소문자를 맞춘다. ı·İ·ſ가 i·s와 같게 보이던 우회 (S2-C13)
 	static String issueUrl(String raw, String repo, long number) {
+		if (raw == null || !isAscii(raw)) {
+			return null;
+		}
 		String expected = ISSUE_URL_PREFIX + repo + "/issues/" + number;
-		return raw != null && raw.equalsIgnoreCase(expected) ? raw : null;
+		return raw.toLowerCase(Locale.ROOT).equals(expected.toLowerCase(Locale.ROOT)) ? raw : null;
+	}
+
+	private static boolean isAscii(String value) {
+		return value.chars().allMatch(c -> c < 0x80);
 	}
 
 	// 줄바꿈·탭은 빈 칸으로, 그 밖의 제어 문자(Cc)·서식 문자(Cf, 방향 바꾸기·제로폭)·줄/문단 구분자는 지우고 빈 칸을 하나로 모은다

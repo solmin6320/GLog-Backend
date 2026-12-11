@@ -87,7 +87,21 @@ public class NotificationService {
 		List<Notification> created = new ArrayList<>();
 		targets.forEach((memberId, type) -> created.add(Notification.create(memberId, type, notice.teamId(),
 				notice.channelId(), messageId, parentId, notice.authorId(), preview, now)));
-		return new ArrayList<>(mongo.insertAll(created));
+		List<Notification> saved = new ArrayList<>(mongo.insertAll(created));
+		// 받는 사람을 고른 뒤 팀을 나간 회원의 알림은 읽음으로 바꾸고 보내지 않는다.
+		// 나가기 정리(커밋 뒤 markTeamRead)가 저장보다 먼저 끝난 경합에서 볼 수 없는 안 읽은 알림이 남던 문제 (S2-C08)
+		Set<Long> stillMembers = currentMembers(notice.teamId());
+		List<Long> left = targets.keySet().stream().filter(memberId -> !stillMembers.contains(memberId)).toList();
+		if (!left.isEmpty()) {
+			markTeamRead(notice.teamId(), left);
+			saved.removeIf(n -> left.contains(n.getMemberId()));
+		}
+		return saved;
+	}
+
+	private Set<Long> currentMembers(long teamId) {
+		return teamMemberRepository.findByTeamIdAndLeftAtIsNullOrderByJoinedAtAscIdAsc(teamId).stream()
+				.map(TeamMember::getMemberId).collect(Collectors.toSet());
 	}
 
 	// 내 알림 목록. 최신순 커서 20개
