@@ -45,6 +45,7 @@ class TeamJoinDeleteRaceIntegrationTest extends AuthIntegrationTest {
 		for (Long teamId : teamIds) {
 			jdbc.update("delete from team_invitation where team_id = ?", teamId);
 			jdbc.update("delete from team_member where team_id = ?", teamId);
+			jdbc.update("delete from chat_channel where team_id = ?", teamId);
 			jdbc.update("delete from team where id = ?", teamId);
 		}
 		teamIds.clear();

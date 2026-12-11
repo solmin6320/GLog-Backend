@@ -125,6 +125,7 @@ abstract class TeamBoardTestBase extends AuthIntegrationTest {
 			jdbc.update("delete from warning_team where team_id = ?", id);
 			jdbc.update("delete from judgment_team where team_id = ?", id);
 			jdbc.update("delete from team_member where team_id = ?", id);
+			jdbc.update("delete from chat_channel where team_id = ?", id);
 			jdbc.update("delete from team where id = ?", id);
 			deleteKeys("ban:" + id + ":*");
 		}

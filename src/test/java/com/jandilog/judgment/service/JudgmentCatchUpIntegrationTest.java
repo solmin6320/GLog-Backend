@@ -104,6 +104,7 @@ class JudgmentCatchUpIntegrationTest extends AuthIntegrationTest {
 		jdbc.update("delete from weekly_judgment where member_id = ?", memberId);
 		jdbc.update("delete from post_index where author_id = ?", memberId);
 		jdbc.update("delete from team_member where team_id = ?", teamId);
+		jdbc.update("delete from chat_channel where team_id = ?", teamId);
 		jdbc.update("delete from team where id = ?", teamId);
 		Set<String> keys = redis.keys("grass:" + memberId + ":*");
 		if (keys != null) {

@@ -1,0 +1,80 @@
+# 팀 채팅 (기능명세서 12장). 지금 그 팀의 팀원만 쓴다. 시스템 관리자도 팀원이 아니면 FORBIDDEN.
+# 없는 팀·채널·메시지는 NOT_FOUND. 실시간 소식은 STOMP 웹소켓 /ws 로 받는다
+
+extend type Query {
+    "팀 채널 목록(만든 순서). 안 읽은 수·알림 끄기는 내 기준"
+    teamChannels(teamId: ID!): [ChatChannel!]!
+    "채널의 최상위 메시지, 최신순 20개. nextCursor는 더 옛날 쪽. 답글 없는 삭제 메시지는 빠진다"
+    chatMessages(channelId: ID!, "이전 페이지의 nextCursor" after: String): ChatMessagePage!
+    "스레드 답글, 오래된 순 20개. messageId는 최상위 메시지(답글이면 INVALID_INPUT)"
+    chatThread(messageId: ID!, "이전 페이지의 nextCursor" after: String): ChatMessagePage!
+}
+
+extend type Mutation {
+    "채널 만들기(팀장만). 이름 20자, 같은 팀 안 중복 불가(대소문자 무시)"
+    createChatChannel(teamId: ID!, name: String!): ChatChannel!
+    "채널 이름 바꾸기(팀장만)"
+    renameChatChannel(channelId: ID!, name: String!): ChatChannel!
+    "채널 지우기(팀장만). 그 채널의 메시지와 레포 연결도 함께 지운다"
+    deleteChatChannel(channelId: ID!): Boolean!
+    "메시지 보내기. 4000자. parentId를 주면 스레드 답글(답글의 답글은 INVALID_INPUT)"
+    sendChatMessage(channelId: ID!, content: String!, parentId: ID): ChatMessage!
+    "내 메시지 수정. 새로 넣은 멘션은 알림을 보내지 않는다"
+    editChatMessage(messageId: ID!, content: String!): ChatMessage!
+    "내 메시지 삭제. 답글이 있으면 삭제 표시 자리로 남는다"
+    deleteChatMessage(messageId: ID!): Boolean!
+    "읽음 위치를 그 최상위 메시지까지 옮긴다. 앞으로만 간다"
+    markChannelRead(channelId: ID!, messageId: ID!): ChatChannel!
+    "채널 알림 끄기·켜기. 꺼도 나를 부른 멘션은 알림이 온다"
+    setChannelMuted(channelId: ID!, muted: Boolean!): ChatChannel!
+}
+
+type ChatChannel {
+    id: ID!
+    teamId: ID!
+    name: String!
+    "스레드 답글·내 메시지·삭제된 메시지는 세지 않는다"
+    unreadCount: Int!
+    muted: Boolean!
+    "만든 시각 (KST, ISO-8601)"
+    createdAt: String!
+}
+
+type ChatMessage {
+    id: ID!
+    channelId: ID!
+    "스레드 답글이면 최상위 메시지 id"
+    parentId: ID
+    "봇 메시지와 삭제 표시 자리는 null"
+    author: TeamPerson
+    "GitHub 이슈 봇 메시지만"
+    bot: ChatBot
+    "삭제 표시 자리는 빈 문자열"
+    content: String!
+    "보낼 때 알림을 보낸 팀원"
+    mentions: [TeamPerson!]!
+    "@전체 · @all"
+    mentionAll: Boolean!
+    "최상위 메시지의 남은 답글 수"
+    replyCount: Int!
+    lastReplyAt: String
+    createdAt: String!
+    "수정했으면 수정 시각('수정됨' 표시)"
+    editedAt: String
+    "답글이 남은 삭제 메시지('삭제된 메시지예요')"
+    deleted: Boolean!
+}
+
+type ChatBot {
+    repo: String!
+    event: String!
+    issueNumber: Int
+    issueTitle: String
+    issueUrl: String
+    actorLogin: String
+}
+
+type ChatMessagePage {
+    items: [ChatMessage!]!
+    nextCursor: String
+}

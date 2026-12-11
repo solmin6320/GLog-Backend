@@ -75,6 +75,8 @@ public class SecurityConfig {
 				.authorizeHttpRequests(auth -> auth
 						.requestMatchers(EndpointRequest.to(HealthEndpoint.class)).permitAll()
 						.requestMatchers("/graphql", "/error").permitAll()
+						// 팀 채팅 웹소켓 핸드셰이크. 인증은 STOMP CONNECT에서 한다 (ChatStompInterceptor)
+						.requestMatchers("/ws").permitAll()
 						.anyRequest().hasRole("MEMBER"))
 				.oauth2ResourceServer(resourceServer -> resourceServer
 						.jwt(jwt -> jwt.decoder(jwtDecoder).jwtAuthenticationConverter(jwtConverter))

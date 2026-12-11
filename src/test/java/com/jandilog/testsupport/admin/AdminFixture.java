@@ -259,6 +259,7 @@ public class AdminFixture {
 			jdbc.update("delete from warning_team where team_id in (" + in + ")", args);
 			jdbc.update("delete from judgment_team where team_id in (" + in + ")", args);
 			jdbc.update("delete from team_member where team_id in (" + in + ")", args);
+			jdbc.update("delete from chat_channel where team_id in (" + in + ")", args);
 			jdbc.update("delete from team where id in (" + in + ")", args);
 		}
 	}

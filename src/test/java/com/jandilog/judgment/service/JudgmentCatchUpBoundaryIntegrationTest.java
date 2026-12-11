@@ -105,6 +105,7 @@ class JudgmentCatchUpBoundaryIntegrationTest extends AuthIntegrationTest {
 			jdbc.update("delete from personal_exemption where member_id = ?", id);
 			if (person.teamId() != null) {
 				jdbc.update("delete from team_member where team_id = ?", person.teamId());
+				jdbc.update("delete from chat_channel where team_id = ?", person.teamId());
 				jdbc.update("delete from team where id = ?", person.teamId());
 			}
 			Set<String> keys = redis.keys("grass:" + id + ":*");

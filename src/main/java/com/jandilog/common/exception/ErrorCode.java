@@ -101,6 +101,12 @@ public enum ErrorCode {
 	PROFILE_IMAGE_TOO_LARGE(ErrorType.BAD_REQUEST, 413, "5MB 이하 이미지만 올릴 수 있어요."),
 	// E-56
 	PROFILE_IMAGE_TYPE_NOT_ALLOWED(ErrorType.BAD_REQUEST, 415, "jpg, png, webp만 올릴 수 있어요."),
+	// 채널 이름 빈 칸 (2026-12-10 PM 결정)
+	CHAT_CHANNEL_NAME_REQUIRED(ErrorType.BAD_REQUEST, 400, "채널 이름을 입력해 주세요."),
+	// 같은 팀 안 채널 이름 중복, 대소문자 무시 (2026-12-10 PM 결정)
+	CHAT_CHANNEL_NAME_DUPLICATE(ErrorType.BAD_REQUEST, 409, "이미 있는 채널 이름이에요."),
+	// 팀당 채널 50개 초과 (2026-12-10 사용자 결정)
+	CHAT_CHANNEL_LIMIT_EXCEEDED(ErrorType.BAD_REQUEST, 400, "채널은 50개까지 만들 수 있어요."),
 	// E-52
 	INTERNAL_ERROR(ErrorType.INTERNAL_ERROR, 500, "잠시 문제가 생겼어요. 조금 뒤에 다시 시도해 주세요.");
 
