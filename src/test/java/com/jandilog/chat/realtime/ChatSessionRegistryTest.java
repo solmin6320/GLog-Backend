@@ -2,6 +2,7 @@ package com.jandilog.chat.realtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atMost;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -10,6 +11,12 @@ import static org.mockito.Mockito.when;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -17,7 +24,7 @@ import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketSession;
 
 // 웹소켓 동시 연결·구독 상한 (기능명세서 12장 '실시간 연결 상한', C-02·C-03·S2-C01·S2-C05,
-// IP당·CONNECT 전 상한 C-14·S2-C15, 구독 빈도 C-15·S2-C16)
+// IP당·CONNECT 전 상한 C-14·S2-C15, CONNECT 전 몫이 차면 가장 오래된 것을 닫음 S2-C15·C-19, 구독 빈도 C-15·S2-C16)
 class ChatSessionRegistryTest {
 
 	private static final String IP = "192.0.2.1";
@@ -77,7 +84,10 @@ class ChatSessionRegistryTest {
 	}
 
 	@Test
-	void CONNECT_전_연결은_서버_전체_200개까지고_로그인하면_몫이_빈다() {
+	void CONNECT_전_몫이_차면_가장_오래된_CONNECT_전_연결을_1013으로_닫고_새_연결을_받는다() throws Exception {
+		WebSocketSession member = session();
+		assertThat(registry.opened(member, "198.51.100.200")).isTrue();
+		assertThat(registry.bind(member.getId(), 1L, later())).isTrue();
 		List<WebSocketSession> sessions = new ArrayList<>();
 		for (int i = 0; i < ChatSessionRegistry.MAX_UNAUTHENTICATED_SESSIONS; i++) {
 			WebSocketSession session = session();
@@ -85,21 +95,120 @@ class ChatSessionRegistryTest {
 			sessions.add(session);
 		}
 		assertThat(registry.unauthenticatedSessionCount()).isEqualTo(ChatSessionRegistry.MAX_UNAUTHENTICATED_SESSIONS);
-		assertThat(registry.canAccept("198.51.100.1")).isFalse();
-		assertThat(registry.opened(session(), "198.51.100.1")).isFalse();
+		assertThat(registry.canAccept("198.51.100.1")).isTrue();
 
-		// 로그인한 세션은 CONNECT 전 몫에서 빠진다
-		registry.bind(sessions.get(0).getId(), 1L, later());
+		WebSocketSession newcomer = session();
+		assertThat(registry.opened(newcomer, "198.51.100.1")).isTrue();
+
+		verify(sessions.get(0)).close(CloseStatus.SERVICE_OVERLOAD);
+		verify(sessions.get(1), never()).close(any());
+		verify(newcomer, never()).close(any());
+		verify(member, never()).close(any());
+		assertThat(registry.unauthenticatedSessionCount()).isEqualTo(ChatSessionRegistry.MAX_UNAUTHENTICATED_SESSIONS);
+		assertThat(registry.openSessionCount()).isEqualTo(ChatSessionRegistry.MAX_UNAUTHENTICATED_SESSIONS + 1);
+		assertThat(registry.openSessionCountOfIp(ipOf(0))).isZero();
+		// 밀려난 연결은 CONNECT가 늦게 와도 묶이지 않고, 새 연결은 묶인다
+		assertThat(registry.bind(sessions.get(0).getId(), 2L, later())).isFalse();
+		assertThat(registry.bind(newcomer.getId(), 2L, later())).isTrue();
 		assertThat(registry.unauthenticatedSessionCount()).isEqualTo(ChatSessionRegistry.MAX_UNAUTHENTICATED_SESSIONS - 1);
-		assertThat(registry.opened(session(), "198.51.100.1")).isTrue();
-		assertThat(registry.opened(session(), "198.51.100.2")).isFalse();
 
-		// 로그인한 세션이 닫혀도 CONNECT 전 몫은 늘지 않고, CONNECT 전 세션이 닫히면 하나 빈다
-		registry.closed(sessions.get(0).getId());
-		assertThat(registry.opened(session(), "198.51.100.2")).isFalse();
-		registry.closed(sessions.get(1).getId());
-		assertThat(registry.opened(session(), "198.51.100.2")).isTrue();
-		assertThat(registry.openSessionCount()).isEqualTo(ChatSessionRegistry.MAX_UNAUTHENTICATED_SESSIONS);
+		// 다음 새 연결은 빈 자리를 쓰고, 그다음은 남은 것 중 가장 오래된 것을 민다
+		WebSocketSession next = session();
+		assertThat(registry.opened(next, "198.51.100.2")).isTrue();
+		verify(sessions.get(1), never()).close(any());
+		assertThat(registry.opened(session(), "198.51.100.3")).isTrue();
+		verify(sessions.get(1)).close(CloseStatus.SERVICE_OVERLOAD);
+		verify(sessions.get(2), never()).close(any());
+		verify(next, never()).close(any());
+	}
+
+	@Test
+	void CONNECT_전_몫이_차도_서버_전체와_IP당_상한은_그대로다() {
+		for (int i = 0; i < ChatSessionRegistry.MAX_UNAUTHENTICATED_SESSIONS; i++) {
+			assertThat(registry.opened(session(), ipOf(i))).isTrue();
+		}
+		// 몫이 찬 채로 같은 IP 20개를 넘기면 밀어내지 않고 거부한다
+		List<WebSocketSession> sameIp = new ArrayList<>();
+		for (int i = 0; i < ChatSessionRegistry.MAX_SESSIONS_PER_IP; i++) {
+			WebSocketSession session = session();
+			assertThat(registry.opened(session, "203.0.113.9")).isTrue();
+			sameIp.add(session);
+		}
+		WebSocketSession rejected = session();
+		assertThat(registry.canAccept("203.0.113.9")).isFalse();
+		assertThat(registry.opened(rejected, "203.0.113.9")).isFalse();
+		assertThat(registry.unauthenticatedSessionCount()).isEqualTo(ChatSessionRegistry.MAX_UNAUTHENTICATED_SESSIONS);
+		assertThat(registry.openSessionCountOfIp("203.0.113.9")).isEqualTo(ChatSessionRegistry.MAX_SESSIONS_PER_IP);
+	}
+
+	@Test
+	void 동시에_들어와도_CONNECT_전_몫을_넘지_않고_한_연결을_두_번_닫지_않는다() throws Exception {
+		List<WebSocketSession> initial = new ArrayList<>();
+		for (int i = 0; i < ChatSessionRegistry.MAX_UNAUTHENTICATED_SESSIONS; i++) {
+			WebSocketSession session = session();
+			assertThat(registry.opened(session, ipOf(i))).isTrue();
+			initial.add(session);
+		}
+		int threads = 8;
+		int opensPerThread = 50;
+		List<WebSocketSession> newcomers = new ArrayList<>();
+		for (int i = 0; i < threads * opensPerThread; i++) {
+			newcomers.add(session());
+		}
+		AtomicInteger maxSeen = new AtomicInteger();
+		List<WebSocketSession> bound = java.util.Collections.synchronizedList(new ArrayList<>());
+		ExecutorService pool = Executors.newFixedThreadPool(threads + 2);
+		CountDownLatch start = new CountDownLatch(1);
+		List<Future<?>> futures = new ArrayList<>();
+		for (int t = 0; t < threads; t++) {
+			int offset = t * opensPerThread;
+			futures.add(pool.submit(() -> {
+				start.await();
+				for (int i = 0; i < opensPerThread; i++) {
+					assertThat(registry.opened(newcomers.get(offset + i), ipOf(1000 + offset + i))).isTrue();
+					maxSeen.accumulateAndGet(registry.unauthenticatedSessionCount(), Math::max);
+				}
+				return null;
+			}));
+		}
+		// 밀려나는 중인 처음 연결들이 동시에 CONNECT를 마친다
+		for (int t = 0; t < 2; t++) {
+			int from = t * 50;
+			futures.add(pool.submit(() -> {
+				start.await();
+				for (int i = from; i < from + 50; i++) {
+					WebSocketSession session = initial.get(i);
+					if (registry.bind(session.getId(), 500L + i, later())) {
+						bound.add(session);
+					}
+				}
+				return null;
+			}));
+		}
+		start.countDown();
+		for (Future<?> future : futures) {
+			future.get(30, TimeUnit.SECONDS);
+		}
+		pool.shutdown();
+
+		assertThat(maxSeen.get()).isLessThanOrEqualTo(ChatSessionRegistry.MAX_UNAUTHENTICATED_SESSIONS);
+		assertThat(registry.unauthenticatedSessionCount()).isEqualTo(ChatSessionRegistry.MAX_UNAUTHENTICATED_SESSIONS);
+		assertThat(registry.openSessionCount()).isEqualTo(ChatSessionRegistry.MAX_UNAUTHENTICATED_SESSIONS + bound.size());
+		List<WebSocketSession> all = new ArrayList<>(initial);
+		all.addAll(newcomers);
+		int closedCount = 0;
+		for (WebSocketSession session : all) {
+			verify(session, atMost(1)).close(any());
+			if (org.mockito.Mockito.mockingDetails(session).getInvocations().stream()
+					.anyMatch(invocation -> invocation.getMethod().getName().equals("close"))) {
+				verify(session).close(CloseStatus.SERVICE_OVERLOAD);
+				closedCount++;
+			}
+		}
+		for (WebSocketSession session : bound) {
+			verify(session, never()).close(any());
+		}
+		assertThat(closedCount).isEqualTo(all.size() - ChatSessionRegistry.MAX_UNAUTHENTICATED_SESSIONS - bound.size());
 	}
 
 	@Test
