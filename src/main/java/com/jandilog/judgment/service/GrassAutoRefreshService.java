@@ -34,7 +34,8 @@ import jakarta.annotation.PreDestroy;
 
 // 잔디 자동 갱신 (2026-12-12 사용자 결정, 잔디 최신화). 화면이 읽은 grass: 캐시가 1시간보다 오래됐으면
 // 뒤에서 판정용 구간을 다시 받아 덮어쓰고 전체 이력 캐시는 그 구간 날짜만 바꾼다. 화면 응답은 기다리지 않는다.
-// 같은 회원 중복·실패 뒤 10분·대기열 200개·서버 전체 시간당 GitHub 호출 상한을 메모리로 센다(서버 한 대)
+// 같은 회원 중복·실패 뒤 10분·대기열 200개·서버 전체 시간당 GitHub 호출 상한을 메모리로 센다(서버 한 대).
+// 월요일 00:00~정기 판정 시각에는 맡기지 않는다(GrassMondayFreeze)
 @Service
 public class GrassAutoRefreshService {
 
@@ -51,6 +52,7 @@ public class GrassAutoRefreshService {
 	private final GrassCacheService grassCacheService;
 	private final GrassHistoryCacheService historyCacheService;
 	private final GrassFetchFailures fetchFailures;
+	private final GrassMondayFreeze mondayFreeze;
 	private final Clock clock;
 	private final int hourlyLimit;
 	private final ExecutorService executor;
@@ -62,15 +64,16 @@ public class GrassAutoRefreshService {
 
 	@Autowired
 	public GrassAutoRefreshService(MemberRepository memberRepository, GrassCacheService grassCacheService,
-			GrassHistoryCacheService historyCacheService, GrassFetchFailures fetchFailures, Clock clock,
+			GrassHistoryCacheService historyCacheService, GrassFetchFailures fetchFailures,
+			GrassMondayFreeze mondayFreeze, Clock clock,
 			@Value("${jandilog.grass.auto-refresh-hourly-limit:1500}") int hourlyLimit) {
-		this(memberRepository, grassCacheService, historyCacheService, fetchFailures, clock, hourlyLimit,
+		this(memberRepository, grassCacheService, historyCacheService, fetchFailures, mondayFreeze, clock, hourlyLimit,
 				newExecutor());
 	}
 
 	GrassAutoRefreshService(MemberRepository memberRepository, GrassCacheService grassCacheService,
-			GrassHistoryCacheService historyCacheService, GrassFetchFailures fetchFailures, Clock clock,
-			int hourlyLimit, ExecutorService executor) {
+			GrassHistoryCacheService historyCacheService, GrassFetchFailures fetchFailures,
+			GrassMondayFreeze mondayFreeze, Clock clock, int hourlyLimit, ExecutorService executor) {
 		if (hourlyLimit < 0) {
 			throw new IllegalArgumentException("jandilog.grass.auto-refresh-hourly-limit은 0 이상이어야 해요");
 		}
@@ -78,6 +81,7 @@ public class GrassAutoRefreshService {
 		this.grassCacheService = grassCacheService;
 		this.historyCacheService = historyCacheService;
 		this.fetchFailures = fetchFailures;
+		this.mondayFreeze = mondayFreeze;
 		this.clock = clock;
 		this.hourlyLimit = hourlyLimit;
 		this.executor = executor;
@@ -98,9 +102,9 @@ public class GrassAutoRefreshService {
 		return latest.map(snapshot -> offer(memberId, snapshot.fetchedAt())).orElse(false);
 	}
 
-	// 화면이 읽은 grass: 캐시의 갱신 시각. 없으면(캐시 없음) 맡기지 않는다. 맡겼으면 true
+	// 화면이 읽은 grass: 캐시의 갱신 시각. 없으면(캐시 없음)·월요일 판정 전이면 맡기지 않는다. 맡겼으면 true
 	public boolean offer(long memberId, LocalDateTime fetchedAt) {
-		if (fetchedAt == null || !isStale(fetchedAt) || inFailureCooldown(memberId)) {
+		if (fetchedAt == null || !isStale(fetchedAt) || inFailureCooldown(memberId) || mondayFreeze.active()) {
 			return false;
 		}
 		if (!pending.add(memberId)) {
@@ -172,6 +176,10 @@ public class GrassAutoRefreshService {
 	}
 
 	private void refresh(long memberId) {
+		// 대기 중에 월요일 00:00을 넘겼으면 부르지 않는다
+		if (mondayFreeze.active()) {
+			return;
+		}
 		Member member;
 		try {
 			member = memberRepository.findById(memberId)
