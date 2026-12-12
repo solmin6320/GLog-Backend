@@ -1,6 +1,14 @@
 package com.jandilog.notification.service;
 
+import java.time.Duration;
 import java.util.Map;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -8,33 +16,79 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 import com.jandilog.chat.realtime.ChatRealtimePublisher;
+import com.jandilog.chat.service.ChatChannelDeletedEvent;
 import com.jandilog.chat.service.ChatMessageCreatedEvent;
+import com.jandilog.chat.service.ChatMessageDeletedEvent;
+import com.jandilog.chat.service.ChatMessageEditedEvent;
 import com.jandilog.notification.dto.NotificationPush;
 
-// 채팅 메시지가 저장되면 알림을 만들고 받는 사람마다 /user/queue/notifications 로 보낸다 (DB명세서 4-7)
+import jakarta.annotation.PreDestroy;
+
+// 채팅 메시지가 저장되면 알림을 만들고 받는 사람마다 /user/queue/notifications 로 보낸다 (DB명세서 4-7).
+// 보내기 요청과 떼어 스레드 하나·상한 있는 큐에서 처리한다 (A-02). 큐가 차면 버리고 warn을 남긴다.
+// 메시지 수정·삭제와 채널 삭제의 preview 정리(A-03)도 같은 큐에 넣어, 아직 만들지 않은 알림보다 먼저 돌지 않게 한다
 @Component
 public class ChatNotificationListener {
 
 	private static final Logger log = LoggerFactory.getLogger(ChatNotificationListener.class);
 
+	static final int QUEUE_CAPACITY = 1000;
+
 	private final NotificationService notificationService;
 	private final ChatRealtimePublisher publisher;
+	private final ThreadPoolExecutor executor = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
+			new ArrayBlockingQueue<>(QUEUE_CAPACITY), runnable -> {
+				Thread thread = new Thread(runnable, "chat-notification");
+				thread.setDaemon(true);
+				return thread;
+			});
 
 	public ChatNotificationListener(NotificationService notificationService, ChatRealtimePublisher publisher) {
 		this.notificationService = notificationService;
 		this.publisher = publisher;
 	}
 
-	// 트랜잭션 안에서 발행되면 커밋 뒤에, 밖이면 바로 처리한다. 알림 실패가 메시지 보내기를 실패로 만들지 않게 기록만 한다
+	// 트랜잭션 안에서 발행되면 커밋 뒤에, 밖이면 바로 큐에 넣는다
 	@TransactionalEventListener(fallbackExecution = true)
 	public void onChatMessageCreated(ChatMessageCreatedEvent event) {
-		Map<Long, NotificationPush> pushes;
+		enqueue(() -> create(event), "알림 만들기", event.messageId());
+	}
+
+	@TransactionalEventListener(fallbackExecution = true)
+	public void onChatMessageEdited(ChatMessageEditedEvent event) {
+		enqueue(() -> notificationService.updatePreview(event.messageId(), event.preview()), "preview 수정",
+				event.messageId());
+	}
+
+	@TransactionalEventListener(fallbackExecution = true)
+	public void onChatMessageDeleted(ChatMessageDeletedEvent event) {
+		enqueue(() -> notificationService.markMessageDeleted(event.messageId()), "preview 삭제 표시",
+				event.messageId());
+	}
+
+	@TransactionalEventListener(fallbackExecution = true)
+	public void onChatChannelDeleted(ChatChannelDeletedEvent event) {
+		enqueue(() -> notificationService.markChannelDeleted(event.channelId()), "채널 preview 삭제 표시",
+				"channel:" + event.channelId());
+	}
+
+	// 알림 실패가 메시지 보내기를 실패로 만들지 않게 기록만 한다
+	private void enqueue(Runnable task, String what, String target) {
 		try {
-			pushes = notificationService.toPushes(notificationService.createFor(event));
-		} catch (RuntimeException e) {
-			log.error("채팅 알림을 만들지 못했어요. (channelId={}, messageId={})", event.channelId(), event.messageId(), e);
-			return;
+			executor.execute(() -> {
+				try {
+					task.run();
+				} catch (RuntimeException e) {
+					log.error("채팅 알림 처리 실패 ({}: {})", what, target, e);
+				}
+			});
+		} catch (RejectedExecutionException e) {
+			log.warn("채팅 알림 큐가 차서 버렸어요 ({}: {}, 대기 {}건)", what, target, executor.getQueue().size());
 		}
+	}
+
+	private void create(ChatMessageCreatedEvent event) {
+		Map<Long, NotificationPush> pushes = notificationService.toPushes(notificationService.createFor(event));
 		pushes.forEach((memberId, push) -> {
 			try {
 				publisher.toUser(memberId, push);
@@ -42,6 +96,34 @@ public class ChatNotificationListener {
 				log.warn("알림을 실시간으로 보내지 못했어요. (memberId={})", memberId, e);
 			}
 		});
+	}
+
+	// 지금까지 넣은 작업이 끝날 때까지 기다린다(스레드 하나라 순서대로 돈다). 시간 안에 끝나면 true
+	public boolean awaitIdle(Duration timeout) {
+		try {
+			Future<?> marker = executor.submit(() -> {
+			});
+			marker.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+			return true;
+		} catch (RejectedExecutionException | ExecutionException | TimeoutException e) {
+			return false;
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			return false;
+		}
+	}
+
+	@PreDestroy
+	public void stop() {
+		executor.shutdown();
+		try {
+			if (!executor.awaitTermination(5, TimeUnit.SECONDS)) {
+				executor.shutdownNow();
+			}
+		} catch (InterruptedException e) {
+			executor.shutdownNow();
+			Thread.currentThread().interrupt();
+		}
 	}
 
 }

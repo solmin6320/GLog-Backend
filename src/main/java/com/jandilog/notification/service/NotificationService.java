@@ -7,6 +7,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -14,9 +15,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.bson.Document;
 import org.bson.types.ObjectId;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.aggregation.Aggregation;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
@@ -47,6 +50,8 @@ import com.jandilog.team.repository.TeamRepository;
 public class NotificationService {
 
 	static final int PREVIEW_MAX_LENGTH = 100;
+	// 지운 메시지·채널의 알림 preview (2026-12-12 사용자 결정, A-03)
+	public static final String DELETED_PREVIEW = "삭제된 메시지예요";
 	// 한 번에 읽음 처리할 수 있는 알림 수
 	static final int MARK_READ_MAX_IDS = 100;
 
@@ -133,6 +138,40 @@ public class NotificationService {
 		return mongo.count(query(where("memberId").is(memberId).and("readAt").is(null)), Notification.class);
 	}
 
+	// 여러 회원의 안 읽은 수를 집계 한 번으로 센다 (A-02). 결과에 없는 회원은 0
+	public Map<Long, Long> unreadCounts(Collection<Long> memberIds) {
+		if (memberIds.isEmpty()) {
+			return Map.of();
+		}
+		Aggregation aggregation = Aggregation.newAggregation(
+				Aggregation.match(where("memberId").in(memberIds).and("readAt").is(null)),
+				Aggregation.group("memberId").count().as("count"));
+		Map<Long, Long> counts = new HashMap<>();
+		for (Document row : mongo.aggregate(aggregation, Notification.class, Document.class)) {
+			counts.put(((Number) row.get("_id")).longValue(), ((Number) row.get("count")).longValue());
+		}
+		return counts;
+	}
+
+	// 고친 메시지를 가리키는 알림의 preview를 새 본문 앞 100자로 (A-03)
+	public void updatePreview(String messageId, String content) {
+		setPreview(where("messageId").is(new ObjectId(messageId)), preview(content));
+	}
+
+	// 지운 메시지(답글이면 그 답글)를 가리키는 알림의 preview를 지운 표시로 (A-03)
+	public void markMessageDeleted(String messageId) {
+		setPreview(where("messageId").is(new ObjectId(messageId)), DELETED_PREVIEW);
+	}
+
+	// 지운 채널의 알림 preview를 모두 지운 표시로 (A-03)
+	public void markChannelDeleted(long channelId) {
+		setPreview(where("channelId").is(channelId), DELETED_PREVIEW);
+	}
+
+	private void setPreview(Criteria criteria, String preview) {
+		mongo.updateMulti(new Query(criteria), new Update().set("preview", preview), Notification.class);
+	}
+
 	// 내 알림 중 고른 것을 읽음으로. 남의 알림 id는 건너뛴다. 남은 안 읽은 수를 돌려준다
 	public long markRead(long memberId, List<String> ids) {
 		if (ids == null || ids.size() > MARK_READ_MAX_IDS) {
@@ -169,9 +208,10 @@ public class NotificationService {
 		Notification first = created.get(0);
 		String teamName = teamNames(Set.of(first.getTeamId())).get(first.getTeamId());
 		String channelName = channelNames(Set.of(first.getChannelId())).get(first.getChannelId());
+		Map<Long, Long> unread = unreadCounts(created.stream().map(Notification::getMemberId).toList());
 		for (Notification n : created) {
-			pushes.put(n.getMemberId(),
-					new NotificationPush(toResponse(n, teamName, channelName), unreadCount(n.getMemberId())));
+			pushes.put(n.getMemberId(), new NotificationPush(toResponse(n, teamName, channelName),
+					unread.getOrDefault(n.getMemberId(), 0L)));
 		}
 		return pushes;
 	}

@@ -191,6 +191,7 @@ public class ChatMessageService {
 		}
 		ChatMessageView view = views(List.of(updated)).get(0);
 		publisher.toChannel(updated.getChannelId(), ChatChannelEvent.updated(view));
+		events.publishEvent(new ChatMessageEditedEvent(updated.getId().toHexString(), preview(content)));
 		return view;
 	}
 
@@ -208,6 +209,7 @@ public class ChatMessageService {
 		if (!deleted.getAttachmentIds().isEmpty()) {
 			attachmentService.onMessageDeleted(deleted.getId());
 		}
+		events.publishEvent(new ChatMessageDeletedEvent(deleted.getId().toHexString()));
 		String channelId = Long.toString(deleted.getChannelId());
 		if (!deleted.isReply()) {
 			if (deleted.getReplyCount() > 0) {
@@ -253,8 +255,9 @@ public class ChatMessageService {
 		return saved;
 	}
 
-	// 채널을 지울 때 그 채널의 메시지를 실제로 지운다 (DB명세서 4-7)
+	// 채널을 지울 때 그 채널의 메시지를 실제로 지운다 (DB명세서 4-7). 알림 preview 정리 이벤트를 먼저 낸다
 	public long deleteChannelMessages(long channelId) {
+		events.publishEvent(new ChatChannelDeletedEvent(channelId));
 		return mongo.remove(Query.query(Criteria.where("channelId").is(channelId)), ChatMessage.class)
 				.getDeletedCount();
 	}
