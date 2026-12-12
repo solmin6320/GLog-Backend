@@ -27,7 +27,7 @@ ext['tomcat.version'] = '10.1.60'
 ext['jackson-bom.version'] = '2.21.7'
 ext['netty.version'] = '4.1.139.Final'
 
-// 기획서 10장 스택 범위만 둔다. AWS SDK(S3)·QueryDSL은 해당 기능 시점에 추가
+// 기획서 10장 스택 범위만 둔다. QueryDSL은 해당 기능 시점에 추가
 dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-web'
 	implementation 'org.springframework.boot:spring-boot-starter-graphql'
@@ -40,6 +40,15 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-actuator'
 	// 팀 채팅 실시간(STOMP) (기능명세서 12장, 2026-12-08 사용자 승인)
 	implementation 'org.springframework.boot:spring-boot-starter-websocket'
+	// 팀 채팅 이미지 첨부(S3) (기능명세서 12장, 2026-12-08 사용자 승인). 동기 클라이언트만 쓴다.
+	// HTTP는 SDK의 JDK 기반 클라이언트를 쓰고 netty·Apache 클라이언트는 뺀다(Spring의 httpclient5 관리 버전과 충돌·자동 감지 방지)
+	implementation platform('software.amazon.awssdk:bom:2.60.4')
+	implementation('software.amazon.awssdk:s3') {
+		exclude group: 'software.amazon.awssdk', module: 'netty-nio-client'
+		exclude group: 'software.amazon.awssdk', module: 'apache5-client'
+		exclude group: 'software.amazon.awssdk', module: 'apache-client'
+	}
+	implementation 'software.amazon.awssdk:url-connection-client'
 	implementation 'org.flywaydb:flyway-core'
 	implementation 'org.flywaydb:flyway-database-postgresql'
 	runtimeOnly 'org.postgresql:postgresql'

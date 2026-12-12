@@ -24,6 +24,16 @@ class ChatInputRulesTest {
 	}
 
 	@Test
+	void 첨부가_있는_메시지는_빈_본문을_받지만_4000자와_제어_문자_규칙은_그대로다() {
+		assertThat(ChatMessageService.normalizeContent(" ​ ", true)).isEmpty();
+		assertThat(ChatMessageService.normalizeContent(null, true)).isEmpty();
+		assertThat(ChatMessageService.normalizeContent(" 설명 ", true)).isEqualTo("설명");
+		assertError(() -> ChatMessageService.normalizeContent("가".repeat(4001), true), ErrorCode.INVALID_INPUT);
+		assertError(() -> ChatMessageService.normalizeContent("a\u0000b", true), ErrorCode.INVALID_INPUT);
+		assertError(() -> ChatMessageService.normalizeContent(" ", false), ErrorCode.INVALID_INPUT);
+	}
+
+	@Test
 	void 채널_이름은_빈_칸이면_전용_오류_20자를_넘으면_입력_오류다() {
 		assertThat(ChatChannelService.normalizeName(" 잡담 ")).isEqualTo("잡담");
 		assertError(() -> ChatChannelService.normalizeName("﻿"), ErrorCode.CHAT_CHANNEL_NAME_REQUIRED);

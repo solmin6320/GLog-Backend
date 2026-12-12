@@ -32,6 +32,9 @@ public class ChatMessage {
 
 	private boolean mentionAll;
 
+	// 붙인 이미지 첨부 id(붙인 순서, chat_attachments). 없으면 빈 목록
+	private List<ObjectId> attachmentIds;
+
 	private int replyCount;
 
 	private Instant lastReplyAt;
@@ -46,11 +49,12 @@ public class ChatMessage {
 	}
 
 	public static ChatMessage byMember(ObjectId id, long teamId, long channelId, ObjectId parentId, long authorId,
-			String content, List<Long> mentions, boolean mentionAll, Instant now) {
+			String content, List<Long> mentions, boolean mentionAll, List<ObjectId> attachmentIds, Instant now) {
 		ChatMessage message = base(id, teamId, channelId, parentId, content, now);
 		message.authorId = authorId;
 		message.mentions = List.copyOf(mentions);
 		message.mentionAll = mentionAll;
+		message.attachmentIds = List.copyOf(attachmentIds);
 		return message;
 	}
 
@@ -116,6 +120,10 @@ public class ChatMessage {
 
 	public List<Long> getMentions() {
 		return mentions == null ? List.of() : mentions;
+	}
+
+	public List<ObjectId> getAttachmentIds() {
+		return attachmentIds == null ? List.of() : attachmentIds;
 	}
 
 	public boolean isMentionAll() {

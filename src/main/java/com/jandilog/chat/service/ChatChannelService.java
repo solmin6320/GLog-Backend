@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.jandilog.chat.attachment.service.ChatAttachmentService;
 import com.jandilog.chat.domain.ChatChannel;
 import com.jandilog.chat.domain.ChatChannelMute;
 import com.jandilog.chat.domain.ChatReadState;
@@ -51,6 +52,7 @@ public class ChatChannelService {
 	private final ChatReadStateRepository readStateRepository;
 	private final ChatChannelMuteRepository muteRepository;
 	private final ChatMessageService messageService;
+	private final ChatAttachmentService attachmentService;
 	private final ChatRealtimePublisher publisher;
 	private final TeamRepository teamRepository;
 	private final TransactionTemplate tx;
@@ -58,13 +60,14 @@ public class ChatChannelService {
 
 	public ChatChannelService(ChatAccessService access, ChatChannelRepository channelRepository,
 			ChatReadStateRepository readStateRepository, ChatChannelMuteRepository muteRepository,
-			ChatMessageService messageService, ChatRealtimePublisher publisher, TeamRepository teamRepository,
-			PlatformTransactionManager txManager, Clock clock) {
+			ChatMessageService messageService, ChatAttachmentService attachmentService, ChatRealtimePublisher publisher,
+			TeamRepository teamRepository, PlatformTransactionManager txManager, Clock clock) {
 		this.access = access;
 		this.channelRepository = channelRepository;
 		this.readStateRepository = readStateRepository;
 		this.muteRepository = muteRepository;
 		this.messageService = messageService;
+		this.attachmentService = attachmentService;
 		this.publisher = publisher;
 		this.teamRepository = teamRepository;
 		this.tx = new TransactionTemplate(txManager);
@@ -121,7 +124,7 @@ public class ChatChannelService {
 		return views(leaderId, List.of(channel)).get(0);
 	}
 
-	// 채널 삭제: PostgreSQL 행(읽음 위치·알림 끄기·레포 연결은 CASCADE)을 지운 뒤 Mongo 메시지를 지운다.
+	// 채널 삭제: PostgreSQL 행(읽음 위치·알림 끄기·레포 연결은 CASCADE)을 지운 뒤 Mongo 메시지와 첨부를 지운다.
 	// Mongo 삭제가 실패해도 PostgreSQL은 되돌리지 않는다. 채널이 없어 아무도 못 본다 (DB명세서 4-7)
 	public void delete(long leaderId, long channelId) {
 		ChatChannel channel = tx.execute(status -> {
@@ -135,6 +138,8 @@ public class ChatChannelService {
 		} catch (RuntimeException e) {
 			log.error("채널 메시지를 지우지 못했어요. 다시 지워야 해요. (channelId={})", channelId, e);
 		}
+		// 첨부 S3 객체는 채널 접두사째 뒤에서 지운다
+		attachmentService.onChannelDeleted(channel.getTeamId(), channelId);
 		publisher.toTeamChannels(channel.getTeamId(), new ChatTeamChannelEvent(ChatTeamChannelEvent.CHANNEL_DELETED,
 				Long.toString(channel.getTeamId()), Long.toString(channelId), null, null));
 	}

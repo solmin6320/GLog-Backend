@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 
+import com.jandilog.chat.attachment.domain.ChatAttachment;
 import com.jandilog.chat.domain.ChatMessage;
 import com.jandilog.chat.dto.ChatChannelView;
 import com.jandilog.chat.dto.ChatMessageView;
@@ -35,6 +36,7 @@ public abstract class ChatIntegrationTest extends TeamIntegrationTest {
 		}
 		if (!teams.isEmpty()) {
 			mongo.remove(Query.query(Criteria.where("teamId").in(teams)), ChatMessage.class);
+			mongo.remove(Query.query(Criteria.where("teamId").in(teams)), ChatAttachment.class);
 		}
 	}
 

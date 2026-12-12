@@ -37,7 +37,8 @@ public class ChatWebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
 	// 클라이언트는 CONNECT·SUBSCRIBE만 보낸다
 	private static final int MESSAGE_SIZE_LIMIT = 16 * 1024;
-	// 서버가 보내는 소식 하나는 본문 4000자(UTF-8 최대 16KB)와 JSON 이스케이프를 더해도 약 32KB. 느린 연결에 쌓이는 몫을 그 4배로 묶는다
+	// 서버가 보내는 소식 하나는 본문 4000자(UTF-8 최대 16KB)와 JSON 이스케이프, 첨부 보기 주소 4개(약 8KB)를 더해도 약 40KB.
+	// 느린 연결에 쌓이는 몫을 그 3배 남짓으로 묶는다
 	private static final int SEND_BUFFER_SIZE_LIMIT = 128 * 1024;
 	private static final int SEND_TIME_LIMIT_MILLIS = 10_000;
 	// 프레임 하나를 막힌 채 쓰는 시간 상한(Tomcat 기본 20초). 넘으면 Tomcat이 쓰기를 끝내고 그 세션만 닫힌다 (C-13).
