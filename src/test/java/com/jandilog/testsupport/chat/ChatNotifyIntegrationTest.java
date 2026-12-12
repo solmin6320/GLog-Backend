@@ -40,7 +40,7 @@ public abstract class ChatNotifyIntegrationTest extends TeamIntegrationTest {
 	private final HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
 	private final List<Long> chatTeamIds = new ArrayList<>();
 
-	public record WebhookResponse(int status) {
+	public record WebhookResponse(int status, String body) {
 	}
 
 	@AfterEach
@@ -135,7 +135,7 @@ public abstract class ChatNotifyIntegrationTest extends TeamIntegrationTest {
 					.POST(HttpRequest.BodyPublishers.ofByteArray(body));
 			headers.forEach(request::header);
 			HttpResponse<String> response = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
-			return new WebhookResponse(response.statusCode());
+			return new WebhookResponse(response.statusCode(), response.body());
 		} catch (IOException e) {
 			throw new IllegalStateException("웹훅 호출 실패", e);
 		} catch (InterruptedException e) {

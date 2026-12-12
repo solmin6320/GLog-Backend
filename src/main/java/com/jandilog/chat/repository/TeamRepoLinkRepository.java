@@ -17,6 +17,8 @@ public interface TeamRepoLinkRepository extends JpaRepository<TeamRepoLink, Long
 
 	List<TeamRepoLink> findByTeamIdOrderByIdAsc(long teamId);
 
+	long countByTeamId(long teamId);
+
 	// 연결의 팀 id만 읽는다. 엔티티를 영속성 컨텍스트에 올리지 않아 뒤의 잠금 조회가 최신 행을 읽는다
 	@Query("select l.teamId from TeamRepoLink l where l.id = :id")
 	Optional<Long> findTeamIdById(@Param("id") long id);
