@@ -148,7 +148,8 @@ class GrassManualRefreshServiceTest {
 		ApiException e = refreshFails();
 
 		assertThat(e.getErrorCode()).isEqualTo(ErrorCode.GRASS_REFRESH_TOO_SOON);
-		assertThat(e.getExtensions()).containsEntry("retryAfterSeconds", 60L);
+		assertThat(e.getExtensions()).containsEntry("retryAfterSeconds", 60L)
+				.containsEntry("reason", "JUDGMENT_PROTECTION");
 		assertThat(fakeGrass.callCount()).isZero();
 		verify(operations, never()).setIfAbsent(anyString(), anyString(), any(Duration.class));
 	}
@@ -201,7 +202,8 @@ class GrassManualRefreshServiceTest {
 		ApiException e = refreshFails();
 
 		assertThat(e.getErrorCode()).isEqualTo(ErrorCode.GRASS_REFRESH_TOO_SOON);
-		assertThat(e.getExtensions()).containsEntry("retryAfterSeconds", 7 * 3600L + 40 * 60L - 1);
+		assertThat(e.getExtensions()).containsEntry("retryAfterSeconds", 7 * 3600L + 40 * 60L - 1)
+				.containsEntry("reason", "JUDGMENT_PROTECTION");
 		assertThat(fakeGrass.callCount()).isZero();
 		assertThat(cache.find(MEMBER_ID, LocalDate.of(2026, 10, 12))).isEmpty();
 		verify(redis).delete("grassrefresh:7");
@@ -217,7 +219,7 @@ class GrassManualRefreshServiceTest {
 		ApiException e = refreshFails();
 
 		assertThat(e.getErrorCode()).isEqualTo(ErrorCode.GRASS_REFRESH_TOO_SOON);
-		assertThat(e.getExtensions()).containsEntry("retryAfterSeconds", 2940L);
+		assertThat(e.getExtensions()).containsEntry("retryAfterSeconds", 2940L).containsEntry("reason", "GLOBAL_QUOTA");
 		assertThat(fakeGrass.callCount()).isEqualTo(1);
 		assertThat(store).doesNotContainKey(GrassManualRefreshService.key(MEMBER_ID));
 		verify(operations, times(1)).setIfAbsent(anyString(), anyString(), any(Duration.class));
@@ -235,7 +237,7 @@ class GrassManualRefreshServiceTest {
 		ApiException e = refreshFails();
 
 		assertThat(e.getErrorCode()).isEqualTo(ErrorCode.GRASS_REFRESH_TOO_SOON);
-		assertThat(e.getExtensions()).containsEntry("retryAfterSeconds", 3600L);
+		assertThat(e.getExtensions()).containsEntry("retryAfterSeconds", 3600L).containsEntry("reason", "GLOBAL_QUOTA");
 		assertThat(fakeGrass.callCount()).isZero();
 	}
 
@@ -273,7 +275,7 @@ class GrassManualRefreshServiceTest {
 		ApiException e = refreshFails();
 
 		assertThat(e.getErrorCode()).isEqualTo(ErrorCode.GRASS_REFRESH_TOO_SOON);
-		assertThat(e.getExtensions()).containsEntry("retryAfterSeconds", 420L);
+		assertThat(e.getExtensions()).containsEntry("retryAfterSeconds", 420L).containsEntry("reason", "INTERVAL");
 		assertThat(fakeGrass.callCount()).isEqualTo(1);
 	}
 

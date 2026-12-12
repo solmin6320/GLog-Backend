@@ -105,8 +105,9 @@ class GrassRefreshGraphQlIntegrationTest extends AdminIntegrationTest {
 		GraphQlResponse again = refresh(me);
 
 		assertThat(again.errorCode()).isEqualTo("GRASS_REFRESH_TOO_SOON");
-		long retryAfter = again.body().path("errors").path(0).path("extensions").path("retryAfterSeconds").asLong();
-		assertThat(retryAfter).isBetween(1L, 600L);
+		JsonNode extensions = again.body().path("errors").path(0).path("extensions");
+		assertThat(extensions.path("retryAfterSeconds").asLong()).isBetween(1L, 600L);
+		assertThat(extensions.path("reason").asText()).isEqualTo("INTERVAL");
 		assertThat(grassClient.calls()).isEqualTo(1);
 	}
 
@@ -137,8 +138,9 @@ class GrassRefreshGraphQlIntegrationTest extends AdminIntegrationTest {
 		GraphQlResponse response = refresh(me);
 
 		assertThat(response.errorCode()).isEqualTo("GRASS_REFRESH_TOO_SOON");
-		assertThat(response.body().path("errors").path(0).path("extensions").path("retryAfterSeconds").asLong())
-				.isEqualTo(60L);
+		JsonNode extensions = response.body().path("errors").path(0).path("extensions");
+		assertThat(extensions.path("retryAfterSeconds").asLong()).isEqualTo(60L);
+		assertThat(extensions.path("reason").asText()).isEqualTo("JUDGMENT_PROTECTION");
 		assertThat(grassClient.calls()).isZero();
 		assertThat(redis.hasKey(GrassManualRefreshService.key(me))).isFalse();
 	}
