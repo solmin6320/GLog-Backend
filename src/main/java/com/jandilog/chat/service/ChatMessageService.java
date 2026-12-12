@@ -24,6 +24,9 @@ import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Service;
 
+import com.jandilog.chat.attachment.domain.ChatAttachment;
+import com.jandilog.chat.attachment.dto.ChatAttachmentView;
+import com.jandilog.chat.attachment.service.ChatAttachmentService;
 import com.jandilog.chat.domain.ChatBot;
 import com.jandilog.chat.domain.ChatChannel;
 import com.jandilog.chat.domain.ChatMessage;
@@ -59,11 +62,13 @@ public class ChatMessageService {
 	private final TeamMemberRepository teamMemberRepository;
 	private final ChatRealtimePublisher publisher;
 	private final ApplicationEventPublisher events;
+	private final ChatAttachmentService attachmentService;
 	private final Clock clock;
 
 	public ChatMessageService(ChatAccessService access, ChatChannelRepository channelRepository, MongoTemplate mongo,
 			MemberRepository memberRepository, TeamMemberRepository teamMemberRepository,
-			ChatRealtimePublisher publisher, ApplicationEventPublisher events, Clock clock) {
+			ChatRealtimePublisher publisher, ApplicationEventPublisher events, ChatAttachmentService attachmentService,
+			Clock clock) {
 		this.access = access;
 		this.channelRepository = channelRepository;
 		this.mongo = mongo;
@@ -71,6 +76,7 @@ public class ChatMessageService {
 		this.teamMemberRepository = teamMemberRepository;
 		this.publisher = publisher;
 		this.events = events;
+		this.attachmentService = attachmentService;
 		this.clock = clock;
 	}
 
@@ -112,9 +118,16 @@ public class ChatMessageService {
 
 	// ----- 보내기·수정·삭제 -----
 
-	// 답글의 답글은 INVALID_INPUT. 멘션은 지금 팀원 중 부른 사람(보낸 사람 제외)
 	public ChatMessageView send(long senderId, long channelId, String rawContent, String rawParentId) {
-		String content = normalizeContent(rawContent);
+		return send(senderId, channelId, rawContent, rawParentId, List.of());
+	}
+
+	// 답글의 답글은 INVALID_INPUT. 멘션은 지금 팀원 중 부른 사람(보낸 사람 제외).
+	// 첨부는 4장까지이고 하나라도 확인에 실패하면 메시지 전체를 거부한다. 첨부가 있으면 본문은 비어도 된다
+	public ChatMessageView send(long senderId, long channelId, String rawContent, String rawParentId,
+			List<String> attachmentIds) {
+		boolean hasAttachments = attachmentIds != null && !attachmentIds.isEmpty();
+		String content = normalizeContent(rawContent, hasAttachments);
 		ChatChannel channel = access.requireChannelMember(channelId, senderId);
 		ChatMessage parent = null;
 		if (rawParentId != null) {
@@ -123,14 +136,25 @@ public class ChatMessageService {
 				throw new ApiException(ErrorCode.INVALID_INPUT);
 			}
 		}
+		List<ChatAttachment> attachments = attachmentService.verifyForSend(senderId, channelId, attachmentIds);
 		long teamId = channel.getTeamId();
 		ChatMentions mentions = ChatMentions.parse(content);
 		Set<Long> mentionIds = mentionIds(teamId, mentions, senderId);
 
 		Instant now = clock.instant();
-		ChatMessage saved = mongo.insert(ChatMessage.byMember(new ObjectId(), teamId, channelId,
-				parent == null ? null : parent.getId(), senderId, content, List.copyOf(mentionIds), mentions.all(),
-				now));
+		ObjectId messageId = new ObjectId();
+		attachmentService.attach(attachments, messageId);
+		ChatMessage saved;
+		try {
+			saved = mongo.insert(ChatMessage.byMember(messageId, teamId, channelId,
+					parent == null ? null : parent.getId(), senderId, content, List.copyOf(mentionIds), mentions.all(),
+					attachments.stream().map(ChatAttachment::getId).toList(), now));
+		} catch (RuntimeException e) {
+			if (!attachments.isEmpty()) {
+				attachmentService.release(messageId);
+			}
+			throw e;
+		}
 		ChatMessageView view = views(List.of(saved)).get(0);
 		publisher.toChannel(channelId, ChatChannelEvent.created(view));
 
@@ -150,10 +174,14 @@ public class ChatMessageService {
 		return view;
 	}
 
-	// 본인 메시지만. editedAt을 찍고, 새로 넣은 멘션은 알림을 보내지 않는다(mentions는 그대로)
+	// 본인 메시지만. editedAt을 찍고, 새로 넣은 멘션은 알림을 보내지 않는다(mentions는 그대로).
+	// 첨부는 더하거나 뺄 수 없고, 첨부가 있는 메시지는 본문을 비워도 된다
 	public ChatMessageView edit(long memberId, String messageId, String rawContent) {
-		String content = normalizeContent(rawContent);
+		String content = normalizeContent(rawContent, true);
 		ChatMessage message = requireOwnAlive(memberId, messageId);
+		if (content.isEmpty() && message.getAttachmentIds().isEmpty()) {
+			throw new ApiException(ErrorCode.INVALID_INPUT);
+		}
 		ChatMessage updated = mongo.findAndModify(
 				Query.query(Criteria.where("_id").is(message.getId()).and("deletedAt").is(null)),
 				new Update().set("content", content).set("editedAt", clock.instant()),
@@ -175,6 +203,10 @@ public class ChatMessageService {
 				ChatMessage.class);
 		if (deleted == null) {
 			throw new ApiException(ErrorCode.NOT_FOUND);
+		}
+		// 첨부 S3 객체는 뒤에서 지운다
+		if (!deleted.getAttachmentIds().isEmpty()) {
+			attachmentService.onMessageDeleted(deleted.getId());
 		}
 		String channelId = Long.toString(deleted.getChannelId());
 		if (!deleted.isReply()) {
@@ -351,9 +383,10 @@ public class ChatMessageService {
 			ids.addAll(message.getMentions());
 		}
 		Map<Long, TeamPersonResponse> people = people(ids);
+		Map<ObjectId, List<ChatAttachmentView>> attachments = attachmentService.views(messages);
 		List<ChatMessageView> views = new ArrayList<>(messages.size());
 		for (ChatMessage message : messages) {
-			views.add(view(message, people));
+			views.add(view(message, people, attachments.getOrDefault(message.getId(), List.of())));
 		}
 		return views;
 	}
@@ -368,7 +401,8 @@ public class ChatMessageService {
 		return people;
 	}
 
-	private static ChatMessageView view(ChatMessage message, Map<Long, TeamPersonResponse> people) {
+	private static ChatMessageView view(ChatMessage message, Map<Long, TeamPersonResponse> people,
+			List<ChatAttachmentView> attachments) {
 		String id = message.getId().toHexString();
 		String channelId = Long.toString(message.getChannelId());
 		String parentId = message.getParentId() == null ? null : message.getParentId().toHexString();
@@ -376,20 +410,25 @@ public class ChatMessageService {
 		int replyCount = Math.max(message.getReplyCount(), 0);
 		if (message.isDeleted()) {
 			return new ChatMessageView(id, channelId, parentId, null, null, "", List.of(), false, replyCount,
-					lastReplyAt, KstFormats.of(message.getCreatedAt()), null, true);
+					lastReplyAt, KstFormats.of(message.getCreatedAt()), null, true, List.of());
 		}
 		List<TeamPersonResponse> mentions = message.getMentions().stream().map(people::get)
 				.filter(p -> p != null).toList();
 		return new ChatMessageView(id, channelId, parentId,
 				message.getAuthorId() == null ? null : people.get(message.getAuthorId()), message.getBot(),
 				message.getContent(), mentions, message.isMentionAll(), replyCount, lastReplyAt,
-				KstFormats.of(message.getCreatedAt()), KstFormats.of(message.getEditedAt()), false);
+				KstFormats.of(message.getCreatedAt()), KstFormats.of(message.getEditedAt()), false, attachments);
 	}
 
 	// 앞뒤 빈 칸 글자를 지우고(5-2-8), 비었거나 4000자(코드포인트)를 넘거나 줄바꿈·탭 밖의 제어 문자가 있으면 INVALID_INPUT (C-07)
 	static String normalizeContent(String raw) {
+		return normalizeContent(raw, false);
+	}
+
+	// allowEmpty면 빈 본문을 받는다(첨부가 있는 메시지)
+	static String normalizeContent(String raw, boolean allowEmpty) {
 		String content = InputRules.trimBlank(raw);
-		if (content.isEmpty() || content.codePointCount(0, content.length()) > CONTENT_MAX_LENGTH
+		if ((content.isEmpty() && !allowEmpty) || content.codePointCount(0, content.length()) > CONTENT_MAX_LENGTH
 				|| InputRules.hasControlChar(content, true)) {
 			throw new ApiException(ErrorCode.INVALID_INPUT);
 		}

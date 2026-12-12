@@ -126,6 +126,11 @@ jandilog:
     # 레포 연결 화면에 보여 줄 웹훅 주소의 앞부분. OAuth 콜백과 같은 백엔드 공개 주소를 쓴다
     public-base-url: ${BACKEND_BASE_URL:http://localhost:8080}
 
+  chat-attachment:
+    # 채팅 이미지 첨부 S3 버킷(비공개). 비우면 첨부 기능만 꺼진다. 자격 증명은 SDK 기본 체인(운영은 EC2 인스턴스 역할)
+    bucket: ${CHAT_S3_BUCKET:}
+    region: ${CHAT_S3_REGION:ap-northeast-2}
+
   mongo:
     # MongoDB 연결·응답·서버 선택·풀 대기 상한. 환경변수로 덮어쓰고, MONGODB_URI에 같은 옵션이 있으면 URI 값을 쓴다
     connect-timeout: ${MONGO_CONNECT_TIMEOUT:5s}

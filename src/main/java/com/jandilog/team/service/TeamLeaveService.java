@@ -167,6 +167,7 @@ public class TeamLeaveService {
 		postLinkService.unlinkTeam(teamId);
 		events.publishEvent(new TeamMembershipEndedEvent(teamId,
 				members.stream().map(TeamMember::getMemberId).collect(java.util.stream.Collectors.toSet())));
+		events.publishEvent(new TeamDeletedEvent(teamId));
 		if (asAdmin) {
 			access.logAdminUse("팀 삭제", actorId, teamId, null);
 		}

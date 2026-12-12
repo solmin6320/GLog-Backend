@@ -75,8 +75,9 @@ public class ChatController {
 	@MutationMapping
 	@PreAuthorize("hasRole('MEMBER')")
 	public ChatMessageView sendChatMessage(@AuthenticationPrincipal AuthenticatedMember member,
-			@Argument String channelId, @Argument String content, @Argument String parentId) {
-		return messageService.send(member.id(), InputRules.id(channelId), content, parentId);
+			@Argument String channelId, @Argument String content, @Argument String parentId,
+			@Argument List<String> attachmentIds) {
+		return messageService.send(member.id(), InputRules.id(channelId), content, parentId, attachmentIds);
 	}
 
 	@MutationMapping
