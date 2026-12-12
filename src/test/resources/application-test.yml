@@ -18,6 +18,13 @@ jandilog:
     github-graphql-url: http://127.0.0.1:9/graphql
     # 통합 테스트는 화면 조회가 뒤에서 GitHub를 부르지 않게 자동 갱신을 끈다(상한 0). 자동 갱신은 단위 테스트가 본다
     auto-refresh-hourly-limit: 0
+  # 한 회원이 GraphQL로 글·팀을 여러 번 만드는 기존 테스트가 걸리지 않게 크게 둔다. 상한은 WriteRateLimitIntegrationTest가 본다
+  write-limit:
+    chat-message: 100000
+    post-create: 100000
+    comment-create: 100000
+    team-create: 100000
+    chat-attachment-upload: 100000
   auth:
     # code_challenge 없이 발급한 코드로 교환하는 기존 테스트용. 검증을 켠 흐름은 LoginCodeBindingIntegrationTest가 본다
     require-code-verifier: false

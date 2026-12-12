@@ -1,11 +1,14 @@
 package com.jandilog.testsupport.chat;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -15,6 +18,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.AfterEach;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
@@ -22,6 +26,7 @@ import org.springframework.data.mongodb.core.query.Query;
 import com.jandilog.chat.domain.ChatMessage;
 import com.jandilog.chat.github.service.GithubSignatureVerifier;
 import com.jandilog.notification.domain.Notification;
+import com.jandilog.notification.service.ChatNotificationListener;
 import com.jandilog.team.support.TeamIntegrationTest;
 
 // 레포 연결·웹훅·알림 통합 테스트 공통 바탕. 이 테스트가 만든 팀의 채팅 데이터(채널·끄기·레포 연결·메시지·알림)만 지운다
@@ -29,6 +34,8 @@ public abstract class ChatNotifyIntegrationTest extends TeamIntegrationTest {
 
 	@LocalServerPort
 	private int serverPort;
+	@Autowired
+	private ChatNotificationListener notificationListener;
 
 	private final HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
 	private final List<Long> chatTeamIds = new ArrayList<>();
@@ -38,6 +45,8 @@ public abstract class ChatNotifyIntegrationTest extends TeamIntegrationTest {
 
 	@AfterEach
 	protected void cleanChatData() {
+		// 아직 돌고 있는 알림 작업이 정리 뒤에 알림을 남기지 않게 먼저 기다린다
+		notificationListener.awaitIdle(Duration.ofSeconds(10));
 		List<Long> teams;
 		synchronized (this) {
 			teams = List.copyOf(chatTeamIds);
@@ -90,7 +99,13 @@ public abstract class ChatNotifyIntegrationTest extends TeamIntegrationTest {
 				""", Long.class, teamId, channelId, repoFullName, secret, createdBy, LocalDateTime.now().withNano(0));
 	}
 
+	// 알림은 별도 실행기에서 만들므로(A-02) 지금까지 맡긴 작업이 끝날 때까지 기다린다
+	protected void awaitNotifications() {
+		assertThat(notificationListener.awaitIdle(Duration.ofSeconds(10))).as("알림 실행기 대기").isTrue();
+	}
+
 	protected List<Notification> notificationsOf(long memberId) {
+		awaitNotifications();
 		return mongo.find(Query.query(Criteria.where("memberId").is(memberId)), Notification.class);
 	}
 
