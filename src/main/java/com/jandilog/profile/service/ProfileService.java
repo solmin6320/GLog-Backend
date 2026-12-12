@@ -21,6 +21,7 @@ import com.jandilog.judgment.domain.JudgmentWeek;
 import com.jandilog.judgment.dto.GrassDay;
 import com.jandilog.judgment.dto.GrassSnapshot;
 import com.jandilog.judgment.repository.JudgmentSourceRepository;
+import com.jandilog.judgment.service.GrassAutoRefreshService;
 import com.jandilog.judgment.service.GrassCacheService;
 import com.jandilog.judgment.service.GrassCacheState;
 import com.jandilog.judgment.service.GrassFetchFailures;
@@ -55,6 +56,7 @@ public class ProfileService {
 	private final TeamReadModel teamReadModel;
 	private final GrassViewFillService grassViewFillService;
 	private final GrassFetchFailures grassFetchFailures;
+	private final GrassAutoRefreshService grassAutoRefreshService;
 	private final JudgmentSourceRepository sourceRepository;
 	private final Clock clock;
 
@@ -62,7 +64,7 @@ public class ProfileService {
 			GrassCacheService grassCacheService, GrassHistoryCacheService grassHistoryCacheService,
 			WarningRecalculationService recalculationService, TeamReadModel teamReadModel,
 			GrassViewFillService grassViewFillService, GrassFetchFailures grassFetchFailures,
-			JudgmentSourceRepository sourceRepository, Clock clock) {
+			GrassAutoRefreshService grassAutoRefreshService, JudgmentSourceRepository sourceRepository, Clock clock) {
 		this.memberRepository = memberRepository;
 		this.activityRepository = activityRepository;
 		this.grassCacheService = grassCacheService;
@@ -71,6 +73,7 @@ public class ProfileService {
 		this.teamReadModel = teamReadModel;
 		this.grassViewFillService = grassViewFillService;
 		this.grassFetchFailures = grassFetchFailures;
+		this.grassAutoRefreshService = grassAutoRefreshService;
 		this.sourceRepository = sourceRepository;
 		this.clock = clock;
 	}
@@ -100,6 +103,7 @@ public class ProfileService {
 		long memberId = profile.id();
 		GrassHistoryCacheService.Lookup history = grassHistoryCacheService.lookup(memberId);
 		if (history.state() == GrassCacheState.PRESENT) {
+			offerRefresh(memberId);
 			return ProfileGrass.from(history.snapshot());
 		}
 		if (history.state() == GrassCacheState.ABSENT) {
@@ -127,6 +131,7 @@ public class ProfileService {
 				return ProfileGrassStatus.IDENTITY_MISMATCH;
 			}
 			Optional<GrassSnapshot> twoWeeks = grassCacheService.findLatest(memberId);
+			grassAutoRefreshService.offer(memberId, twoWeeks);
 			Optional<GrassSnapshot> history = grassHistoryCacheService.find(memberId);
 			if (twoWeeks.isEmpty() && history.isEmpty()) {
 				return ProfileGrassStatus.NOT_LOADED;
@@ -158,13 +163,30 @@ public class ProfileService {
 
 	// 캐시가 없거나 Redis를 읽지 못하면 null: 화면이 "잔디를 불러오지 못했어요"(E-32)를 보여준다
 	public ProfileGrass grass(long memberId) {
-		return readGrass(memberId, () -> grassHistoryCacheService.find(memberId)
-				.or(() -> grassCacheService.findLatest(memberId)));
+		return readGrass(memberId, () -> {
+			Optional<GrassSnapshot> history = grassHistoryCacheService.find(memberId);
+			if (history.isPresent()) {
+				offerRefresh(memberId);
+				return history;
+			}
+			return latestWithRefresh(memberId);
+		});
 	}
 
 	// 2주 캐시만 읽는다
 	private ProfileGrass latestGrass(long memberId) {
-		return readGrass(memberId, () -> grassCacheService.findLatest(memberId));
+		return readGrass(memberId, () -> latestWithRefresh(memberId));
+	}
+
+	private Optional<GrassSnapshot> latestWithRefresh(long memberId) {
+		Optional<GrassSnapshot> latest = grassCacheService.findLatest(memberId);
+		grassAutoRefreshService.offer(memberId, latest);
+		return latest;
+	}
+
+	// 자동 갱신은 grass: 캐시의 갱신 시각으로 정한다. 전체 이력을 보여줄 때도 그 캐시를 한 번 읽는다
+	private void offerRefresh(long memberId) {
+		grassAutoRefreshService.offer(memberId, grassCacheService.findLatest(memberId));
 	}
 
 	private ProfileGrass readGrass(long memberId, Supplier<Optional<GrassSnapshot>> reader) {
