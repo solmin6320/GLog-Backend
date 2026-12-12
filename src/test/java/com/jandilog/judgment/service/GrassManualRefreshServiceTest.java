@@ -1,0 +1,231 @@
+package com.jandilog.judgment.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.jandilog.common.exception.ApiException;
+import com.jandilog.common.exception.ErrorCode;
+import com.jandilog.judgment.domain.HoldReason;
+import com.jandilog.judgment.dto.GrassDay;
+import com.jandilog.judgment.dto.GrassRefreshResult;
+import com.jandilog.judgment.dto.GrassSnapshot;
+import com.jandilog.member.domain.Member;
+import com.jandilog.member.repository.MemberRepository;
+import com.jandilog.testsupport.auth.MutableClock;
+import com.jandilog.testsupport.judgment.FakeGrassClient;
+
+// 잔디 [새로고침] (2026-12-12 사용자 결정): 성공, 10분 안 재시도 거부와 retryAfterSeconds, Redis 장애, GitHub 실패와 간격 유지
+class GrassManualRefreshServiceTest {
+
+	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
+	private static final LocalDateTime NOW = LocalDateTime.of(2026, 10, 14, 12, 0);
+	private static final LocalDate TODAY = NOW.toLocalDate();
+	private static final long MEMBER_ID = 7L;
+	private static final String LOGIN = "octocat";
+
+	private final Map<String, String> store = new ConcurrentHashMap<>();
+	private final MutableClock clock = new MutableClock();
+	private final FakeGrassClient fakeGrass = new FakeGrassClient();
+	private final ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
+	private StringRedisTemplate redis;
+	private ValueOperations<String, String> operations;
+	private GrassHistoryClient historyClient;
+	private GrassFetchFailures failures;
+	private GrassCacheService cache;
+	private GrassHistoryCacheService history;
+	private GrassManualRefreshService service;
+
+	@BeforeEach
+	@SuppressWarnings("unchecked")
+	void setUp() {
+		clock.fixAt(NOW.atZone(KST).toInstant());
+		redis = mock(StringRedisTemplate.class);
+		operations = mock(ValueOperations.class);
+		when(redis.opsForValue()).thenReturn(operations);
+		when(operations.get(anyString())).thenAnswer(call -> store.get(call.<String>getArgument(0)));
+		doAnswer(call -> store.put(call.getArgument(0), call.getArgument(1))).when(operations)
+				.set(anyString(), anyString(), any(Duration.class));
+		when(operations.setIfAbsent(anyString(), anyString(), any(Duration.class)))
+				.thenAnswer(call -> store.putIfAbsent(call.getArgument(0), call.getArgument(1)) == null);
+		when(redis.getExpire(anyString(), eq(TimeUnit.SECONDS))).thenReturn(420L);
+		failures = new GrassFetchFailures(clock);
+		cache = new GrassCacheService(redis, fakeGrass, clock, objectMapper, failures);
+		historyClient = mock(GrassHistoryClient.class);
+		history = new GrassHistoryCacheService(redis, historyClient, clock, objectMapper);
+		MemberRepository memberRepository = mock(MemberRepository.class);
+		Member member = Member.createActive(1007L, LOGIN, "옥토캣", LocalDateTime.of(2026, 1, 1, 0, 0));
+		ReflectionTestUtils.setField(member, "id", MEMBER_ID);
+		when(memberRepository.findById(MEMBER_ID)).thenReturn(Optional.of(member));
+		Member pending = Member.createPending(1008L, "pending", "대기", LocalDateTime.of(2026, 1, 1, 0, 0));
+		when(memberRepository.findById(8L)).thenReturn(Optional.of(pending));
+		service = new GrassManualRefreshService(redis, memberRepository, cache, history, failures, clock);
+	}
+
+	@AfterEach
+	void tearDown() {
+		fakeGrass.reset();
+	}
+
+	private static List<GrassDay> days(LocalDate from, LocalDate to, int count) {
+		List<GrassDay> days = new ArrayList<>();
+		for (LocalDate day = from; !day.isAfter(to); day = day.plusDays(1)) {
+			days.add(new GrassDay(day, count));
+		}
+		return days;
+	}
+
+	private ApiException refreshFails() {
+		return catchThrowableOfType(ApiException.class, () -> service.refreshMine(MEMBER_ID));
+	}
+
+	@Test
+	void 성공하면_오늘_캐시를_덮어쓰고_갱신_시각과_다음_시각을_준다() {
+		GrassRefreshResult result = service.refreshMine(MEMBER_ID);
+
+		assertThat(result.fetchedAt()).isEqualTo("2026-10-14T12:00:00");
+		assertThat(result.nextAvailableAt()).isEqualTo("2026-10-14T12:10:00");
+		assertThat(cache.find(MEMBER_ID, TODAY)).isPresent();
+		assertThat(fakeGrass.calls().get(0).from()).isEqualTo(GrassCacheService.defaultFrom(TODAY));
+		verify(operations).setIfAbsent("grassrefresh:7", "2026-10-14T12:00:00", Duration.ofMinutes(10));
+	}
+
+	@Test
+	void 오늘_캐시가_있어도_다시_불러_덮어쓴다() {
+		service.refreshMine(MEMBER_ID);
+		store.remove(GrassManualRefreshService.key(MEMBER_ID));
+		clock.fixAt(NOW.plusMinutes(11).atZone(KST).toInstant());
+
+		GrassRefreshResult result = service.refreshMine(MEMBER_ID);
+
+		assertThat(fakeGrass.callCount()).isEqualTo(2);
+		assertThat(result.fetchedAt()).isEqualTo("2026-10-14T12:11:00");
+		assertThat(cache.find(MEMBER_ID, TODAY).orElseThrow().days()).allMatch(d -> d.count() == 2);
+	}
+
+	@Test
+	void 간격_안에_다시_누르면_남은_초와_함께_거부하고_GitHub를_부르지_않는다() {
+		service.refreshMine(MEMBER_ID);
+
+		ApiException e = refreshFails();
+
+		assertThat(e.getErrorCode()).isEqualTo(ErrorCode.GRASS_REFRESH_TOO_SOON);
+		assertThat(e.getExtensions()).containsEntry("retryAfterSeconds", 420L);
+		assertThat(fakeGrass.callCount()).isEqualTo(1);
+	}
+
+	@Test
+	void 남은_시간을_알_수_없으면_보수적으로_답한다() {
+		store.put(GrassManualRefreshService.key(MEMBER_ID), "2026-10-14T11:59:00");
+		when(redis.getExpire(anyString(), eq(TimeUnit.SECONDS))).thenReturn(-2L);
+
+		assertThat(refreshFails().getExtensions()).containsEntry("retryAfterSeconds", 1L);
+
+		when(redis.getExpire(anyString(), eq(TimeUnit.SECONDS))).thenReturn(-1L);
+		assertThat(refreshFails().getExtensions()).containsEntry("retryAfterSeconds", 600L);
+	}
+
+	@Test
+	void Redis를_쓰지_못하면_GitHub를_부르지_않고_내부_오류로_거부한다() {
+		when(operations.setIfAbsent(anyString(), anyString(), any(Duration.class)))
+				.thenThrow(new RedisConnectionFailureException("down"));
+
+		assertThat(refreshFails().getErrorCode()).isEqualTo(ErrorCode.INTERNAL_ERROR);
+		assertThat(fakeGrass.callCount()).isZero();
+	}
+
+	@Test
+	void GitHub_조회_실패는_GRASS_FETCH_FAILED이고_간격은_남는다() {
+		fakeGrass.failWith(HoldReason.API_ERROR);
+
+		assertThat(refreshFails().getErrorCode()).isEqualTo(ErrorCode.GRASS_FETCH_FAILED);
+		assertThat(failures.lastFailure(MEMBER_ID, LOGIN)).contains(HoldReason.API_ERROR);
+
+		fakeGrass.reset();
+		assertThat(refreshFails().getErrorCode()).isEqualTo(ErrorCode.GRASS_REFRESH_TOO_SOON);
+		assertThat(fakeGrass.callCount()).isZero();
+	}
+
+	@Test
+	void 아이디_불일치는_GRASS_IDENTITY_MISMATCH이고_잔디_상태와_같은_기록을_남긴다() {
+		fakeGrass.failWith(HoldReason.IDENTITY_MISMATCH);
+
+		assertThat(refreshFails().getErrorCode()).isEqualTo(ErrorCode.GRASS_IDENTITY_MISMATCH);
+		assertThat(failures.lastFailure(MEMBER_ID, LOGIN)).contains(HoldReason.IDENTITY_MISMATCH);
+		assertThat(store).containsKey(GrassManualRefreshService.key(MEMBER_ID));
+	}
+
+	@Test
+	void 활성이_아닌_회원은_간격_키도_잡지_않고_거부한다() {
+		ApiException e = catchThrowableOfType(ApiException.class, () -> service.refreshMine(8L));
+
+		assertThat(e.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN);
+		verify(operations, never()).setIfAbsent(anyString(), anyString(), any(Duration.class));
+	}
+
+	@Test
+	void 전체_이력이_있으면_최근_구간만_합치고_전체_이력은_다시_부르지_않는다() throws Exception {
+		LocalDate from = LocalDate.of(2025, 1, 1);
+		store.put(GrassHistoryCacheService.key(MEMBER_ID), new GrassSnapshotJson(objectMapper).write(
+				new GrassSnapshot(MEMBER_ID, from, TODAY, TODAY.atTime(6, 0), days(from, TODAY, 5))));
+
+		service.refreshMine(MEMBER_ID);
+
+		GrassSnapshot merged = history.find(MEMBER_ID).orElseThrow();
+		assertThat(merged.fetchedAt()).isEqualTo(NOW);
+		assertThat(merged.days()).filteredOn(d -> d.date().isBefore(GrassCacheService.defaultFrom(TODAY)))
+				.allMatch(d -> d.count() == 5);
+		verify(historyClient, never()).fetchAllDailyContributions(anyLong(), anyString(), any());
+	}
+
+	@Test
+	void 전체_이력이_없으면_한_번_채운다() {
+		LocalDate from = LocalDate.of(2025, 1, 1);
+		when(historyClient.fetchAllDailyContributions(1007L, LOGIN, TODAY)).thenReturn(days(from, TODAY, 3));
+
+		service.refreshMine(MEMBER_ID);
+
+		assertThat(history.find(MEMBER_ID).orElseThrow().from()).isEqualTo(from);
+	}
+
+	@Test
+	void 전체_이력_채우기가_실패해도_성공으로_답한다() {
+		when(historyClient.fetchAllDailyContributions(1007L, LOGIN, TODAY))
+				.thenThrow(new GrassFetchException(HoldReason.API_ERROR, "실패"));
+
+		GrassRefreshResult result = service.refreshMine(MEMBER_ID);
+
+		assertThat(result.fetchedAt()).isEqualTo("2026-10-14T12:00:00");
+		assertThat(history.find(MEMBER_ID)).isEmpty();
+	}
+
+}
