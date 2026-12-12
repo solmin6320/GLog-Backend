@@ -3,7 +3,6 @@ package com.jandilog.member;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -26,12 +25,12 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.common.security.OAuthLoginSuccessHandler;
-import com.jandilog.member.domain.MemberRole;
 import com.jandilog.member.domain.MemberStatus;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
 import com.jandilog.testsupport.auth.MemberFixture.MemberRow;
 
-// 가입 승인 상태 전환: 승인(PENDING→ACTIVE), 거절(PENDING→REJECTED, 로그 1건), 되돌리기(REJECTED→PENDING) (기능명세서 1·9장)
+// 가입 승인 상태 전환: 승인(PENDING→ACTIVE) (기능명세서 1·9장).
+// 거절·되돌리기는 가입 승인제 폐지 1단계(2026-12-12)로 상태를 바꾸지 않고 CONFLICT
 class MemberApprovalTransitionIntegrationTest extends ApprovalIntegrationTest {
 
 	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
@@ -116,42 +115,28 @@ class MemberApprovalTransitionIntegrationTest extends ApprovalIntegrationTest {
 		assertThat(row.approvedAt()).isNull();
 	}
 
-	// ----- 거절 -----
+	// ----- 거절 (폐지 예정) -----
 
 	@Test
-	void 거절하면_REJECTED가_되고_관리자_행동_로그가_정확히_1건_남는다() {
-		Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
-		clock.fixAt(now);
+	void 승인_대기_회원을_거절해도_CONFLICT이고_상태와_로그는_그대로다() {
 		long id = members.pending();
 
-		GraphQlResponse response = reject(adminToken, id);
+		assertError(reject(adminToken, id), ErrorCode.CONFLICT);
 
-		assertThat(response.hasErrors()).isFalse();
-		assertThat(response.data().path("rejectMember").path("status").asText()).isEqualTo("REJECTED");
 		MemberRow row = members.find(id).orElseThrow();
-		assertThat(row.status()).isEqualTo(MemberStatus.REJECTED);
+		assertThat(row.status()).isEqualTo(MemberStatus.PENDING);
 		assertThat(row.approvedAt()).isNull();
-		List<Map<String, Object>> logs = logsOf(id);
-		assertThat(logs).hasSize(1);
-		Map<String, Object> log = logs.get(0);
-		assertThat(log.get("admin_id")).isEqualTo(adminId);
-		assertThat(log.get("action")).isEqualTo("REJECT_MEMBER");
-		assertThat(log.get("target_type")).isEqualTo("MEMBER");
-		assertThat(log.get("target_id")).isEqualTo(Long.toString(id));
-		assertThat(log.get("reason")).isNull();
-		assertThat(((Timestamp) log.get("created_at")).toLocalDateTime()).isEqualTo(LocalDateTime.ofInstant(now, KST));
+		assertThat(logsOf(id)).isEmpty();
 	}
 
 	@Test
-	void 이미_거절된_회원을_다시_거절하면_CONFLICT이고_로그는_늘지_않는다() {
-		long id = members.pending();
-		assertThat(reject(adminToken, id).hasErrors()).isFalse();
+	void 거절된_회원을_다시_거절해도_CONFLICT이고_로그가_남지_않는다() {
+		long id = members.rejected();
 
 		assertError(reject(adminToken, id), ErrorCode.CONFLICT);
-		assertError(reject(adminToken, id), ErrorCode.CONFLICT);
 
-		assertThat(logsOf(id)).hasSize(1);
 		assertThat(members.find(id).orElseThrow().status()).isEqualTo(MemberStatus.REJECTED);
+		assertThat(logsOf(id)).isEmpty();
 	}
 
 	@Test
@@ -164,35 +149,18 @@ class MemberApprovalTransitionIntegrationTest extends ApprovalIntegrationTest {
 		assertThat(logsOf(id)).isEmpty();
 	}
 
-	@Test
-	void 거절한_관리자_id가_로그에_남는다() {
-		long otherAdmin = members.admin();
-		long first = members.pending();
-		long second = members.pending();
-
-		reject(adminToken, first);
-		reject(tokenOf(otherAdmin), second);
-
-		assertThat(logsOf(first).get(0).get("admin_id")).isEqualTo(adminId);
-		assertThat(logsOf(second).get(0).get("admin_id")).isEqualTo(otherAdmin);
-	}
-
-	// ----- 되돌리기 -----
+	// ----- 되돌리기 (폐지 예정) -----
 
 	@Test
-	void 거절된_회원을_승인_대기로_되돌린다() {
-		long id = members.pending();
-		reject(adminToken, id);
+	void 거절된_회원을_되돌려도_CONFLICT이고_상태는_그대로다() {
+		long id = members.rejected();
 
-		GraphQlResponse response = revert(adminToken, id);
+		assertError(revert(adminToken, id), ErrorCode.CONFLICT);
 
-		assertThat(response.hasErrors()).isFalse();
-		assertThat(response.data().path("revertMemberToPending").path("status").asText()).isEqualTo("PENDING");
 		MemberRow row = members.find(id).orElseThrow();
-		assertThat(row.status()).isEqualTo(MemberStatus.PENDING);
+		assertThat(row.status()).isEqualTo(MemberStatus.REJECTED);
 		assertThat(row.approvedAt()).isNull();
-		// 되돌리기는 로그 대상이 아니다. 앞선 거절 로그 1건만 있다
-		assertThat(logsOf(id)).hasSize(1);
+		assertThat(logsOf(id)).isEmpty();
 	}
 
 	@Test
@@ -208,33 +176,16 @@ class MemberApprovalTransitionIntegrationTest extends ApprovalIntegrationTest {
 	}
 
 	@Test
-	void 거절_뒤_되돌리고_다시_승인할_수_있다() {
-		Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
-		clock.fixAt(now);
-		long id = members.pending();
-
-		assertThat(reject(adminToken, id).hasErrors()).isFalse();
-		assertThat(revert(adminToken, id).hasErrors()).isFalse();
-		assertThat(approve(adminToken, id).hasErrors()).isFalse();
-
-		MemberRow row = members.find(id).orElseThrow();
-		assertThat(row.status()).isEqualTo(MemberStatus.ACTIVE);
-		assertThat(row.approvedAt()).isEqualTo(LocalDateTime.ofInstant(now, KST));
-		assertThat(logsOf(id)).hasSize(1);
-	}
-
-	@Test
-	void 거절된_회원은_로그인해도_코드를_받지_못하고_되돌리면_다시_받는다() {
-		long id = members.pending();
+	void 거절된_회원은_로그인해도_코드를_받지_못하고_되돌리기도_막힌다() {
+		long id = members.rejected();
 		long githubId = members.find(id).orElseThrow().githubId();
-		reject(adminToken, id);
 
-		String whileRejected = loginAndGetLocation(githubId);
-		revert(adminToken, id);
+		String beforeRevert = loginAndGetLocation(githubId);
+		assertError(revert(adminToken, id), ErrorCode.CONFLICT);
 		String afterRevert = loginAndGetLocation(githubId);
 
-		assertThat(whileRejected).contains("error=rejected").doesNotContain("code=");
-		assertThat(afterRevert).contains("code=").doesNotContain("error=");
+		assertThat(beforeRevert).contains("error=rejected").doesNotContain("code=");
+		assertThat(afterRevert).contains("error=rejected").doesNotContain("code=");
 	}
 
 	// ----- 없는 회원·잘못된 id -----
@@ -265,18 +216,6 @@ class MemberApprovalTransitionIntegrationTest extends ApprovalIntegrationTest {
 
 		assertThat(response.hasErrors()).isTrue();
 		assertThat(response.dataIsNull()).isTrue();
-	}
-
-	@Test
-	void 거절_응답에_회원_정보가_담긴다() {
-		long id = members.insert(MemberStatus.PENDING, MemberRole.MEMBER, "octo-" + members.tag(),
-				"홍길동");
-
-		var result = reject(adminToken, id).data().path("rejectMember");
-
-		assertThat(result.path("githubLogin").asText()).isEqualTo("octo-" + members.tag());
-		assertThat(result.path("nickname").asText()).isEqualTo("홍길동");
-		assertThat(result.path("createdAt").asText()).isEqualTo("2026-01-02T03:04:05");
 	}
 
 	private String loginAndGetLocation(long githubId) {
