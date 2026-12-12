@@ -73,7 +73,7 @@ class ChatAttachmentStompIntegrationTest extends ChatAttachmentIntegrationTest {
 		assertThat(attachment.path("id").asText()).isEqualTo(attachmentId);
 		assertThat(attachment.path("contentType").asText()).isEqualTo("image/jpeg");
 		assertThat(attachment.path("size").asLong()).isEqualTo(321);
-		assertThat(attachment.path("url").asText()).endsWith("?op=get&expires=3600");
+		assertThat(attachment.path("url").asText()).endsWith("&expires=3600");
 
 		messageService.edit(leader, sent.id(), "설명 추가");
 		JsonNode updated = client.take(received);

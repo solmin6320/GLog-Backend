@@ -58,13 +58,18 @@ class S3ChatObjectStorageTest {
 	}
 
 	@Test
-	void 보기_주소는_GET_서명이고_1시간_동안_유효하다() {
-		String url = storage.presignDownload("chat/1/2/abc", Duration.ofHours(1));
+	void 보기_주소는_GET_서명이고_1시간_동안_유효하며_응답_형식과_inline을_서명한다() {
+		String url = storage.presignDownload("chat/1/2/abc", "image/png", "inline; filename=\"image.png\"",
+				Duration.ofHours(1));
 
 		Map<String, String> query = query(url);
 		assertThat(url).startsWith("https://test-bucket.s3.ap-northeast-2.amazonaws.com/chat/1/2/abc?");
 		assertThat(query.get("X-Amz-Expires")).isEqualTo("3600");
 		assertThat(query.get("X-Amz-SignedHeaders")).isEqualTo("host");
+		// 쿼리 값이라 서명에 들어가고, 받는 쪽이 바꾸면 서명이 깨진다 (보안 검토 L-1)
+		assertThat(query.get("response-content-type")).isEqualTo("image/png");
+		assertThat(query.get("response-content-disposition")).isEqualTo("inline; filename=\"image.png\"");
+		assertThat(query).containsKey("X-Amz-Signature");
 	}
 
 	private static String header(PresignedUpload upload, String name) {

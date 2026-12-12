@@ -2,8 +2,10 @@ package com.jandilog.chat.attachment.support;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 
 import org.bson.types.ObjectId;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
@@ -12,6 +14,7 @@ import com.jandilog.chat.attachment.domain.ChatAttachment;
 import com.jandilog.chat.attachment.dto.ChatAttachmentUploadView;
 import com.jandilog.chat.attachment.service.ChatAttachmentPurger;
 import com.jandilog.chat.attachment.service.ChatAttachmentService;
+import com.jandilog.chat.attachment.service.ChatUploadQuota;
 import com.jandilog.chat.dto.ChatMessageView;
 import com.jandilog.chat.support.ChatIntegrationTest;
 
@@ -25,10 +28,29 @@ public abstract class ChatAttachmentIntegrationTest extends ChatIntegrationTest 
 	protected ChatAttachmentService attachmentService;
 	@Autowired
 	protected ChatAttachmentPurger purger;
+	@Autowired
+	protected ChatUploadQuota quota;
 
 	@BeforeEach
 	protected void resetStorage() {
 		storage.reset();
+	}
+
+	@AfterEach
+	protected void clearUploadQuota() {
+		Set<String> keys = redis.keys("chatupload:*");
+		if (keys != null && !keys.isEmpty()) {
+			redis.delete(keys);
+		}
+	}
+
+	// 그 회원이 하루 총량에 잡은 바이트(날짜 키 합계)
+	protected long quotaUsed(long memberId) {
+		long total = 0;
+		for (String key : redis.keys("chatupload:" + memberId + ":*")) {
+			total += Long.parseLong(redis.opsForValue().get(key));
+		}
+		return total;
 	}
 
 	// 업로드 주소를 받고 그 키에 파일을 올린다. 첨부 id

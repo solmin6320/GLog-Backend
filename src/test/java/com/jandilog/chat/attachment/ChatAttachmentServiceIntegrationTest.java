@@ -6,6 +6,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.bson.types.ObjectId;
 import org.junit.jupiter.api.Test;
@@ -22,6 +27,7 @@ import com.jandilog.chat.attachment.support.ChatImages;
 import com.jandilog.chat.attachment.support.InMemoryChatObjectStorage;
 import com.jandilog.chat.domain.ChatMessage;
 import com.jandilog.chat.dto.ChatMessageView;
+import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
 
 // 채팅 이미지 첨부: 발급 검사·상한, 붙이기 확인(남의 것·다른 채널·재사용·크기·형식·매직 바이트), 빈 본문, 스레드·수정,
@@ -125,6 +131,81 @@ class ChatAttachmentServiceIntegrationTest extends ChatAttachmentIntegrationTest
 		assertApiError(() -> attachmentService.createUpload(leader, general, "image/png", 10),
 				ErrorCode.CHAT_ATTACHMENT_UNAVAILABLE);
 		assertThat(mongo.count(Query.query(Criteria.where("uploaderId").is(leader)), ChatAttachment.class)).isZero();
+		// 주소를 주지 못한 발급은 하루 총량에서 돌려준다
+		assertThat(quotaUsed(leader)).isZero();
+	}
+
+	// ----- 하루 업로드 총량 (보안 검토 M-2, 2026-12-12 사용자 결정) -----
+
+	@Test
+	void 발급할_때마다_신고_크기를_그날_총량에_더하고_올리지_않은_발급도_남는다() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		long general = defaultChannel(leader, team);
+
+		attachmentService.createUpload(leader, general, "image/png", 1000);
+		attachmentService.createUpload(leader, general, "image/gif", 234);
+		assertThat(quotaUsed(leader)).isEqualTo(1234);
+
+		// 올리지 않고 버려 기록이 정리돼도 그날 총량은 그대로다
+		mongo.remove(Query.query(Criteria.where("uploaderId").is(leader)), ChatAttachment.class);
+		assertThat(quotaUsed(leader)).isEqualTo(1234);
+		for (String key : redis.keys("chatupload:" + leader + ":*")) {
+			assertThat(redis.getExpire(key)).isPositive();
+		}
+	}
+
+	@Test
+	void 하루_총량_200MB를_넘는_발급은_DAILY_LIMIT이고_다른_회원은_따로_센다() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		long teammate = joinedMember(team);
+		long general = defaultChannel(leader, team);
+		long daily = 200L * 1024 * 1024;
+		quota.reserve(leader, daily - 10);
+
+		// 딱 200MB까지는 된다
+		assertThat(attachmentService.createUpload(leader, general, "image/png", 10).attachmentId()).isNotBlank();
+		assertApiError(() -> attachmentService.createUpload(leader, general, "image/png", 1),
+				ErrorCode.CHAT_ATTACHMENT_DAILY_LIMIT_EXCEEDED);
+		// 거부한 양은 잡지 않고 기록도 남기지 않는다
+		assertThat(quotaUsed(leader)).isEqualTo(daily);
+		assertThat(mongo.count(Query.query(Criteria.where("uploaderId").is(leader)), ChatAttachment.class))
+				.isEqualTo(1);
+		assertThat(attachmentService.createUpload(teammate, general, "image/png", MAX).attachmentId()).isNotBlank();
+	}
+
+	@Test
+	void 동시에_발급해도_하루_총량을_넘지_않는다() throws Exception {
+		long memberId = member();
+		ExecutorService pool = Executors.newFixedThreadPool(16);
+		CountDownLatch start = new CountDownLatch(1);
+		List<Future<Boolean>> results = new ArrayList<>();
+		try {
+			for (int i = 0; i < 40; i++) {
+				results.add(pool.submit(() -> {
+					start.await();
+					try {
+						quota.reserve(memberId, MAX);
+						return true;
+					} catch (ApiException e) {
+						assertThat(e.getErrorCode()).isEqualTo(ErrorCode.CHAT_ATTACHMENT_DAILY_LIMIT_EXCEEDED);
+						return false;
+					}
+				}));
+			}
+			start.countDown();
+			int granted = 0;
+			for (Future<Boolean> result : results) {
+				if (result.get(10, TimeUnit.SECONDS)) {
+					granted++;
+				}
+			}
+			assertThat(granted).isEqualTo(20);
+			assertThat(quotaUsed(memberId)).isEqualTo(20 * MAX);
+		} finally {
+			pool.shutdownNow();
+		}
 	}
 
 	// ----- 붙이기 -----
@@ -144,8 +225,9 @@ class ChatAttachmentServiceIntegrationTest extends ChatAttachmentIntegrationTest
 		assertThat(view.id()).isEqualTo(attachmentId);
 		assertThat(view.contentType()).isEqualTo("image/gif");
 		assertThat(view.size()).isEqualTo(300);
-		assertThat(view.url()).isEqualTo(
-				InMemoryChatObjectStorage.BASE_URL + record(attachmentId).getKey() + "?op=get&expires=3600");
+		// 보기 주소에 저장 형식과 inline·고정 파일 이름을 서명한다 (보안 검토 L-1)
+		assertThat(view.url()).isEqualTo(InMemoryChatObjectStorage.BASE_URL + record(attachmentId).getKey()
+				+ "?op=get&type=image/gif&disposition=inline%3B+filename%3D%22image.gif%22&expires=3600");
 		ChatAttachment attached = record(attachmentId);
 		assertThat(attached.getStatus()).isEqualTo(ChatAttachmentStatus.ATTACHED);
 		assertThat(attached.getMessageId().toHexString()).isEqualTo(sent.id());
@@ -342,7 +424,7 @@ class ChatAttachmentServiceIntegrationTest extends ChatAttachmentIntegrationTest
 		assertThat(placeholder.deleted()).isTrue();
 		assertThat(placeholder.attachments()).isEmpty();
 		assertThat(items.get(1).attachments()).singleElement()
-				.satisfies(a -> assertThat(a.url()).endsWith("?op=get&expires=3600"));
+				.satisfies(a -> assertThat(a.url()).endsWith("&expires=3600"));
 		// 채널을 볼 수 없는 회원은 조회 자체가 거부된다
 		assertApiError(() -> messageService.messages(member(), general, null), ErrorCode.FORBIDDEN);
 	}

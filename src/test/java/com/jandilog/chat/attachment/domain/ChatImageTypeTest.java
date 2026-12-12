@@ -22,6 +22,14 @@ class ChatImageTypeTest {
 	}
 
 	@Test
+	void 보기_주소_파일_이름은_형식별_고정_이름이고_inline이다() {
+		assertThat(ChatImageType.PNG.inlineDisposition()).isEqualTo("inline; filename=\"image.png\"");
+		assertThat(ChatImageType.JPEG.inlineDisposition()).isEqualTo("inline; filename=\"image.jpg\"");
+		assertThat(ChatImageType.GIF.inlineDisposition()).isEqualTo("inline; filename=\"image.gif\"");
+		assertThat(ChatImageType.WEBP.inlineDisposition()).isEqualTo("inline; filename=\"image.webp\"");
+	}
+
+	@Test
 	void 각_형식은_자기_매직_바이트에만_맞는다() {
 		byte[][] samples = { ChatImages.png(16), ChatImages.jpeg(16), ChatImages.gif(16), ChatImages.webp(16) };
 		ChatImageType[] types = ChatImageType.values();

@@ -1,5 +1,7 @@
 package com.jandilog.chat.attachment.support;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
@@ -70,9 +72,10 @@ public class InMemoryChatObjectStorage implements ChatObjectStorage {
 	}
 
 	@Override
-	public String presignDownload(String key, Duration ttl) {
+	public String presignDownload(String key, String contentType, String contentDisposition, Duration ttl) {
 		check();
-		return BASE_URL + key + "?op=get&expires=" + ttl.toSeconds();
+		return BASE_URL + key + "?op=get&type=" + contentType + "&disposition="
+				+ URLEncoder.encode(contentDisposition, StandardCharsets.UTF_8) + "&expires=" + ttl.toSeconds();
 	}
 
 	@Override

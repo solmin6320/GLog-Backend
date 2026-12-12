@@ -95,6 +95,22 @@ class ChatAttachmentGraphQlIntegrationTest extends ChatAttachmentIntegrationTest
 	}
 
 	@Test
+	void 하루_총량을_넘으면_DAILY_LIMIT과_다음_자정까지_retryAfterSeconds를_준다() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		long general = defaultChannel(leader, team);
+		quota.reserve(leader, 200L * 1024 * 1024);
+
+		GraphQlResponse response = gql(leader, CREATE_UPLOAD,
+				Map.of("channelId", Long.toString(general), "contentType", "image/png", "size", 10));
+
+		assertGraphQlError(response, ErrorCode.CHAT_ATTACHMENT_DAILY_LIMIT_EXCEEDED);
+		JsonNode error = response.body().path("errors").path(0);
+		assertThat(error.path("message").asText()).isEqualTo("오늘 올릴 수 있는 이미지 양을 다 썼어요. 내일 다시 올려 주세요.");
+		assertThat(error.path("extensions").path("retryAfterSeconds").asLong()).isBetween(1L, 86_400L);
+	}
+
+	@Test
 	void 첨부를_붙여_보내고_채널과_스레드_조회에_attachments가_나온다() {
 		long leader = member();
 		CreatedTeam team = chatTeam(leader);
@@ -112,7 +128,8 @@ class ChatAttachmentGraphQlIntegrationTest extends ChatAttachmentIntegrationTest
 		assertThat(attachment.path("id").asText()).isEqualTo(attachmentId);
 		assertThat(attachment.path("contentType").asText()).isEqualTo("image/webp");
 		assertThat(attachment.path("size").asInt()).isEqualTo(777);
-		assertThat(attachment.path("url").asText()).endsWith("?op=get&expires=3600");
+		assertThat(attachment.path("url").asText()).contains("type=image/webp")
+				.contains("disposition=inline%3B+filename%3D%22image.webp%22").endsWith("&expires=3600");
 
 		JsonNode items = gql(teammate, MESSAGES, Map.of("channelId", Long.toString(general))).data()
 				.path("chatMessages").path("items");

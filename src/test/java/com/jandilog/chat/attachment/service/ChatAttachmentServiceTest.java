@@ -36,7 +36,7 @@ import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
 import com.mongodb.client.result.UpdateResult;
 
-// 첨부 서비스 규칙을 Mongo 없이 본다: 발급 형식·크기·20개 상한, 붙이기 4장·중복·남의 것·다른 채널·재사용·크기·형식·매직 바이트, 꺼짐
+// 첨부 서비스 규칙을 Mongo 없이 본다: 발급 형식·크기·20개 상한·하루 총량, 붙이기 4장·중복·남의 것·다른 채널·재사용·크기·형식·매직 바이트, 꺼짐
 class ChatAttachmentServiceTest {
 
 	private static final long MEMBER = 7;
@@ -48,6 +48,8 @@ class ChatAttachmentServiceTest {
 	private final ChatAccessService access = mock(ChatAccessService.class);
 	private final MongoTemplate mongo = mock(MongoTemplate.class);
 	private final ChatAttachmentPurger purger = mock(ChatAttachmentPurger.class);
+	private final ChatUploadQuota quota = mock(ChatUploadQuota.class);
+	private final ChatUploadQuota.Reservation reservation = new ChatUploadQuota.Reservation("chatupload:7:20261212", 10);
 	private final InMemoryChatObjectStorage storage = new InMemoryChatObjectStorage();
 	private final Clock clock = Clock.fixed(Instant.parse("2026-12-12T03:00:00Z"), ZoneId.of("Asia/Seoul"));
 	private ChatAttachmentService service;
@@ -57,7 +59,8 @@ class ChatAttachmentServiceTest {
 		when(access.requireChannelMember(eq(CHANNEL), any(Long.class)))
 				.thenReturn(ChatChannel.create(TEAM, "일반", LocalDateTime.now(clock)));
 		when(mongo.insert(any(ChatAttachment.class))).thenAnswer(invocation -> invocation.getArgument(0));
-		service = new ChatAttachmentService(access, mongo, storage, purger, clock);
+		when(quota.reserve(any(Long.class), any(Long.class))).thenReturn(reservation);
+		service = new ChatAttachmentService(access, mongo, storage, purger, quota, clock);
 	}
 
 	// ----- 발급 -----
@@ -69,6 +72,7 @@ class ChatAttachmentServiceTest {
 		assertError(() -> service.createUpload(MEMBER, CHANNEL, "image/png", ChatAttachmentService.MAX_SIZE + 1),
 				ErrorCode.INVALID_INPUT);
 		verify(mongo, never()).insert(any(ChatAttachment.class));
+		verify(quota, never()).reserve(any(Long.class), any(Long.class));
 	}
 
 	@Test
@@ -98,12 +102,51 @@ class ChatAttachmentServiceTest {
 		assertError(() -> service.createUpload(MEMBER, CHANNEL, "image/png", 10),
 				ErrorCode.CHAT_ATTACHMENT_PENDING_LIMIT_EXCEEDED);
 		verify(mongo).remove(any(ChatAttachment.class));
+		// 20개에서 먼저 막히면 총량을 잡지 않고, 넣은 뒤 넘으면 잡은 양을 돌려준다
+		verify(quota).reserve(MEMBER, 10);
+		verify(quota).release(reservation);
+	}
+
+	// ----- 하루 총량 (보안 검토 M-2) -----
+
+	@Test
+	void 발급할_때_신고_크기로_하루_총량을_잡는다() {
+		when(mongo.count(any(Query.class), eq(ChatAttachment.class))).thenReturn(0L, 1L);
+
+		service.createUpload(MEMBER, CHANNEL, "image/png", 1234);
+
+		verify(quota).reserve(MEMBER, 1234);
+		verify(quota, never()).release(any());
+	}
+
+	@Test
+	void 하루_총량을_넘으면_기록을_남기지_않고_그_오류를_그대로_낸다() {
+		when(quota.reserve(any(Long.class), any(Long.class)))
+				.thenThrow(new ApiException(ErrorCode.CHAT_ATTACHMENT_DAILY_LIMIT_EXCEEDED));
+
+		assertError(() -> service.createUpload(MEMBER, CHANNEL, "image/png", 10),
+				ErrorCode.CHAT_ATTACHMENT_DAILY_LIMIT_EXCEEDED);
+		verify(mongo, never()).insert(any(ChatAttachment.class));
+	}
+
+	@Test
+	void 서명이나_저장에_실패하면_잡은_총량을_돌려준다() {
+		storage.failing(true);
+		assertError(() -> service.createUpload(MEMBER, CHANNEL, "image/png", 10),
+				ErrorCode.CHAT_ATTACHMENT_UNAVAILABLE);
+		verify(quota).release(reservation);
+
+		storage.failing(false);
+		when(mongo.insert(any(ChatAttachment.class))).thenThrow(new IllegalStateException("mongo down"));
+		assertThatThrownBy(() -> service.createUpload(MEMBER, CHANNEL, "image/png", 10))
+				.isInstanceOf(IllegalStateException.class);
+		verify(quota, org.mockito.Mockito.times(2)).release(reservation);
 	}
 
 	@Test
 	void 버킷이_없으면_발급과_붙이기가_CHAT_ATTACHMENT_UNAVAILABLE이다() {
 		ChatAttachmentService disabled = new ChatAttachmentService(access, mongo, new DisabledChatObjectStorage(),
-				purger, clock);
+				purger, quota, clock);
 
 		assertError(() -> disabled.createUpload(MEMBER, CHANNEL, "image/png", 10),
 				ErrorCode.CHAT_ATTACHMENT_UNAVAILABLE);
