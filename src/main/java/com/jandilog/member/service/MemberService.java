@@ -63,11 +63,16 @@ public class MemberService {
 			if (listedAdmin) {
 				log.info("관리자 목록의 GitHub 계정이라 처음부터 관리자로 만들었어요 (memberId={})", created.getId());
 			}
+			// 커밋 뒤 프로필 잔디 전체 이력 채우기
+			eventPublisher.publishEvent(new GrassHistoryFillRequestedEvent(created.getId(), githubId, githubLogin));
 			return created;
 		}
 		member.syncGithubProfile(githubLogin, nickname, profileImageUrl);
 		// 커밋 뒤 아이디 불일치 보류 재판정 (Q-S06)
 		eventPublisher.publishEvent(new MemberLoggedInEvent(member.getId()));
+		if (member.getStatus() != MemberStatus.REJECTED) {
+			eventPublisher.publishEvent(new GrassHistoryFillRequestedEvent(member.getId(), githubId, githubLogin));
+		}
 		if (listedAdmin && member.getStatus() != MemberStatus.REJECTED
 				&& !(member.getStatus() == MemberStatus.ACTIVE && member.getRole() == MemberRole.ADMIN)) {
 			return promoteToAdmin(member);
