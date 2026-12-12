@@ -27,7 +27,8 @@ import com.jandilog.member.dto.ApprovalStatusFilter;
 import com.jandilog.member.repository.MemberRepository;
 import com.jandilog.warning.repository.MemberLockRepository;
 
-// 가입 승인 탭: 목록, 승인, 거절, 거절 회원을 승인 대기로 되돌리기 (기능명세서 1·9장)와 관리자 지정
+// 가입 승인 탭: 목록, 승인, 거절, 거절 회원을 승인 대기로 되돌리기 (기능명세서 1·9장)와 관리자 지정.
+// 거절·되돌리기는 가입 승인제 폐지로 막았다(2026-12-12)
 @Service
 public class MemberApprovalService {
 
@@ -75,24 +76,16 @@ public class MemberApprovalService {
 		return afterTransition(id, updated);
 	}
 
-	// 승인 대기 → 거절. 되돌릴 수 없는 행동이라 admin_action_log에 남긴다
-	@Transactional
+	// 폐지 예정(2026-12-12, 3단계에서 삭제). 상태를 바꾸지 않고 없는 회원은 NOT_FOUND, 있으면 CONFLICT
+	@Transactional(readOnly = true)
 	public AdminMemberResponse reject(long adminId, String memberId) {
-		long id = parseId(memberId);
-		lockInOrder(adminId, id);
-		int updated = memberRepository.changeStatus(id, MemberStatus.PENDING, MemberStatus.REJECTED);
-		AdminMemberResponse result = afterTransition(id, updated);
-		actionLogRepository.save(AdminActionLog.of(adminId, AdminActionType.REJECT_MEMBER, TARGET_TYPE_MEMBER,
-				Long.toString(id), null, LocalDateTime.now(clock)));
-		return result;
+		return refuseRetiredTransition(memberId);
 	}
 
-	// 거절 → 승인 대기. 오조작 복구용이라 로그 대상이 아니다
-	@Transactional
+	// 폐지 예정(2026-12-12, 3단계에서 삭제). 상태를 바꾸지 않고 없는 회원은 NOT_FOUND, 있으면 CONFLICT
+	@Transactional(readOnly = true)
 	public AdminMemberResponse revertToPending(String memberId) {
-		long id = parseId(memberId);
-		int updated = memberRepository.changeStatus(id, MemberStatus.REJECTED, MemberStatus.PENDING);
-		return afterTransition(id, updated);
+		return refuseRetiredTransition(memberId);
 	}
 
 	// 관리자 지정: 활성 일반 회원만 관리자로 올린다(2026-10-29 사용자 지시, 현재 관리자의 승인).
@@ -111,6 +104,11 @@ public class MemberApprovalService {
 	// 대상 갱신과 기록의 관리자 FK가 잡는 두 회원 행을 id 오름차순으로 먼저 잠근다. 회원 전체를 잠그는 면제 기간 등록과 교착하지 않게 한다
 	private void lockInOrder(long adminId, long targetId) {
 		LongStream.of(adminId, targetId).distinct().sorted().forEach(memberLockRepository::findLockedById);
+	}
+
+	// 가입 승인제 폐지로 거절·되돌리기는 승인 대기·거절 상태를 만들지 않는다
+	private AdminMemberResponse refuseRetiredTransition(String memberId) {
+		return afterTransition(parseId(memberId), 0);
 	}
 
 	// 갱신 0건이면 없는 회원(404)과 이미 다른 상태(409)를 구분한다

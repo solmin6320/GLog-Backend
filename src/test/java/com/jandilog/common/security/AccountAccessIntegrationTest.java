@@ -332,10 +332,10 @@ class AccountAccessIntegrationTest extends AuthIntegrationTest {
 	}
 
 	@Test
-	void 거절되면_같은_토큰이_바로_거절_상태로_막힌다() {
+	void 승인_대기_회원이_거절_상태로_바뀌면_같은_토큰이_바로_막힌다() {
 		String token = tokenOf(Kind.PENDING);
 
-		assertAllowed(graphQl.post(tokenOf(Kind.ADMIN), REJECT, Map.of("id", Long.toString(pendingId))));
+		members.setStatus(pendingId, MemberStatus.REJECTED);
 
 		assertDenied(graphQl.post(token, PROBE_MEMBER), ErrorCode.ACCOUNT_REJECTED);
 		assertThat(graphQl.post(token, ME).data().path("me").path("status").asText()).isEqualTo("REJECTED");
