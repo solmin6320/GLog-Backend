@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -12,6 +13,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.bson.types.ObjectId;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,11 +28,13 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.jandilog.chat.realtime.ChatRealtimePublisher;
+import com.jandilog.chat.service.ChatChannelService;
 import com.jandilog.chat.service.ChatMessageService;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.notification.domain.Notification;
 import com.jandilog.notification.domain.NotificationType;
 import com.jandilog.notification.dto.NotificationPush;
+import com.jandilog.notification.service.NotificationService;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
 import com.jandilog.testsupport.chat.ChatNotifyIntegrationTest;
 
@@ -50,6 +55,10 @@ class NotificationIntegrationTest extends ChatNotifyIntegrationTest {
 
 	@Autowired
 	private ChatMessageService messageService;
+	@Autowired
+	private ChatChannelService channelService;
+	@Autowired
+	private NotificationService notificationService;
 	@MockitoSpyBean
 	private ChatRealtimePublisher publisher;
 
@@ -72,7 +81,9 @@ class NotificationIntegrationTest extends ChatNotifyIntegrationTest {
 	}
 
 	private String send(long sender, String content, String parentId) {
-		return messageService.send(sender, channelId, content, parentId).id();
+		String id = messageService.send(sender, channelId, content, parentId).id();
+		awaitNotifications();
+		return id;
 	}
 
 	private static NotificationType onlyType(List<Notification> notifications) {
@@ -225,6 +236,127 @@ class NotificationIntegrationTest extends ChatNotifyIntegrationTest {
 		verify(publisher, never()).toUser(anyLong(), any());
 	}
 
+	// ----- 별도 실행기·안 읽은 수 집계 (A-02) -----
+
+	@Test
+	void 알림은_보내는_요청_스레드가_아닌_알림_실행기에서_만들고_보낸다() {
+		long a = teammate("a");
+		Set<String> threads = ConcurrentHashMap.newKeySet();
+		doAnswer(call -> {
+			threads.add(Thread.currentThread().getName());
+			return call.callRealMethod();
+		}).when(publisher).toUser(anyLong(), any());
+
+		messageService.send(a, channelId, "비동기", null);
+		awaitNotifications();
+
+		assertThat(onlyType(notificationsOf(leader))).isEqualTo(NotificationType.CHANNEL_MESSAGE);
+		assertThat(threads).containsExactly("chat-notification");
+		assertThat(threads).doesNotContain(Thread.currentThread().getName());
+	}
+
+	@Test
+	void 받는_사람별_안_읽은_수_집계는_회원마다_센_값과_같다() {
+		long a = teammate("a");
+		long b = teammate("b");
+		long c = teammate("c");
+		send(a, "하나", null);
+		send(a, "둘", null);
+		send(b, "셋", null);
+		send(leader, "넷", null);
+		notificationService.markRead(c, List.of(notificationsOf(c).get(0).getId().toHexString()));
+		notificationService.markAllRead(b);
+		long nobody = member();
+
+		Map<Long, Long> counts = notificationService.unreadCounts(List.of(leader, a, b, c, nobody));
+
+		for (long memberId : List.of(leader, a, b, c, nobody)) {
+			assertThat(counts.getOrDefault(memberId, 0L)).as("memberId=" + memberId)
+					.isEqualTo(notificationService.unreadCount(memberId));
+		}
+		assertThat(counts.get(leader)).isEqualTo(3);
+		assertThat(counts.get(c)).isEqualTo(3);
+		assertThat(counts).doesNotContainKeys(b, nobody);
+		assertThat(notificationService.unreadCounts(List.of())).isEmpty();
+	}
+
+	// ----- 알림 preview 정리 (A-03) -----
+
+	@Test
+	void 메시지를_고치면_그_메시지_알림의_preview가_새_본문_앞_100자로_바뀐다() {
+		long a = teammate("a");
+		String messageId = send(a, "처음 본문", null);
+		String other = send(a, "다른 메시지", null);
+		String edited = "고친 본문 " + "가".repeat(120);
+
+		messageService.edit(a, messageId, edited);
+		awaitNotifications();
+
+		assertThat(previewsOf(leader, messageId)).containsOnly(edited.substring(0, 100));
+		assertThat(previewsOf(leader, other)).containsOnly("다른 메시지");
+		JsonNode items = gql(leader, PAGE, mapOf("after", null)).data().path("myNotifications").path("items");
+		assertThat(items.path(1).path("messageId").asText()).isEqualTo(messageId);
+		assertThat(items.path(1).path("preview").asText()).isEqualTo(edited.substring(0, 100));
+	}
+
+	@Test
+	void 메시지를_지우면_그_메시지_알림만_삭제된_메시지로_바뀐다() {
+		long a = teammate("a");
+		long b = teammate("b");
+		String root = send(a, "비밀번호는 1234", null);
+		String reply = send(b, "답글 비밀", root);
+		String keep = send(a, "남는 메시지", null);
+
+		messageService.delete(b, reply);
+		awaitNotifications();
+
+		// 답글을 지우면 그 답글 알림만 바뀌고 원래 메시지 알림은 그대로다
+		assertThat(previewsOf(a, reply)).containsOnly(NotificationService.DELETED_PREVIEW);
+		assertThat(previewsOf(leader, root)).containsOnly("비밀번호는 1234");
+
+		messageService.delete(a, root);
+		awaitNotifications();
+
+		assertThat(previewsOf(leader, root)).containsOnly(NotificationService.DELETED_PREVIEW);
+		assertThat(previewsOf(b, root)).containsOnly(NotificationService.DELETED_PREVIEW);
+		assertThat(previewsOf(leader, keep)).containsOnly("남는 메시지");
+	}
+
+	@Test
+	void 채널을_지우면_그_채널_알림의_preview가_모두_삭제된_메시지로_바뀐다() {
+		long a = teammate("a");
+		long otherChannel = channel(team.id(), "남는-" + members.tag());
+		send(a, "채널 안 하나", null);
+		send(a, "채널 안 둘", null);
+		messageService.send(a, otherChannel, "다른 채널", null);
+		awaitNotifications();
+
+		channelService.delete(leader, channelId);
+		awaitNotifications();
+
+		List<Notification> leaderNotifications = notificationsOf(leader);
+		assertThat(leaderNotifications).filteredOn(n -> n.getChannelId() == channelId).hasSize(2)
+				.allSatisfy(n -> assertThat(n.getPreview()).isEqualTo(NotificationService.DELETED_PREVIEW));
+		assertThat(leaderNotifications).filteredOn(n -> n.getChannelId() == otherChannel)
+				.extracting(Notification::getPreview).containsExactly("다른 채널");
+	}
+
+	@Test
+	void 지운_메시지의_알림이_아직_만들어지기_전이어도_순서대로_정리된다() {
+		long a = teammate("a");
+
+		// 보내자마자 지워도 같은 실행기에서 알림 만들기가 먼저 돈다
+		String messageId = messageService.send(a, channelId, "바로 지울 말", null).id();
+		messageService.delete(a, messageId);
+
+		assertThat(previewsOf(leader, messageId)).containsOnly(NotificationService.DELETED_PREVIEW);
+	}
+
+	private List<String> previewsOf(long memberId, String messageId) {
+		return notificationsOf(memberId).stream().filter(n -> n.getMessageId().toHexString().equals(messageId))
+				.map(Notification::getPreview).toList();
+	}
+
 	// ----- GraphQL -----
 
 	@Test
@@ -285,6 +417,7 @@ class NotificationIntegrationTest extends ChatNotifyIntegrationTest {
 		send(leader, "하나", null);
 		send(leader, "둘", null);
 		messageService.send(stays, otherChannel, "다른 팀 글", null);
+		awaitNotifications();
 		assertThat(gql(kicked, UNREAD).data().path("unreadNotificationCount").asInt()).isEqualTo(3);
 
 		leaveService.kick(leader, team.id(), kicked);
@@ -341,6 +474,12 @@ class NotificationIntegrationTest extends ChatNotifyIntegrationTest {
 	@Test
 	void 승인_대기_회원은_알림을_부를_수_없다() {
 		assertGraphQlError(gql(pendingMember(), UNREAD), ErrorCode.ACCOUNT_PENDING);
+	}
+
+	@Test
+	void 알림은_메시지_id_인덱스가_있다() {
+		assertThat(mongo.indexOps(Notification.class).getIndexInfo())
+				.anySatisfy(index -> assertThat(index.getName()).isEqualTo("notifications_messageId"));
 	}
 
 	@Test

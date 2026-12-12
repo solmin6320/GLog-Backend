@@ -289,6 +289,7 @@ class AccountAccessIntegrationTest extends AuthIntegrationTest {
 		assertDenied(response, ErrorCode.UNAUTHENTICATED);
 	}
 
+	// Mutation은 루트 필드 하나만 받으므로(2026-12-12 사용자 결정) 허용 필드와 묶은 요청은 통째로 실행하지 않는다
 	@Test
 	void 한_요청에_허용_필드를_같이_넣어도_막힌_필드는_실행되지_않는다() {
 		GraphQlResponse response = graphQl.post(null, """
@@ -298,7 +299,8 @@ class AccountAccessIntegrationTest extends AuthIntegrationTest {
 				}
 				""", Map.of("id", Long.toString(pendingId)));
 
-		assertDenied(response, ErrorCode.UNAUTHENTICATED);
+		assertThat(response.errorCode()).isEqualTo(ErrorCode.INVALID_INPUT.name());
+		assertThat(response.dataIsNull()).isTrue();
 		assertThat(members.find(pendingId).orElseThrow().status()).isEqualTo(MemberStatus.PENDING);
 	}
 

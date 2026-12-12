@@ -37,7 +37,9 @@ public class NotificationIndexInitializer implements ApplicationRunner {
 						.named("notifications_memberId_id"),
 				new Index().on("memberId", Sort.Direction.ASC).on("readAt", Sort.Direction.ASC)
 						.named("notifications_memberId_readAt"),
-				new Index().on("createdAt", Sort.Direction.ASC).expire(TTL).named("notifications_createdAt_ttl"));
+				new Index().on("createdAt", Sort.Direction.ASC).expire(TTL).named("notifications_createdAt_ttl"),
+				// 메시지 수정·삭제 때 그 메시지의 알림 preview를 바꾼다 (A-03)
+				new Index().on("messageId", Sort.Direction.ASC).named("notifications_messageId"));
 		// 인덱스 하나가 실패해도 나머지는 계속 만들고, 앱 기동은 막지 않는다
 		for (IndexDefinition definition : definitions) {
 			try {

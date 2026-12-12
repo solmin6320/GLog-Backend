@@ -123,6 +123,14 @@ jandilog:
     # [새로고침]도 같은 상한에서 한 번씩 쓴다. 0이면 둘 다 GitHub를 부르지 않는다
     auto-refresh-hourly-limit: ${GRASS_AUTO_REFRESH_HOURLY_LIMIT:1500}
 
+  # 회원별 1분 쓰기 상한 (2026-12-12 사용자 결정). 넘으면 RATE_LIMITED. Redis를 못 읽으면 막지 않는다
+  write-limit:
+    chat-message: ${WRITE_LIMIT_CHAT_MESSAGE:30}
+    post-create: ${WRITE_LIMIT_POST_CREATE:5}
+    comment-create: ${WRITE_LIMIT_COMMENT_CREATE:20}
+    team-create: ${WRITE_LIMIT_TEAM_CREATE:3}
+    chat-attachment-upload: ${WRITE_LIMIT_CHAT_ATTACHMENT_UPLOAD:20}
+
   github-webhook:
     # 레포 연결 화면에 보여 줄 웹훅 주소의 앞부분. OAuth 콜백과 같은 백엔드 공개 주소를 쓴다
     public-base-url: ${BACKEND_BASE_URL:http://localhost:8080}

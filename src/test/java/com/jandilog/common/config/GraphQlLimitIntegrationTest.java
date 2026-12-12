@@ -56,6 +56,13 @@ class GraphQlLimitIntegrationTest extends AuthIntegrationTest {
 				.doesNotContain("> 10").doesNotContain("> 50").doesNotContain("graphql.");
 	}
 
+	// 별칭으로 묶은 Mutation은 복잡도 한도나 루트 필드 하나 규칙 중 먼저 걸리는 쪽에서 실행 전에 막힌다
+	private void assertMutationRejected(GraphQlResponse response) {
+		assertThat(response.status()).isEqualTo(200);
+		assertThat(response.errorCode()).isIn(ErrorCode.QUERY_TOO_COMPLEX.name(), ErrorCode.INVALID_INPUT.name());
+		assertThat(response.dataIsNull()).isTrue();
+	}
+
 	private void assertExecuted(GraphQlResponse response) {
 		assertThat(response.status()).isEqualTo(200);
 		assertThat(response.hasErrors()).as(response.rawBody()).isFalse();
@@ -162,7 +169,7 @@ class GraphQlLimitIntegrationTest extends AuthIntegrationTest {
 
 		GraphQlResponse response = graphQl.post(bearerFor(adminId), mutation, Map.of("id", Long.toString(pendingId)));
 
-		assertLimitExceeded(response);
+		assertMutationRejected(response);
 		assertThat(members.find(pendingId).orElseThrow().status()).isEqualTo(MemberStatus.PENDING);
 		assertThat(members.countActionLogs(pendingId)).isZero();
 	}
@@ -173,16 +180,13 @@ class GraphQlLimitIntegrationTest extends AuthIntegrationTest {
 				.mapToObj(i -> "a" + i + ": exchangeAuthCode(code: \"" + CODE + "\") { accessToken }")
 				.collect(Collectors.joining(" ")) + " }";
 
-		assertLimitExceeded(graphQl.post(null, abuse));
+		assertMutationRejected(graphQl.post(null, abuse));
 	}
 
 	@Test
-	void 한도_안의_일회용_코드_교환은_그대로_코드_오류로_처리한다() {
-		String ok = "mutation { " + IntStream.range(0, 25)
-				.mapToObj(i -> "a" + i + ": exchangeAuthCode(code: \"" + CODE + "\") { accessToken }")
-				.collect(Collectors.joining(" ")) + " }";
-
-		GraphQlResponse response = graphQl.post(null, ok);
+	void 별칭_하나의_일회용_코드_교환은_그대로_코드_오류로_처리한다() {
+		GraphQlResponse response = graphQl.post(null,
+				"mutation { a0: exchangeAuthCode(code: \"" + CODE + "\") { accessToken } }");
 
 		assertThat(response.errorCode()).isEqualTo("AUTH_CODE_INVALID");
 	}
