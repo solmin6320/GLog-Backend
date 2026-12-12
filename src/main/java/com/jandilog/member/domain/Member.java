@@ -55,7 +55,7 @@ public class Member {
 	protected Member() {
 	}
 
-	// 승인 대기 회원. 가입 승인을 없앤 뒤로는 첫 로그인이 만들지 않는다
+	// 승인 대기 회원. 운영 코드는 createActive 안에서만 쓴다. 폐지 예정(2026-12-12, 3단계에서 삭제)
 	public static Member createPending(long githubId, String githubLogin, String nickname, LocalDateTime now) {
 		Member member = new Member();
 		member.githubId = githubId;

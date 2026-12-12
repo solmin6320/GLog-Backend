@@ -43,11 +43,6 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
 			""")
 	long countApproval(@Param("statuses") Collection<MemberStatus> statuses, @Param("pattern") String pattern);
 
-	// 현재 상태가 from일 때만 바꾼다. 관리자 둘이 동시에 처리해도 한 번만 적용된다
-	@Modifying(clearAutomatically = true, flushAutomatically = true)
-	@Query("update Member m set m.status = :to where m.id = :id and m.status = :from")
-	int changeStatus(@Param("id") long id, @Param("from") MemberStatus from, @Param("to") MemberStatus to);
-
 	@Modifying(clearAutomatically = true, flushAutomatically = true)
 	@Query("update Member m set m.status = :to, m.approvedAt = :approvedAt where m.id = :id and m.status = :from")
 	int approve(@Param("id") long id, @Param("from") MemberStatus from, @Param("to") MemberStatus to,
