@@ -18,10 +18,12 @@ import com.jandilog.chat.github.service.GithubEventParser.Ping;
 import com.jandilog.chat.github.service.GithubEventParser.Result;
 import com.jandilog.chat.repository.TeamRepoLinkRepository;
 import com.jandilog.chat.service.ChatMessageService;
+import com.jandilog.common.ratelimit.WriteRateLimiter;
 import com.jandilog.team.repository.TeamRepository;
 
 // GitHub 웹훅 받기 (기능명세서 12장, DB명세서 1-20)
-// 연결 없음·삭제된 팀 404, 서명 불일치 401, 본문 레포 이름 다름·잘못된 본문 400, ping 200, 다루지 않는 사건 204
+// 연결 없음·삭제된 팀 404, 서명 불일치 401, 본문 레포 이름 다름·잘못된 본문 400, ping 200, 다루지 않는 사건 204.
+// 서명이 맞는 요청은 연결 하나당 1분 상한을 넘으면 본문 없이 429 (2026-12-13 사용자 결정, P-02)
 @Service
 public class GithubWebhookService {
 
@@ -35,14 +37,17 @@ public class GithubWebhookService {
 	private final TeamRepository teamRepository;
 	private final ChatMessageService messageService;
 	private final GithubDeliveryGuard deliveryGuard;
+	private final WriteRateLimiter rateLimiter;
 	private final ObjectMapper objectMapper;
 
 	public GithubWebhookService(TeamRepoLinkRepository linkRepository, TeamRepository teamRepository,
-			ChatMessageService messageService, GithubDeliveryGuard deliveryGuard, ObjectMapper objectMapper) {
+			ChatMessageService messageService, GithubDeliveryGuard deliveryGuard, WriteRateLimiter rateLimiter,
+			ObjectMapper objectMapper) {
 		this.linkRepository = linkRepository;
 		this.teamRepository = teamRepository;
 		this.messageService = messageService;
 		this.deliveryGuard = deliveryGuard;
+		this.rateLimiter = rateLimiter;
 		this.objectMapper = objectMapper;
 	}
 
@@ -53,6 +58,10 @@ public class GithubWebhookService {
 		}
 		if (!GithubSignatureVerifier.verify(link.getWebhookSecret(), body, signature)) {
 			return HttpStatus.UNAUTHORIZED;
+		}
+		// 서명이 맞는 요청만 센다
+		if (!rateLimiter.tryAcceptWebhook(link.getId())) {
+			return HttpStatus.TOO_MANY_REQUESTS;
 		}
 		JsonNode payload = parseJson(body);
 		if (payload == null) {

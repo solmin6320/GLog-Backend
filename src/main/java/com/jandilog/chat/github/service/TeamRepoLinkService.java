@@ -31,6 +31,8 @@ import com.jandilog.team.repository.TeamRepository;
 public class TeamRepoLinkService {
 
 	static final int SECRET_BYTES = 32;
+	// 팀당 레포 연결 상한 (2026-12-13 사용자 결정, P-07)
+	static final int LINK_LIMIT = 20;
 
 	private final TeamRepoLinkRepository linkRepository;
 	private final ChatChannelRepository channelRepository;
@@ -61,13 +63,17 @@ public class TeamRepoLinkService {
 		return links.stream().map(link -> toResponse(link, channels.get(link.getChannelId()))).toList();
 	}
 
-	// 같은 레포(대소문자 무시)를 이미 연결했으면 CONFLICT. 팀 행을 잠가 동시 연결을 한 번만 받는다
+	// 같은 레포(대소문자 무시)를 이미 연결했으면 CONFLICT, 팀당 20개를 넘으면 TEAM_REPO_LIMIT_EXCEEDED.
+	// 팀 행을 잠가 동시 연결을 한 번만 받는다
 	@Transactional
 	public TeamRepoLinkResponse link(long memberId, long teamId, String rawRepoFullName, long channelId) {
 		String repoFullName = RepoFullNames.normalize(rawRepoFullName);
 		teamRepository.findByIdForUpdate(teamId);
 		access.requireLeader(teamId, memberId);
 		ChatChannel channel = requireTeamChannel(teamId, channelId);
+		if (linkRepository.countByTeamId(teamId) >= LINK_LIMIT) {
+			throw new ApiException(ErrorCode.TEAM_REPO_LIMIT_EXCEEDED);
+		}
 		if (linkRepository.existsByTeamIdAndRepoKey(teamId, RepoFullNames.key(repoFullName))) {
 			throw new ApiException(ErrorCode.CONFLICT);
 		}

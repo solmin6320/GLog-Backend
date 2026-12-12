@@ -130,6 +130,20 @@ jandilog:
     comment-create: ${WRITE_LIMIT_COMMENT_CREATE:20}
     team-create: ${WRITE_LIMIT_TEAM_CREATE:3}
     chat-attachment-upload: ${WRITE_LIMIT_CHAT_ATTACHMENT_UPLOAD:20}
+    # 수정·삭제 1분 상한, 종류마다 따로 센다 (2026-12-13 사용자 결정, P-03)
+    chat-message-edit: ${WRITE_LIMIT_CHAT_MESSAGE_EDIT:30}
+    chat-message-delete: ${WRITE_LIMIT_CHAT_MESSAGE_DELETE:30}
+    post-update: ${WRITE_LIMIT_POST_UPDATE:30}
+    post-delete: ${WRITE_LIMIT_POST_DELETE:30}
+    comment-update: ${WRITE_LIMIT_COMMENT_UPDATE:30}
+    comment-delete: ${WRITE_LIMIT_COMMENT_DELETE:30}
+    # 하루(KST 자정 기준) 상한, 1분 상한과 둘 다 통과해야 쓴다 (2026-12-13 사용자 결정, P-01)
+    daily:
+      chat-message: ${WRITE_LIMIT_DAILY_CHAT_MESSAGE:1000}
+      post-create: ${WRITE_LIMIT_DAILY_POST_CREATE:50}
+      comment-create: ${WRITE_LIMIT_DAILY_COMMENT_CREATE:300}
+    # GitHub 웹훅 레포 연결 하나당 1분 상한. 서명이 맞는 요청만 세고 넘으면 429 (2026-12-13 사용자 결정, P-02)
+    github-webhook: ${WRITE_LIMIT_GITHUB_WEBHOOK:60}
 
   github-webhook:
     # 레포 연결 화면에 보여 줄 웹훅 주소의 앞부분. OAuth 콜백과 같은 백엔드 공개 주소를 쓴다

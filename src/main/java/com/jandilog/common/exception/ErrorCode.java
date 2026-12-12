@@ -107,6 +107,8 @@ public enum ErrorCode {
 	CHAT_CHANNEL_NAME_DUPLICATE(ErrorType.BAD_REQUEST, 409, "이미 있는 채널 이름이에요."),
 	// 팀당 채널 50개 초과 (2026-12-10 사용자 결정)
 	CHAT_CHANNEL_LIMIT_EXCEEDED(ErrorType.BAD_REQUEST, 400, "채널은 50개까지 만들 수 있어요."),
+	// 기획서에 없는 문구(임시): 팀당 레포 연결 20개 초과 (2026-12-13 사용자 결정, P-07)
+	TEAM_REPO_LIMIT_EXCEEDED(ErrorType.BAD_REQUEST, 400, "레포는 팀당 20개까지 연결할 수 있어요."),
 	// 기획서에 없는 문구(임시): 채팅 첨부 저장소(S3)가 설정되지 않았거나 응답하지 않음 (2026-12-12 PM 결정)
 	CHAT_ATTACHMENT_UNAVAILABLE(ErrorType.INTERNAL_ERROR, 503, "지금은 이미지를 올릴 수 없어요. 잠시 뒤에 다시 시도해 주세요."),
 	// 기획서에 없는 문구(임시): 붙일 수 없는 첨부(남의 것·다른 채널·이미 붙임·파일 없음·크기나 형식이 다름)
@@ -121,7 +123,8 @@ public enum ErrorCode {
 	GRASS_FETCH_FAILED(ErrorType.INTERNAL_ERROR, 502, "GitHub 잔디를 불러오지 못했어요."),
 	// E-08: 잔디 [새로고침]이 GitHub 아이디 변경으로 실패 (2026-12-12 PM 결정)
 	GRASS_IDENTITY_MISMATCH(ErrorType.BAD_REQUEST, 409, "GitHub 아이디가 바뀌었어요. 다시 로그인하면 잔디가 연결돼요."),
-	// 기획서에 없는 문구(임시): 회원별 1분 쓰기 상한 초과 (2026-12-12 사용자 결정). 남은 초는 extensions.retryAfterSeconds
+	// 기획서에 없는 문구(임시): 회원별 1분·하루(KST) 쓰기 상한 초과 (2026-12-12·12-13 사용자 결정).
+	// 남은 초는 extensions.retryAfterSeconds(하루 상한이면 다음 자정까지)
 	RATE_LIMITED(ErrorType.BAD_REQUEST, 429, "요청이 너무 잦아요. 잠시 뒤에 다시 시도해 주세요."),
 	// E-52
 	INTERNAL_ERROR(ErrorType.INTERNAL_ERROR, 500, "잠시 문제가 생겼어요. 조금 뒤에 다시 시도해 주세요.");
