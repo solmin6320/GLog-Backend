@@ -3,7 +3,7 @@
 extend type Query {
     """
     내 주간 활동. weekStart는 월요일 날짜(yyyy-MM-dd), 생략하면 이번 주, 미래 주는 INVALID_INPUT.
-    잔디는 하루 한 번 새벽에 갱신한 캐시를 그대로 보여준다(grassFetchedAt이 갱신 기준 시각).
+    잔디는 캐시를 그대로 보여준다(grassFetchedAt이 갱신 기준 시각). 캐시가 1시간보다 오래됐으면 뒤에서 다시 불러오고 이번 응답은 기다리지 않는다.
     이번 주를 볼 때 캐시가 없으면 본인 잔디(지난 주 월요일~오늘)를 GitHub에서 한 번 불러 채운다. 실패하면 10분 동안 다시 부르지 않고 grassAvailable이 false다.
     기록글 수는 실시간이다. 판정이 끝난 주는 판정 시점에 저장한 값을 보여준다
     """
@@ -13,6 +13,22 @@ extend type Query {
         "이전 페이지의 nextCursor"
         after: String
     ): JudgmentHistoryPage!
+}
+
+extend type Mutation {
+    """
+    내 잔디 [새로고침]. 지난 주 월요일~오늘 잔디를 GitHub에서 바로 다시 불러온다(프로필 전체 이력은 그 날짜만 바꾸고, 없으면 한 번 채운다).
+    10분에 한 번만 누를 수 있고 실패해도 간격은 남는다. 간격 안이면 GRASS_REFRESH_TOO_SOON(extensions.retryAfterSeconds에 남은 초),
+    GitHub 조회 실패는 GRASS_FETCH_FAILED, GitHub 아이디 변경은 GRASS_IDENTITY_MISMATCH
+    """
+    refreshMyGrass: GrassRefreshResult!
+}
+
+type GrassRefreshResult {
+    "새 잔디 갱신 기준 시각 (KST, ISO-8601)"
+    fetchedAt: String!
+    "다음에 누를 수 있는 시각 (KST, ISO-8601)"
+    nextAvailableAt: String!
 }
 
 "판정 결과. HOLD는 GitHub 조회 실패로 아직 확정하지 못한 상태이고 진행 중인 주와 다르다"
