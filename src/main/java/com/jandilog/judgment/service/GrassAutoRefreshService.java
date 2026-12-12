@@ -35,7 +35,7 @@ import jakarta.annotation.PreDestroy;
 // 잔디 자동 갱신 (2026-12-12 사용자 결정, 잔디 최신화). 화면이 읽은 grass: 캐시가 1시간보다 오래됐으면
 // 뒤에서 판정용 구간을 다시 받아 덮어쓰고 전체 이력 캐시는 그 구간 날짜만 바꾼다. 화면 응답은 기다리지 않는다.
 // 같은 회원 중복·실패 뒤 10분·대기열 200개·서버 전체 시간당 GitHub 호출 상한을 메모리로 센다(서버 한 대).
-// 월요일 00:00~정기 판정 시각에는 맡기지 않는다(GrassMondayFreeze)
+// 시간당 상한은 [새로고침]과 함께 쓴다(보안 검토 L3). 월요일 00:00~판정 시각 + 40분에는 맡기지 않는다(GrassMondayFreeze)
 @Service
 public class GrassAutoRefreshService {
 
@@ -142,8 +142,8 @@ public class GrassAutoRefreshService {
 		return false;
 	}
 
-	// 정시 단위 창에서 GitHub 호출 한 번을 잡는다. 상한이면 false
-	private boolean reserveCall() {
+	// 정시 단위 창에서 GitHub 호출 한 번을 잡는다. 상한이면 false. [새로고침]도 이 예산을 쓴다
+	boolean reserveCall() {
 		Instant hour = clock.instant().truncatedTo(ChronoUnit.HOURS);
 		synchronized (windowLock) {
 			if (!hour.equals(windowStart)) {
@@ -158,12 +158,20 @@ public class GrassAutoRefreshService {
 		}
 	}
 
-	private void releaseCall() {
+	void releaseCall() {
 		synchronized (windowLock) {
 			if (windowCalls > 0) {
 				windowCalls--;
 			}
 		}
+	}
+
+	// 지금 시간 창이 끝날 때까지 남은 초(올림, 최소 1)
+	long secondsUntilNextWindow() {
+		Instant now = clock.instant();
+		Instant next = now.truncatedTo(ChronoUnit.HOURS).plus(Duration.ofHours(1));
+		long millis = Duration.between(now, next).toMillis();
+		return Math.max(1, (millis + 999) / 1000);
 	}
 
 	private void run(long memberId) {
@@ -191,6 +199,10 @@ public class GrassAutoRefreshService {
 			return;
 		}
 		if (member == null) {
+			return;
+		}
+		// DB 대기 중에 월요일 00:00을 넘겼을 수 있어 GitHub를 부르기 바로 앞에서 다시 본다 (보안 검토 L1)
+		if (mondayFreeze.active()) {
 			return;
 		}
 		GrassSnapshot snapshot;

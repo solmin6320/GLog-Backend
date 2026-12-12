@@ -24,7 +24,8 @@ import com.jandilog.member.repository.MemberRepository;
 
 // 잔디 [새로고침] 버튼 (2026-12-12 사용자 결정, 잔디 최신화). 본인 판정용 구간을 바로 다시 받아 grass:를 덮어쓴다.
 // Redis grassrefresh:{memberId}(값은 누른 시각, SET NX EX 600)로 10분에 한 번만. 누른 시도 자체로 막아 GitHub가 실패해도 간격은 남는다.
-// 전체 이력 캐시가 있으면 그 구간 날짜만 바꾸고, 없으면 전체 이력도 한 번 채운다. 월요일 00:00~정기 판정 시각에는 거부한다
+// 전체 이력 캐시가 있으면 그 구간 날짜만 바꾸고, 없으면 전체 이력도 한 번 채운다. 월요일 00:00~판정 시각 + 40분에는 거부한다.
+// 자동 갱신과 같은 서버 전체 시간당 예산에서 한 번을 잡고, 바닥이면 간격 키를 잡지 않고 거부한다 (보안 검토 L3)
 @Service
 public class GrassManualRefreshService {
 
@@ -38,17 +39,20 @@ public class GrassManualRefreshService {
 	private final GrassHistoryCacheService historyCacheService;
 	private final GrassFetchFailures fetchFailures;
 	private final GrassMondayFreeze mondayFreeze;
+	private final GrassAutoRefreshService callBudget;
 	private final Clock clock;
 
 	public GrassManualRefreshService(StringRedisTemplate redis, MemberRepository memberRepository,
 			GrassCacheService grassCacheService, GrassHistoryCacheService historyCacheService,
-			GrassFetchFailures fetchFailures, GrassMondayFreeze mondayFreeze, Clock clock) {
+			GrassFetchFailures fetchFailures, GrassMondayFreeze mondayFreeze, GrassAutoRefreshService callBudget,
+			Clock clock) {
 		this.redis = redis;
 		this.memberRepository = memberRepository;
 		this.grassCacheService = grassCacheService;
 		this.historyCacheService = historyCacheService;
 		this.fetchFailures = fetchFailures;
 		this.mondayFreeze = mondayFreeze;
+		this.callBudget = callBudget;
 		this.clock = clock;
 	}
 
@@ -61,8 +65,21 @@ public class GrassManualRefreshService {
 				.filter(found -> found.getStatus() == MemberStatus.ACTIVE)
 				.orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN));
 		rejectDuringMondayFreeze();
+		reserveCall();
 		Instant pressedAt = clock.instant();
-		claimInterval(memberId, pressedAt);
+		try {
+			claimInterval(memberId, pressedAt);
+		}
+		catch (RuntimeException e) {
+			callBudget.releaseCall();
+			throw e;
+		}
+		// 검사 뒤 Redis 대기 중에 월요일 00:00을 넘겼을 수 있어 GitHub를 부르기 바로 앞에서 다시 본다 (보안 검토 L1)
+		if (mondayFreeze.active()) {
+			callBudget.releaseCall();
+			releaseInterval(memberId);
+			rejectDuringMondayFreeze();
+		}
 
 		GrassSnapshot snapshot;
 		try {
@@ -82,12 +99,30 @@ public class GrassManualRefreshService {
 		return new GrassRefreshResult(KstFormats.of(snapshot.fetchedAt()), KstFormats.of(pressedAt.plus(INTERVAL)));
 	}
 
-	// 월요일 00:00~정기 판정 시각에는 간격 키를 잡지 않고 판정 시각까지 남은 초로 거부한다 (2026-12-12 PM 결정)
+	// 월요일 00:00~판정 시각 + 40분에는 간격 키를 잡지 않고 끝 시각까지 남은 초로 거부한다 (2026-12-12 PM 결정)
 	private void rejectDuringMondayFreeze() {
 		mondayFreeze.remaining().ifPresent(left -> {
 			long seconds = Math.max(1, (left.toMillis() + 999) / 1000);
 			throw new ApiException(ErrorCode.GRASS_REFRESH_TOO_SOON, Map.of("retryAfterSeconds", seconds));
 		});
+	}
+
+	// 서버 전체 시간당 예산에서 한 번을 잡는다. 바닥이면 다음 시간 창까지 남은 초로 거부한다
+	private void reserveCall() {
+		if (!callBudget.reserveCall()) {
+			throw new ApiException(ErrorCode.GRASS_REFRESH_TOO_SOON,
+					Map.of("retryAfterSeconds", callBudget.secondsUntilNextWindow()));
+		}
+	}
+
+	// 금지 구간에 걸려 부르지 않았으면 간격 키를 돌려준다. 실패해도 거부 응답은 그대로 낸다
+	private void releaseInterval(long memberId) {
+		try {
+			redis.delete(key(memberId));
+		}
+		catch (DataAccessException e) {
+			log.warn("잔디 새로고침 간격을 풀지 못했어요 memberId={} type={}", memberId, e.getClass().getSimpleName());
+		}
 	}
 
 	// 10분 간격 키를 잡는다. 이미 있으면 남은 초와 함께 거부하고, Redis를 못 쓰면 GitHub를 부르지 않고 거부한다
