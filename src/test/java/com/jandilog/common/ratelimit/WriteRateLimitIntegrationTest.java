@@ -11,6 +11,7 @@ import org.bson.types.ObjectId;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.test.context.TestPropertySource;
@@ -20,17 +21,25 @@ import com.jandilog.chat.domain.ChatMessage;
 import com.jandilog.chat.support.ChatIntegrationTest;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.post.domain.Comment;
+import com.jandilog.post.service.CommentService;
 import com.jandilog.team.support.TeamGql;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
 
 // 회원별 1분 쓰기 상한을 운영 기본값으로 둔다 (2026-12-12 사용자 결정).
-// N번째까지 통과, N+1번째는 RATE_LIMITED + retryAfterSeconds이고 저장되지 않는다
+// N번째까지 통과, N+1번째는 RATE_LIMITED + retryAfterSeconds이고 저장되지 않는다.
+// 수정·삭제는 종류마다 1분 30번 (2026-12-13 사용자 결정, P-03)
 @TestPropertySource(properties = {
 		"jandilog.write-limit.chat-message=30",
 		"jandilog.write-limit.post-create=5",
 		"jandilog.write-limit.comment-create=20",
 		"jandilog.write-limit.team-create=3",
-		"jandilog.write-limit.chat-attachment-upload=20" })
+		"jandilog.write-limit.chat-attachment-upload=20",
+		"jandilog.write-limit.chat-message-edit=30",
+		"jandilog.write-limit.chat-message-delete=30",
+		"jandilog.write-limit.post-update=30",
+		"jandilog.write-limit.post-delete=30",
+		"jandilog.write-limit.comment-update=30",
+		"jandilog.write-limit.comment-delete=30" })
 class WriteRateLimitIntegrationTest extends ChatIntegrationTest {
 
 	private static final String SEND = """
@@ -41,6 +50,17 @@ class WriteRateLimitIntegrationTest extends ChatIntegrationTest {
 	private static final String CREATE_COMMENT = """
 			mutation($postId: ID!, $content: String!) { createComment(postId: $postId, content: $content) { id } }""";
 	private static final String UNREAD = "{ unreadNotificationCount }";
+	private static final String EDIT = """
+			mutation($messageId: ID!, $content: String!) { editChatMessage(messageId: $messageId, content: $content) { id } }""";
+	private static final String DELETE_MESSAGE = "mutation($messageId: ID!) { deleteChatMessage(messageId: $messageId) }";
+	private static final String UPDATE_POST = "mutation($id: ID!, $input: UpdatePostInput!) { updatePost(id: $id, input: $input) { id } }";
+	private static final String DELETE_POST = "mutation($id: ID!) { deletePost(id: $id) }";
+	private static final String UPDATE_COMMENT = """
+			mutation($id: ID!, $content: String!) { updateComment(id: $id, content: $content) { id } }""";
+	private static final String DELETE_COMMENT = "mutation($id: ID!) { deleteComment(id: $id) }";
+
+	@Autowired
+	private CommentService commentService;
 
 	private final List<Long> commenters = new ArrayList<>();
 
@@ -183,6 +203,76 @@ class WriteRateLimitIntegrationTest extends ChatIntegrationTest {
 			send(leader, channelId, "서비스 " + i);
 		}
 		assertGraphQlOk(sendGql(leader, "GraphQL 첫 번째", null));
+	}
+
+	// ----- 수정·삭제 (P-03) -----
+
+	@Test
+	void 채팅_수정은_30번째까지_하고_31번째는_막는다() {
+		String messageId = send(leader, channelId, "처음").id();
+		for (int i = 1; i <= 30; i++) {
+			assertGraphQlOk(gql(leader, EDIT, Map.of("messageId", messageId, "content", "수정 " + i)));
+		}
+
+		assertRateLimited(gql(leader, EDIT, Map.of("messageId", messageId, "content", "수정 31")));
+		assertThat(mongo.findById(new ObjectId(messageId), ChatMessage.class).getContent()).isEqualTo("수정 30");
+	}
+
+	@Test
+	void 채팅_삭제는_30번째까지_하고_31번째는_막는다() {
+		List<String> ids = new ArrayList<>();
+		for (int i = 1; i <= 31; i++) {
+			ids.add(send(leader, channelId, "지울 메시지 " + i).id());
+		}
+		for (int i = 0; i < 30; i++) {
+			assertGraphQlOk(gql(leader, DELETE_MESSAGE, Map.of("messageId", ids.get(i))));
+		}
+
+		assertRateLimited(gql(leader, DELETE_MESSAGE, Map.of("messageId", ids.get(30))));
+		assertThat(mongo.findById(new ObjectId(ids.get(30)), ChatMessage.class).getDeletedAt()).isNull();
+	}
+
+	@Test
+	void 글_수정은_30번째까지_하고_31번째는_막는다() {
+		String postId = newPost(leader, null);
+		for (int i = 1; i <= 30; i++) {
+			assertGraphQlOk(updatePost(leader, postId, "수정 " + i));
+		}
+
+		assertRateLimited(updatePost(leader, postId, "수정 31"));
+		// 글 수정이 막혀도 같은 회원의 글 삭제는 따로 센다
+		assertGraphQlOk(gql(leader, DELETE_POST, Map.of("id", postId)));
+	}
+
+	@Test
+	void 댓글_수정은_30번째까지_하고_31번째는_막는다() {
+		String postId = newPost(leader, null);
+		long commenter = member();
+		commenters.add(commenter);
+		String commentId = commentService.create(commenter, postId, "처음").id();
+		for (int i = 1; i <= 30; i++) {
+			assertGraphQlOk(gql(commenter, UPDATE_COMMENT, Map.of("id", commentId, "content", "수정 " + i)));
+		}
+
+		assertRateLimited(gql(commenter, UPDATE_COMMENT, Map.of("id", commentId, "content", "수정 31")));
+		assertThat(mongo.findById(new ObjectId(commentId), Comment.class).getContent()).isEqualTo("수정 30");
+		// 댓글 삭제는 따로 센다
+		assertGraphQlOk(gql(commenter, DELETE_COMMENT, Map.of("id", commentId)));
+	}
+
+	@Test
+	void 수정과_삭제의_키는_종류마다_1분_창이다() {
+		String messageId = send(leader, channelId, "처음").id();
+		assertGraphQlOk(gql(leader, EDIT, Map.of("messageId", messageId, "content", "수정")));
+
+		assertThat(redis.getExpire(WriteRateLimiter.key(leader, WriteKind.CHAT_MESSAGE_EDIT))).isBetween(1L, 60L);
+		assertThat(redis.hasKey(WriteRateLimiter.key(leader, WriteKind.CHAT_MESSAGE))).isFalse();
+		assertThat(redis.hasKey(WriteRateLimiter.key(leader, WriteKind.CHAT_MESSAGE_DELETE))).isFalse();
+	}
+
+	private GraphQlResponse updatePost(long author, String postId, String title) {
+		return gql(author, UPDATE_POST, Map.of("id", postId, "input", Map.of("title", title, "sections",
+				Map.of("did", "한 일", "learned", "배운 점"))));
 	}
 
 }

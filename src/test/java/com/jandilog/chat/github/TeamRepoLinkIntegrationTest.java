@@ -217,6 +217,29 @@ class TeamRepoLinkIntegrationTest extends ChatNotifyIntegrationTest {
 	}
 
 	@Test
+	void 팀당_20번째까지_연결하고_21번째는_TEAM_REPO_LIMIT_EXCEEDED() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		long channelId = channel(team.id(), "이슈");
+		for (int i = 1; i <= 19; i++) {
+			link(team.id(), channelId, "owner/repo-" + i, "ab".repeat(32), leader);
+		}
+		assertGraphQlOk(link(leader, team.id(), "owner/repo-20", channelId));
+
+		assertGraphQlError(link(leader, team.id(), "owner/repo-21", channelId), ErrorCode.TEAM_REPO_LIMIT_EXCEEDED);
+		assertThat(jdbc.queryForObject("select count(*) from team_repo_link where team_id = ?", Long.class, team.id()))
+				.isEqualTo(20L);
+
+		// 하나를 해제하면 다시 연결할 수 있고, 다른 팀은 따로 센다
+		long first = jdbc.queryForObject("select min(id) from team_repo_link where team_id = ?", Long.class, team.id());
+		assertGraphQlOk(gql(leader, UNLINK, Map.of("linkId", first)));
+		assertGraphQlOk(link(leader, team.id(), "owner/repo-21", channelId));
+		long otherLeader = member();
+		CreatedTeam other = chatTeam(otherLeader);
+		assertGraphQlOk(link(otherLeader, other.id(), "owner/repo-1", channel(other.id(), "이슈")));
+	}
+
+	@Test
 	void 다른_팀은_같은_레포를_연결할_수_있다() {
 		long leaderA = member();
 		long leaderB = member();
