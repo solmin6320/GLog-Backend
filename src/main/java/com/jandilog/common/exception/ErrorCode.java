@@ -113,6 +113,8 @@ public enum ErrorCode {
 	CHAT_ATTACHMENT_INVALID(ErrorType.BAD_REQUEST, 400, "이미지를 확인하지 못했어요. 다시 올려 주세요."),
 	// 기획서에 없는 문구(임시): 보내지 않은 업로드가 회원당 20개를 넘음 (2026-12-12 PM 결정)
 	CHAT_ATTACHMENT_PENDING_LIMIT_EXCEEDED(ErrorType.BAD_REQUEST, 400, "보내지 않은 이미지가 너무 많아요. 올린 이미지를 먼저 보내 주세요."),
+	// 회원당 하루(KST) 업로드 총량 초과 (2026-12-12 사용자 결정, 보안 검토 M-2). 다음 자정까지 남은 초는 extensions.retryAfterSeconds
+	CHAT_ATTACHMENT_DAILY_LIMIT_EXCEEDED(ErrorType.BAD_REQUEST, 429, "오늘 올릴 수 있는 이미지 양을 다 썼어요. 내일 다시 올려 주세요."),
 	// 기획서에 없는 문구(임시): 잔디 [새로고침] 10분 간격 안 (2026-12-12 사용자 결정). 남은 초는 extensions.retryAfterSeconds
 	GRASS_REFRESH_TOO_SOON(ErrorType.BAD_REQUEST, 429, "잔디는 10분에 한 번 새로고침할 수 있어요. 잠시 뒤에 다시 눌러 주세요."),
 	// E-32: 잔디 [새로고침]의 GitHub 조회 실패 (2026-12-12 PM 결정)

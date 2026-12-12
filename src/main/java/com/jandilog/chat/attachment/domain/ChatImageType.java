@@ -7,10 +7,10 @@ import java.util.Optional;
 // 받는 이미지 형식(png·jpg·gif·webp, 기능명세서 12장)과 파일 앞부분 매직 바이트
 public enum ChatImageType {
 
-	PNG("image/png"),
-	JPEG("image/jpeg"),
-	GIF("image/gif"),
-	WEBP("image/webp");
+	PNG("image/png", "png"),
+	JPEG("image/jpeg", "jpg"),
+	GIF("image/gif", "gif"),
+	WEBP("image/webp", "webp");
 
 	// 매직 바이트 확인에 읽는 앞부분 길이
 	public static final int HEAD_LENGTH = 16;
@@ -23,13 +23,20 @@ public enum ChatImageType {
 	private static final byte[] WEBP_TAG = "WEBP".getBytes(StandardCharsets.US_ASCII);
 
 	private final String contentType;
+	private final String extension;
 
-	ChatImageType(String contentType) {
+	ChatImageType(String contentType, String extension) {
 		this.contentType = contentType;
+		this.extension = extension;
 	}
 
 	public String contentType() {
 		return contentType;
+	}
+
+	// 보기 주소의 Content-Disposition. 업로드한 파일 이름 대신 고정 이름을 쓴다
+	public String inlineDisposition() {
+		return "inline; filename=\"image." + extension + "\"";
 	}
 
 	// 정확히 이 네 값만 받는다(대소문자·매개변수 없이)

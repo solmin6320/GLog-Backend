@@ -54,21 +54,24 @@ public class ChatAttachmentService {
 	private final MongoTemplate mongo;
 	private final ChatObjectStorage storage;
 	private final ChatAttachmentPurger purger;
+	private final ChatUploadQuota quota;
 	private final Clock clock;
 
 	public ChatAttachmentService(ChatAccessService access, MongoTemplate mongo, ChatObjectStorage storage,
-			ChatAttachmentPurger purger, Clock clock) {
+			ChatAttachmentPurger purger, ChatUploadQuota quota, Clock clock) {
 		this.access = access;
 		this.mongo = mongo;
 		this.storage = storage;
 		this.purger = purger;
+		this.quota = quota;
 		this.clock = clock;
 	}
 
 	// ----- 업로드 주소 발급 -----
 
 	// 그 채널에 메시지를 쓸 수 있는 회원만. 형식·크기가 틀리면 INVALID_INPUT, 버킷이 없으면 CHAT_ATTACHMENT_UNAVAILABLE.
-	// 붙이지 않은 업로드는 회원당 20개까지(넣은 뒤 다시 세어 동시에 넘지 않게 한다)
+	// 붙이지 않은 업로드는 회원당 20개까지(넣은 뒤 다시 세어 동시에 넘지 않게 한다).
+	// 회원당 하루 총량(기본 200MB)을 넘으면 CHAT_ATTACHMENT_DAILY_LIMIT_EXCEEDED
 	public ChatAttachmentUploadView createUpload(long memberId, long channelId, String rawContentType, long size) {
 		ChatChannel channel = access.requireChannelMember(channelId, memberId);
 		ChatImageType type = ChatImageType.of(rawContentType)
@@ -82,11 +85,20 @@ public class ChatAttachmentService {
 		if (pendingCount(memberId) >= PENDING_LIMIT) {
 			throw new ApiException(ErrorCode.CHAT_ATTACHMENT_PENDING_LIMIT_EXCEEDED);
 		}
+		// 하루 총량을 신고 크기로 먼저 잡는다. 주소를 주지 못하면 돌려준다
+		ChatUploadQuota.Reservation reservation = quota.reserve(memberId, size);
 		String key = keyOf(channel.getTeamId(), channelId, UUID.randomUUID());
-		ChatAttachment saved = mongo.insert(ChatAttachment.pending(new ObjectId(), memberId, channel.getTeamId(),
-				channelId, key, type.contentType(), size, clock.instant()));
+		ChatAttachment saved;
+		try {
+			saved = mongo.insert(ChatAttachment.pending(new ObjectId(), memberId, channel.getTeamId(), channelId, key,
+					type.contentType(), size, clock.instant()));
+		} catch (RuntimeException e) {
+			quota.release(reservation);
+			throw e;
+		}
 		if (pendingCount(memberId) > PENDING_LIMIT) {
 			mongo.remove(saved);
+			quota.release(reservation);
 			throw new ApiException(ErrorCode.CHAT_ATTACHMENT_PENDING_LIMIT_EXCEEDED);
 		}
 		PresignedUpload upload;
@@ -94,6 +106,7 @@ public class ChatAttachmentService {
 			upload = storage.presignUpload(key, type.contentType(), size, UPLOAD_TTL);
 		} catch (ChatStorageException e) {
 			mongo.remove(saved);
+			quota.release(reservation);
 			log.warn("채팅 첨부 업로드 주소를 만들지 못했어요. (channelId={})", channelId, e);
 			throw new ApiException(ErrorCode.CHAT_ATTACHMENT_UNAVAILABLE);
 		}
@@ -241,10 +254,16 @@ public class ChatAttachmentService {
 		}
 	}
 
+	// 보기 주소에 저장 형식과 inline·고정 파일 이름을 서명해 업로더가 PUT 때 실은 메타데이터를 덮어쓴다 (보안 검토 L-1)
 	private ChatAttachmentView view(ChatAttachment attachment) {
+		ChatImageType type = ChatImageType.of(attachment.getContentType()).orElse(null);
+		if (type == null) {
+			return null;
+		}
 		try {
 			return new ChatAttachmentView(attachment.getId().toHexString(), attachment.getContentType(),
-					attachment.getSize(), storage.presignDownload(attachment.getKey(), VIEW_TTL));
+					attachment.getSize(), storage.presignDownload(attachment.getKey(), type.contentType(),
+							type.inlineDisposition(), VIEW_TTL));
 		} catch (RuntimeException e) {
 			log.warn("채팅 첨부 보기 주소를 만들지 못했어요. (attachmentId={})", attachment.getId(), e);
 			return null;

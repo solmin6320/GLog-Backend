@@ -70,8 +70,9 @@ public class S3ChatObjectStorage implements ChatObjectStorage, AutoCloseable {
 	}
 
 	@Override
-	public String presignDownload(String key, Duration ttl) {
-		GetObjectRequest get = GetObjectRequest.builder().bucket(bucket).key(key).build();
+	public String presignDownload(String key, String contentType, String contentDisposition, Duration ttl) {
+		GetObjectRequest get = GetObjectRequest.builder().bucket(bucket).key(key).responseContentType(contentType)
+				.responseContentDisposition(contentDisposition).build();
 		try {
 			return presigner.presignGetObject(
 					GetObjectPresignRequest.builder().signatureDuration(ttl).getObjectRequest(get).build()).url()

@@ -130,6 +130,8 @@ jandilog:
     # 채팅 이미지 첨부 S3 버킷(비공개). 비우면 첨부 기능만 꺼진다. 자격 증명은 SDK 기본 체인(운영은 EC2 인스턴스 역할)
     bucket: ${CHAT_S3_BUCKET:}
     region: ${CHAT_S3_REGION:ap-northeast-2}
+    # 회원당 하루(KST 자정 기준) 업로드 총량(바이트). 발급할 때 신고 크기로 잡는다. 기본 200MB
+    daily-bytes-per-member: ${CHAT_ATTACHMENT_DAILY_BYTES:209715200}
 
   mongo:
     # MongoDB 연결·응답·서버 선택·풀 대기 상한. 환경변수로 덮어쓰고, MONGODB_URI에 같은 옵션이 있으면 URI 값을 쓴다

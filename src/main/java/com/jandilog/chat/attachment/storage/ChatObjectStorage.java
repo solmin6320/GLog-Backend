@@ -13,8 +13,8 @@ public interface ChatObjectStorage {
 	// 형식·크기를 서명에 넣은 업로드 주소. 덮어쓰기는 막는다
 	PresignedUpload presignUpload(String key, String contentType, long size, Duration ttl);
 
-	// 짧게 유효한 보기 주소
-	String presignDownload(String key, Duration ttl);
+	// 짧게 유효한 보기 주소. 응답 Content-Type·Content-Disposition을 서명에 넣어 저장된 메타데이터를 덮어쓴다
+	String presignDownload(String key, String contentType, String contentDisposition, Duration ttl);
 
 	// 객체 크기·형식. 없으면 빈 값
 	Optional<StoredObject> head(String key);
