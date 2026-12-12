@@ -75,7 +75,7 @@ class WeeklyActivityServiceTest {
 		sourceRepository = mock(JudgmentSourceRepository.class);
 		grassCacheService = mock(GrassCacheService.class);
 		service = new WeeklyActivityService(memberRepository, judgmentRepository, dayRepository, sourceRepository,
-				grassCacheService, CLOCK);
+				grassCacheService, mock(GrassAutoRefreshService.class), CLOCK);
 
 		member = Member.createPending(1000L, "octocat", "옥토캣", LocalDateTime.of(2026, 1, 1, 0, 0));
 		ReflectionTestUtils.setField(member, "id", MEMBER_ID);
