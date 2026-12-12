@@ -7,6 +7,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -89,6 +90,57 @@ public class GrassHistoryCacheService {
 			log.warn("잔디 전체 이력 캐시를 읽지 못했어요 key={}", key(memberId));
 			return Optional.empty();
 		}
+	}
+
+	// 최근 구간을 다시 받은 값으로 전체 이력의 그 날짜만 바꿔 저장한다 (2026-12-12 사용자 결정, 잔디 최신화).
+	// 캐시가 없거나 읽지 못했거나 두 구간 사이가 비면 손대지 않는다. 가입일 앞 날짜는 넣지 않는다. 합쳤으면 true
+	public boolean mergeRecent(long memberId, GrassSnapshot recent) {
+		Lookup current = lookup(memberId);
+		if (current.state() != GrassCacheState.PRESENT) {
+			return false;
+		}
+		GrassSnapshot history = current.snapshot();
+		if (recent.from().isAfter(history.to().plusDays(1)) || recent.to().isBefore(history.from())) {
+			return false;
+		}
+		GrassSnapshot merged;
+		try {
+			merged = merge(history, recent);
+		}
+		catch (IllegalArgumentException e) {
+			log.warn("잔디 전체 이력을 합치지 못했어요 memberId={}", memberId);
+			return false;
+		}
+		try {
+			redis.opsForValue().set(key(memberId), codec.write(merged), TTL);
+			return true;
+		}
+		catch (JsonProcessingException | DataAccessException e) {
+			log.warn("잔디 전체 이력 캐시를 저장하지 못했어요 memberId={} type={}", memberId, e.getClass().getSimpleName());
+			return false;
+		}
+	}
+
+	// 구간 밖은 history 값, 구간 안은 recent 값. 끝 날짜는 둘 중 늦은 날, 갱신 시각은 recent 것
+	static GrassSnapshot merge(GrassSnapshot history, GrassSnapshot recent) {
+		LocalDate to = recent.to().isAfter(history.to()) ? recent.to() : history.to();
+		List<GrassDay> days = new ArrayList<>();
+		for (GrassDay day : history.days()) {
+			if (day.date().isBefore(recent.from())) {
+				days.add(day);
+			}
+		}
+		for (GrassDay day : recent.days()) {
+			if (!day.date().isBefore(history.from())) {
+				days.add(day);
+			}
+		}
+		for (GrassDay day : history.days()) {
+			if (day.date().isAfter(recent.to())) {
+				days.add(day);
+			}
+		}
+		return new GrassSnapshot(history.memberId(), history.from(), to, recent.fetchedAt(), days);
 	}
 
 	// GitHub에서 가입일~오늘을 다시 불러 덮어쓴다. 저장이 실패해도 받은 값은 돌려준다

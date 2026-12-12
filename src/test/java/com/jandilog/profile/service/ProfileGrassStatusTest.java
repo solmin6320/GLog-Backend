@@ -28,6 +28,7 @@ import com.jandilog.judgment.domain.WeeklyJudgment;
 import com.jandilog.judgment.dto.GrassDay;
 import com.jandilog.judgment.dto.GrassSnapshot;
 import com.jandilog.judgment.repository.JudgmentSourceRepository;
+import com.jandilog.judgment.service.GrassAutoRefreshService;
 import com.jandilog.judgment.service.GrassCacheService;
 import com.jandilog.judgment.service.GrassCacheState;
 import com.jandilog.judgment.service.GrassFetchFailures;
@@ -69,8 +70,8 @@ class ProfileGrassStatusTest {
 		sources = mock(JudgmentSourceRepository.class);
 		fill = mock(GrassViewFillService.class);
 		service = new ProfileService(mock(MemberRepository.class), mock(ProfileActivityRepository.class), grass,
-				history, mock(WarningRecalculationService.class), mock(TeamReadModel.class), fill, failures, sources,
-				CLOCK);
+				history, mock(WarningRecalculationService.class), mock(TeamReadModel.class), fill, failures,
+				mock(GrassAutoRefreshService.class), sources, CLOCK);
 		when(grass.findLatest(anyLong())).thenReturn(Optional.empty());
 		when(history.find(anyLong())).thenReturn(Optional.empty());
 		when(history.state(anyLong())).thenReturn(GrassCacheState.ABSENT);

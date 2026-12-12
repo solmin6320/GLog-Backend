@@ -58,7 +58,7 @@ class WeeklyActivityPastWeekConsistencyTest {
 		when(sourceRepository.countRecordPostsByDay(MEMBER_ID, LAST_WEEK, LAST_WEEK.plusDays(6)))
 				.thenReturn(Map.of(LAST_WEEK.plusDays(1), 1));
 		return new WeeklyActivityService(memberRepository, judgmentRepository, dayRepository, sourceRepository,
-				grassCacheService, Clock.fixed(kstNow.atZone(KST).toInstant(), KST));
+				grassCacheService, mock(GrassAutoRefreshService.class), Clock.fixed(kstNow.atZone(KST).toInstant(), KST));
 	}
 
 	// 지난 주 월요일 전 주부터 to까지. 지난 주 월·수·금만 기여 2

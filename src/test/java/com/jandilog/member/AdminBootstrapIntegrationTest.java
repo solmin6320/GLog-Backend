@@ -102,9 +102,22 @@ class AdminBootstrapIntegrationTest extends AuthIntegrationTest {
 		return members.findByGithubId(LISTED).orElseThrow();
 	}
 
+	// 로그인 잔디 채우기 스레드가 같이 쓰므로 appender 잠금 안에서 복사해 읽는다
+	private List<ILoggingEvent> events() {
+		synchronized (logs) {
+			return List.copyOf(logs.list);
+		}
+	}
+
+	private void clearLogs() {
+		synchronized (logs) {
+			logs.list.clear();
+		}
+	}
+
 	// 승격·관리자 생성 로그만 센다
 	private List<String> adminLogs() {
-		return logs.list.stream().map(ILoggingEvent::getFormattedMessage)
+		return events().stream().map(ILoggingEvent::getFormattedMessage)
 				.filter(message -> message.contains("관리자 목록")).toList();
 	}
 
@@ -342,7 +355,7 @@ class AdminBootstrapIntegrationTest extends AuthIntegrationTest {
 			for (int round = 0; round < 5; round++) {
 				resetListed();
 				long id = insertListed(status, MemberRole.MEMBER, null);
-				logs.list.clear();
+				clearLogs();
 
 				List<LoginResult> results = runConcurrently(pool, threads);
 
@@ -367,7 +380,7 @@ class AdminBootstrapIntegrationTest extends AuthIntegrationTest {
 		try {
 			for (int round = 0; round < 5; round++) {
 				resetListed();
-				logs.list.clear();
+				clearLogs();
 
 				List<LoginResult> results = runConcurrently(pool, threads);
 
@@ -404,7 +417,7 @@ class AdminBootstrapIntegrationTest extends AuthIntegrationTest {
 	void 승격이_끝난_뒤_다시_로그인해도_승인_시각이_바뀌지_않고_로그도_더_남지_않는다() {
 		loginListed();
 		clock.fixAt(NOW.plusSeconds(7200));
-		logs.list.clear();
+		clearLogs();
 
 		loginListed();
 		loginListed();
@@ -526,7 +539,7 @@ class AdminBootstrapIntegrationTest extends AuthIntegrationTest {
 		assertThat(adminLogs()).hasSize(1);
 		String message = adminLogs().get(0);
 		assertThat(message).contains("memberId=" + id).contains("승격");
-		for (ILoggingEvent event : logs.list) {
+		for (ILoggingEvent event : events()) {
 			assertThat(event.getFormattedMessage()).doesNotContain(result.code()).doesNotContainIgnoringCase("Bearer")
 					.doesNotContainIgnoringCase("accessToken");
 			assertThat(event.getThrowableProxy()).isNull();

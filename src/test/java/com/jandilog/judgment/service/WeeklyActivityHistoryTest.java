@@ -46,7 +46,7 @@ class WeeklyActivityHistoryTest {
 		judgmentRepository = mock(WeeklyJudgmentRepository.class);
 		service = new WeeklyActivityService(mock(MemberRepository.class), judgmentRepository,
 				mock(JudgmentDayRepository.class), mock(JudgmentSourceRepository.class), mock(GrassCacheService.class),
-				CLOCK);
+				mock(GrassAutoRefreshService.class), CLOCK);
 	}
 
 	// 최근 주부터 count주의 통과 판정

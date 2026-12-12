@@ -1,5 +1,6 @@
 package com.jandilog.common.exception;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.slf4j.Logger;
@@ -34,8 +35,18 @@ public class GraphQlExceptionResolver extends DataFetcherExceptionResolverAdapte
 		return GraphqlErrorBuilder.newError(env)
 				.errorType(code.graphQlType())
 				.message(code.message())
-				.extensions(Map.of("code", code.name()))
+				.extensions(extensions(ex, code))
 				.build();
+	}
+
+	// code가 항상 이긴다
+	private static Map<String, Object> extensions(Throwable ex, ErrorCode code) {
+		if (ex instanceof ApiException apiException && !apiException.getExtensions().isEmpty()) {
+			Map<String, Object> merged = new LinkedHashMap<>(apiException.getExtensions());
+			merged.put("code", code.name());
+			return merged;
+		}
+		return Map.of("code", code.name());
 	}
 
 	private ErrorCode classify(Throwable ex) {
