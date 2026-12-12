@@ -11,7 +11,6 @@ import static org.mockito.Mockito.when;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
@@ -93,7 +92,7 @@ class GrassAutoRefreshServiceTest {
 	private GrassAutoRefreshService service(int hourlyLimit, ExecutorService executor) {
 		executors.add(executor);
 		return new GrassAutoRefreshService(memberRepository, cache, history, failures,
-				new GrassMondayFreeze(clock, LocalTime.of(7, 0)), clock, hourlyLimit, executor);
+				new GrassMondayFreeze(clock, "0 0 7 * * MON"), clock, hourlyLimit, executor);
 	}
 
 	private GrassAutoRefreshService service() {
@@ -123,16 +122,18 @@ class GrassAutoRefreshServiceTest {
 	}
 
 	@Test
-	void 월요일_00시부터_07시_전까지는_맡기지_않는다() {
+	void 월요일_00시부터_07시40분_전까지는_맡기지_않는다() {
 		GrassAutoRefreshService service = service();
 		// 2026-10-12 월요일
 		fixAt(LocalDateTime.of(2026, 10, 12, 0, 0));
 		assertThat(service.offer(1L, LocalDateTime.of(2026, 10, 11, 6, 0))).isFalse();
-		fixAt(LocalDateTime.of(2026, 10, 12, 6, 59));
+		fixAt(LocalDateTime.of(2026, 10, 12, 7, 0));
+		assertThat(service.offer(1L, LocalDateTime.of(2026, 10, 11, 6, 0))).isFalse();
+		fixAt(LocalDateTime.of(2026, 10, 12, 7, 39, 59));
 		assertThat(service.offer(1L, LocalDateTime.of(2026, 10, 11, 6, 0))).isFalse();
 		assertThat(manual.pending()).isZero();
 
-		fixAt(LocalDateTime.of(2026, 10, 12, 7, 0));
+		fixAt(LocalDateTime.of(2026, 10, 12, 7, 40));
 		assertThat(service.offer(1L, LocalDateTime.of(2026, 10, 11, 6, 0))).isTrue();
 	}
 
@@ -155,6 +156,22 @@ class GrassAutoRefreshServiceTest {
 
 		assertThat(fakeGrass.callCount()).isZero();
 		assertThat(service.offer(1L, LocalDateTime.of(2026, 10, 11, 6, 0))).isFalse();
+	}
+
+	@Test
+	void 회원_조회_중에_월요일_00시를_넘기면_GitHub를_부르기_전에_멈춘다() {
+		GrassAutoRefreshService service = service();
+		fixAt(LocalDateTime.of(2026, 10, 11, 23, 59, 59));
+		service.offer(1L, LocalDateTime.of(2026, 10, 11, 6, 0));
+		when(memberRepository.findById(1L)).thenAnswer(call -> {
+			fixAt(LocalDateTime.of(2026, 10, 12, 0, 0, 1));
+			return Optional.of(member(1L));
+		});
+
+		manual.runAll();
+
+		assertThat(fakeGrass.callCount()).isZero();
+		assertThat(cache.find(1L, LocalDate.of(2026, 10, 12))).isEmpty();
 	}
 
 	@Test
@@ -257,6 +274,30 @@ class GrassAutoRefreshServiceTest {
 		// 13:00 KST가 되면 새 창
 		advanceMinutes(60);
 		assertThat(service.offer(3L, minutesAgo(90))).isTrue();
+	}
+
+	@Test
+	void 새로고침이_잡은_호출도_같은_시간당_상한에_들어간다() {
+		GrassAutoRefreshService service = service(2, manual);
+
+		assertThat(service.reserveCall()).isTrue();
+		assertThat(service.offer(1L, minutesAgo(90))).isTrue();
+		assertThat(service.offer(2L, minutesAgo(90))).isFalse();
+		assertThat(service.reserveCall()).isFalse();
+
+		service.releaseCall();
+		assertThat(service.offer(2L, minutesAgo(90))).isTrue();
+	}
+
+	@Test
+	void 다음_시간_창까지_남은_초는_올림하고_최소_1초다() {
+		GrassAutoRefreshService service = service();
+
+		assertThat(service.secondsUntilNextWindow()).isEqualTo(3600L);
+		clock.fixAt(NOW.atZone(KST).toInstant().plus(Duration.ofMinutes(11)));
+		assertThat(service.secondsUntilNextWindow()).isEqualTo(2940L);
+		clock.fixAt(NOW.atZone(KST).toInstant().plus(Duration.ofMinutes(60)).minusMillis(1));
+		assertThat(service.secondsUntilNextWindow()).isEqualTo(1L);
 	}
 
 	@Test

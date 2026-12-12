@@ -14,6 +14,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.context.TestPropertySource;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.jandilog.judgment.domain.HoldReason;
@@ -23,7 +24,9 @@ import com.jandilog.judgment.service.GrassManualRefreshService;
 import com.jandilog.testsupport.admin.AdminIntegrationTest;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
 
-// 잔디 [새로고침] refreshMyGrass (2026-12-12 사용자 결정): 로그인한 ACTIVE 회원만, 응답 형식, 10분 간격과 오류 extensions
+// 잔디 [새로고침] refreshMyGrass (2026-12-12 사용자 결정): 로그인한 ACTIVE 회원만, 응답 형식, 10분 간격과 오류 extensions.
+// 새로고침도 자동 갱신과 같은 시간당 예산을 써서(보안 검토 L3) 이 테스트만 상한을 연다(공통 테스트 설정은 0)
+@TestPropertySource(properties = "jandilog.grass.auto-refresh-hourly-limit=1000")
 class GrassRefreshGraphQlIntegrationTest extends AdminIntegrationTest {
 
 	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
@@ -122,6 +125,22 @@ class GrassRefreshGraphQlIntegrationTest extends AdminIntegrationTest {
 		JsonNode status = dataOf(asMember(renamed, "query($id: ID!) { profile(memberId: $id) { grassStatus } }",
 				Map.of("id", Long.toString(renamed)))).path("profile").path("grassStatus");
 		assertThat(status.asText()).isEqualTo("IDENTITY_MISMATCH");
+	}
+
+	@Test
+	@DisplayName("월요일 07:39는 GitHub를 부르지 않고 07:40까지 남은 초로 거부한다")
+	void mondayFreeze() {
+		long me = member();
+		// 2026-10-12 월요일
+		clock.fixAt(Instant.from(LocalDateTime.of(2026, 10, 12, 7, 39).atZone(KST)));
+
+		GraphQlResponse response = refresh(me);
+
+		assertThat(response.errorCode()).isEqualTo("GRASS_REFRESH_TOO_SOON");
+		assertThat(response.body().path("errors").path(0).path("extensions").path("retryAfterSeconds").asLong())
+				.isEqualTo(60L);
+		assertThat(grassClient.calls()).isZero();
+		assertThat(redis.hasKey(GrassManualRefreshService.key(me))).isFalse();
 	}
 
 	@Test

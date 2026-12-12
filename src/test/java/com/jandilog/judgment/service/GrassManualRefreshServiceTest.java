@@ -9,13 +9,13 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
@@ -65,6 +65,9 @@ class GrassManualRefreshServiceTest {
 	private GrassCacheService cache;
 	private GrassHistoryCacheService history;
 	private GrassManualRefreshService service;
+	private MemberRepository memberRepository;
+	private GrassMondayFreeze freeze;
+	private GrassAutoRefreshService budget;
 
 	@BeforeEach
 	@SuppressWarnings("unchecked")
@@ -83,19 +86,31 @@ class GrassManualRefreshServiceTest {
 		cache = new GrassCacheService(redis, fakeGrass, clock, objectMapper, failures);
 		historyClient = mock(GrassHistoryClient.class);
 		history = new GrassHistoryCacheService(redis, historyClient, clock, objectMapper);
-		MemberRepository memberRepository = mock(MemberRepository.class);
+		memberRepository = mock(MemberRepository.class);
 		Member member = Member.createActive(1007L, LOGIN, "옥토캣", LocalDateTime.of(2026, 1, 1, 0, 0));
 		ReflectionTestUtils.setField(member, "id", MEMBER_ID);
 		when(memberRepository.findById(MEMBER_ID)).thenReturn(Optional.of(member));
 		Member pending = Member.createPending(1008L, "pending", "대기", LocalDateTime.of(2026, 1, 1, 0, 0));
 		when(memberRepository.findById(8L)).thenReturn(Optional.of(pending));
-		service = new GrassManualRefreshService(redis, memberRepository, cache, history, failures,
-				new GrassMondayFreeze(clock, LocalTime.of(7, 0)), clock);
+		freeze = new GrassMondayFreeze(clock, "0 0 7 * * MON");
+		useHourlyLimit(1500);
+	}
+
+	// 시간당 예산을 정한 자동 갱신 서비스와 함께 새로 만든다. 예산만 쓰고 자동 갱신은 맡기지 않는다
+	private void useHourlyLimit(int hourlyLimit) {
+		if (budget != null) {
+			budget.stop();
+		}
+		budget = new GrassAutoRefreshService(memberRepository, cache, history, failures, freeze, clock, hourlyLimit,
+				GrassAutoRefreshService.newExecutor());
+		service = new GrassManualRefreshService(redis, memberRepository, cache, history, failures, freeze, budget,
+				clock);
 	}
 
 	@AfterEach
 	void tearDown() {
 		fakeGrass.reset();
+		budget.stop();
 	}
 
 	private static List<GrassDay> days(LocalDate from, LocalDate to, int count) {
@@ -126,9 +141,9 @@ class GrassManualRefreshServiceTest {
 	}
 
 	@Test
-	void 월요일_06시59분은_간격_키를_잡지_않고_07시까지_남은_초로_거부한다() {
+	void 월요일_07시39분은_간격_키를_잡지_않고_07시40분까지_남은_초로_거부한다() {
 		// 2026-10-12 월요일
-		fixAt(LocalDateTime.of(2026, 10, 12, 6, 59));
+		fixAt(LocalDateTime.of(2026, 10, 12, 7, 39));
 
 		ApiException e = refreshFails();
 
@@ -139,19 +154,30 @@ class GrassManualRefreshServiceTest {
 	}
 
 	@Test
-	void 월요일_00시는_7시간_남은_초로_거부한다() {
+	void 월요일_00시는_7시간_40분_남은_초로_거부한다() {
 		fixAt(LocalDateTime.of(2026, 10, 12, 0, 0));
 
-		assertThat(refreshFails().getExtensions()).containsEntry("retryAfterSeconds", 7 * 3600L);
+		assertThat(refreshFails().getExtensions()).containsEntry("retryAfterSeconds", 7 * 3600L + 40 * 60L);
 	}
 
 	@Test
-	void 월요일_07시부터는_누를_수_있다() {
+	void 월요일_07시도_판정_뒤_보류_재시도가_끝나기_전이라_거부한다() {
 		fixAt(LocalDateTime.of(2026, 10, 12, 7, 0));
+
+		ApiException e = refreshFails();
+
+		assertThat(e.getErrorCode()).isEqualTo(ErrorCode.GRASS_REFRESH_TOO_SOON);
+		assertThat(e.getExtensions()).containsEntry("retryAfterSeconds", 40 * 60L);
+		assertThat(fakeGrass.callCount()).isZero();
+	}
+
+	@Test
+	void 월요일_07시40분부터는_누를_수_있다() {
+		fixAt(LocalDateTime.of(2026, 10, 12, 7, 40));
 
 		GrassRefreshResult result = service.refreshMine(MEMBER_ID);
 
-		assertThat(result.fetchedAt()).isEqualTo("2026-10-12T07:00:00");
+		assertThat(result.fetchedAt()).isEqualTo("2026-10-12T07:40:00");
 		assertThat(fakeGrass.callCount()).isEqualTo(1);
 	}
 
@@ -161,6 +187,70 @@ class GrassManualRefreshServiceTest {
 
 		assertThat(service.refreshMine(MEMBER_ID).nextAvailableAt()).isEqualTo("2026-10-12T00:09:00");
 		assertThat(fakeGrass.callCount()).isEqualTo(1);
+	}
+
+	@Test
+	void 간격_키를_잡는_동안_월요일_00시를_넘기면_GitHub를_부르지_않고_간격_키를_돌려준다() {
+		useHourlyLimit(1);
+		fixAt(LocalDateTime.of(2026, 10, 11, 23, 59, 59));
+		when(operations.setIfAbsent(anyString(), anyString(), any(Duration.class))).thenAnswer(call -> {
+			fixAt(LocalDateTime.of(2026, 10, 12, 0, 0, 1));
+			return true;
+		});
+
+		ApiException e = refreshFails();
+
+		assertThat(e.getErrorCode()).isEqualTo(ErrorCode.GRASS_REFRESH_TOO_SOON);
+		assertThat(e.getExtensions()).containsEntry("retryAfterSeconds", 7 * 3600L + 40 * 60L - 1);
+		assertThat(fakeGrass.callCount()).isZero();
+		assertThat(cache.find(MEMBER_ID, LocalDate.of(2026, 10, 12))).isEmpty();
+		verify(redis).delete("grassrefresh:7");
+	}
+
+	@Test
+	void 시간당_예산이_바닥이면_간격_키를_잡지_않고_다음_정시까지_남은_초로_거부한다() {
+		useHourlyLimit(1);
+		service.refreshMine(MEMBER_ID);
+		store.remove(GrassManualRefreshService.key(MEMBER_ID));
+		clock.fixAt(NOW.plusMinutes(11).atZone(KST).toInstant());
+
+		ApiException e = refreshFails();
+
+		assertThat(e.getErrorCode()).isEqualTo(ErrorCode.GRASS_REFRESH_TOO_SOON);
+		assertThat(e.getExtensions()).containsEntry("retryAfterSeconds", 2940L);
+		assertThat(fakeGrass.callCount()).isEqualTo(1);
+		assertThat(store).doesNotContainKey(GrassManualRefreshService.key(MEMBER_ID));
+		verify(operations, times(1)).setIfAbsent(anyString(), anyString(), any(Duration.class));
+
+		// 13:00 KST 새 창에서는 다시 누를 수 있다
+		clock.fixAt(NOW.plusMinutes(60).atZone(KST).toInstant());
+		assertThat(service.refreshMine(MEMBER_ID).fetchedAt()).isEqualTo("2026-10-14T13:00:00");
+	}
+
+	@Test
+	void 자동_갱신이_예산을_다_쓰면_새로고침도_거부한다() {
+		useHourlyLimit(1);
+		assertThat(budget.reserveCall()).isTrue();
+
+		ApiException e = refreshFails();
+
+		assertThat(e.getErrorCode()).isEqualTo(ErrorCode.GRASS_REFRESH_TOO_SOON);
+		assertThat(e.getExtensions()).containsEntry("retryAfterSeconds", 3600L);
+		assertThat(fakeGrass.callCount()).isZero();
+	}
+
+	@Test
+	void 간격에_막히거나_Redis를_못_쓰면_잡은_예산을_돌려준다() {
+		useHourlyLimit(2);
+		service.refreshMine(MEMBER_ID);
+
+		assertThat(refreshFails().getErrorCode()).isEqualTo(ErrorCode.GRASS_REFRESH_TOO_SOON);
+		when(operations.setIfAbsent(anyString(), anyString(), any(Duration.class)))
+				.thenThrow(new RedisConnectionFailureException("down"));
+		assertThat(refreshFails().getErrorCode()).isEqualTo(ErrorCode.INTERNAL_ERROR);
+
+		assertThat(budget.reserveCall()).isTrue();
+		assertThat(budget.reserveCall()).isFalse();
 	}
 
 	@Test
