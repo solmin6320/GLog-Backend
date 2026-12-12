@@ -158,6 +158,21 @@ public class GrassAutoRefreshService {
 		}
 	}
 
+	// 이미 부른 호출을 상한과 상관없이 더한다. 로그인 전체 이력 채우기가 1을 잡은 뒤 나머지 연도 호출을 센다
+	void chargeCalls(int calls) {
+		if (calls <= 0) {
+			return;
+		}
+		synchronized (windowLock) {
+			Instant hour = clock.instant().truncatedTo(ChronoUnit.HOURS);
+			if (!hour.equals(windowStart)) {
+				windowStart = hour;
+				windowCalls = 0;
+			}
+			windowCalls += calls;
+		}
+	}
+
 	void releaseCall() {
 		synchronized (windowLock) {
 			if (windowCalls > 0) {

@@ -32,6 +32,10 @@ public class GrassManualRefreshService {
 	private static final Logger log = LoggerFactory.getLogger(GrassManualRefreshService.class);
 	private static final String KEY_PREFIX = "grassrefresh:";
 	static final Duration INTERVAL = Duration.ofMinutes(10);
+	// GRASS_REFRESH_TOO_SOON의 extensions.reason (프론트 요청 B1)
+	static final String REASON_INTERVAL = "INTERVAL";
+	static final String REASON_JUDGMENT_PROTECTION = "JUDGMENT_PROTECTION";
+	static final String REASON_GLOBAL_QUOTA = "GLOBAL_QUOTA";
 
 	private final StringRedisTemplate redis;
 	private final MemberRepository memberRepository;
@@ -103,15 +107,14 @@ public class GrassManualRefreshService {
 	private void rejectDuringMondayFreeze() {
 		mondayFreeze.remaining().ifPresent(left -> {
 			long seconds = Math.max(1, (left.toMillis() + 999) / 1000);
-			throw new ApiException(ErrorCode.GRASS_REFRESH_TOO_SOON, Map.of("retryAfterSeconds", seconds));
+			throw tooSoon(seconds, REASON_JUDGMENT_PROTECTION);
 		});
 	}
 
 	// 서버 전체 시간당 예산에서 한 번을 잡는다. 바닥이면 다음 시간 창까지 남은 초로 거부한다
 	private void reserveCall() {
 		if (!callBudget.reserveCall()) {
-			throw new ApiException(ErrorCode.GRASS_REFRESH_TOO_SOON,
-					Map.of("retryAfterSeconds", callBudget.secondsUntilNextWindow()));
+			throw tooSoon(callBudget.secondsUntilNextWindow(), REASON_GLOBAL_QUOTA);
 		}
 	}
 
@@ -140,9 +143,13 @@ public class GrassManualRefreshService {
 			throw new ApiException(ErrorCode.INTERNAL_ERROR);
 		}
 		if (!claimed) {
-			throw new ApiException(ErrorCode.GRASS_REFRESH_TOO_SOON,
-					Map.of("retryAfterSeconds", retryAfterSeconds(memberId, key)));
+			throw tooSoon(retryAfterSeconds(memberId, key), REASON_INTERVAL);
 		}
+	}
+
+	private static ApiException tooSoon(long retryAfterSeconds, String reason) {
+		return new ApiException(ErrorCode.GRASS_REFRESH_TOO_SOON,
+				Map.of("retryAfterSeconds", retryAfterSeconds, "reason", reason));
 	}
 
 	private long retryAfterSeconds(long memberId, String key) {

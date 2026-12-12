@@ -18,9 +18,10 @@ extend type Query {
 extend type Mutation {
     """
     내 잔디 [새로고침]. 지난 주 월요일~오늘 잔디를 GitHub에서 바로 다시 불러온다(프로필 전체 이력은 그 날짜만 바꾸고, 없으면 한 번 채운다).
-    10분에 한 번만 누를 수 있고 실패해도 간격은 남는다. 간격 안이면 GRASS_REFRESH_TOO_SOON(extensions.retryAfterSeconds에 남은 초),
-    월요일 00:00~07:40(정기 판정 시각 + 40분)에도 GitHub를 부르지 않고 같은 코드로 거부한다(retryAfterSeconds는 07:40까지 남은 초).
-    서버 전체 시간당 GitHub 호출 예산(자동 갱신과 함께 씀)이 바닥이어도 같은 코드로 거부한다(retryAfterSeconds는 다음 정시까지 남은 초, 10분 간격은 시작하지 않음).
+    10분에 한 번만 누를 수 있고 실패해도 간격은 남는다. 간격 안이면 GRASS_REFRESH_TOO_SOON(extensions.retryAfterSeconds에 남은 초,
+    extensions.reason은 INTERVAL). 월요일 00:00~07:40(정기 판정 시각 + 40분)에도 GitHub를 부르지 않고 같은 코드로 거부한다
+    (retryAfterSeconds는 07:40까지 남은 초, reason은 JUDGMENT_PROTECTION). 서버 전체 시간당 GitHub 호출 예산(자동 갱신과 함께 씀)이
+    바닥이어도 같은 코드로 거부한다(retryAfterSeconds는 다음 정시까지 남은 초, reason은 GLOBAL_QUOTA, 10분 간격은 시작하지 않음).
     GitHub 조회 실패는 GRASS_FETCH_FAILED, GitHub 아이디 변경은 GRASS_IDENTITY_MISMATCH
     """
     refreshMyGrass: GrassRefreshResult!
