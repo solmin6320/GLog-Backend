@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
@@ -91,7 +92,8 @@ class GrassAutoRefreshServiceTest {
 
 	private GrassAutoRefreshService service(int hourlyLimit, ExecutorService executor) {
 		executors.add(executor);
-		return new GrassAutoRefreshService(memberRepository, cache, history, failures, clock, hourlyLimit, executor);
+		return new GrassAutoRefreshService(memberRepository, cache, history, failures,
+				new GrassMondayFreeze(clock, LocalTime.of(7, 0)), clock, hourlyLimit, executor);
 	}
 
 	private GrassAutoRefreshService service() {
@@ -114,6 +116,45 @@ class GrassAutoRefreshServiceTest {
 		assertThat(service.offer(MEMBER_ID, minutesAgo(60))).isFalse();
 		assertThat(service.offer(MEMBER_ID, minutesAgo(61))).isTrue();
 		assertThat(manual.pending()).isEqualTo(1);
+	}
+
+	private void fixAt(LocalDateTime kst) {
+		clock.fixAt(kst.atZone(KST).toInstant());
+	}
+
+	@Test
+	void 월요일_00시부터_07시_전까지는_맡기지_않는다() {
+		GrassAutoRefreshService service = service();
+		// 2026-10-12 월요일
+		fixAt(LocalDateTime.of(2026, 10, 12, 0, 0));
+		assertThat(service.offer(1L, LocalDateTime.of(2026, 10, 11, 6, 0))).isFalse();
+		fixAt(LocalDateTime.of(2026, 10, 12, 6, 59));
+		assertThat(service.offer(1L, LocalDateTime.of(2026, 10, 11, 6, 0))).isFalse();
+		assertThat(manual.pending()).isZero();
+
+		fixAt(LocalDateTime.of(2026, 10, 12, 7, 0));
+		assertThat(service.offer(1L, LocalDateTime.of(2026, 10, 11, 6, 0))).isTrue();
+	}
+
+	@Test
+	void 일요일_23시59분은_맡긴다() {
+		GrassAutoRefreshService service = service();
+		fixAt(LocalDateTime.of(2026, 10, 11, 23, 59));
+
+		assertThat(service.offer(1L, LocalDateTime.of(2026, 10, 11, 6, 0))).isTrue();
+	}
+
+	@Test
+	void 대기_중에_월요일_00시를_넘기면_GitHub를_부르지_않는다() {
+		GrassAutoRefreshService service = service();
+		fixAt(LocalDateTime.of(2026, 10, 11, 23, 59));
+		service.offer(1L, LocalDateTime.of(2026, 10, 11, 6, 0));
+
+		fixAt(LocalDateTime.of(2026, 10, 12, 0, 0, 1));
+		manual.runAll();
+
+		assertThat(fakeGrass.callCount()).isZero();
+		assertThat(service.offer(1L, LocalDateTime.of(2026, 10, 11, 6, 0))).isFalse();
 	}
 
 	@Test

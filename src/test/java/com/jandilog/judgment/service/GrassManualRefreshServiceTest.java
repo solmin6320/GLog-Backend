@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
@@ -88,7 +89,8 @@ class GrassManualRefreshServiceTest {
 		when(memberRepository.findById(MEMBER_ID)).thenReturn(Optional.of(member));
 		Member pending = Member.createPending(1008L, "pending", "대기", LocalDateTime.of(2026, 1, 1, 0, 0));
 		when(memberRepository.findById(8L)).thenReturn(Optional.of(pending));
-		service = new GrassManualRefreshService(redis, memberRepository, cache, history, failures, clock);
+		service = new GrassManualRefreshService(redis, memberRepository, cache, history, failures,
+				new GrassMondayFreeze(clock, LocalTime.of(7, 0)), clock);
 	}
 
 	@AfterEach
@@ -117,6 +119,48 @@ class GrassManualRefreshServiceTest {
 		assertThat(cache.find(MEMBER_ID, TODAY)).isPresent();
 		assertThat(fakeGrass.calls().get(0).from()).isEqualTo(GrassCacheService.defaultFrom(TODAY));
 		verify(operations).setIfAbsent("grassrefresh:7", "2026-10-14T12:00:00", Duration.ofMinutes(10));
+	}
+
+	private void fixAt(LocalDateTime kst) {
+		clock.fixAt(kst.atZone(KST).toInstant());
+	}
+
+	@Test
+	void 월요일_06시59분은_간격_키를_잡지_않고_07시까지_남은_초로_거부한다() {
+		// 2026-10-12 월요일
+		fixAt(LocalDateTime.of(2026, 10, 12, 6, 59));
+
+		ApiException e = refreshFails();
+
+		assertThat(e.getErrorCode()).isEqualTo(ErrorCode.GRASS_REFRESH_TOO_SOON);
+		assertThat(e.getExtensions()).containsEntry("retryAfterSeconds", 60L);
+		assertThat(fakeGrass.callCount()).isZero();
+		verify(operations, never()).setIfAbsent(anyString(), anyString(), any(Duration.class));
+	}
+
+	@Test
+	void 월요일_00시는_7시간_남은_초로_거부한다() {
+		fixAt(LocalDateTime.of(2026, 10, 12, 0, 0));
+
+		assertThat(refreshFails().getExtensions()).containsEntry("retryAfterSeconds", 7 * 3600L);
+	}
+
+	@Test
+	void 월요일_07시부터는_누를_수_있다() {
+		fixAt(LocalDateTime.of(2026, 10, 12, 7, 0));
+
+		GrassRefreshResult result = service.refreshMine(MEMBER_ID);
+
+		assertThat(result.fetchedAt()).isEqualTo("2026-10-12T07:00:00");
+		assertThat(fakeGrass.callCount()).isEqualTo(1);
+	}
+
+	@Test
+	void 일요일_23시59분은_누를_수_있다() {
+		fixAt(LocalDateTime.of(2026, 10, 11, 23, 59));
+
+		assertThat(service.refreshMine(MEMBER_ID).nextAvailableAt()).isEqualTo("2026-10-12T00:09:00");
+		assertThat(fakeGrass.callCount()).isEqualTo(1);
 	}
 
 	@Test
