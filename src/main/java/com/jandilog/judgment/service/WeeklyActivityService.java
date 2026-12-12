@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -37,6 +38,7 @@ import com.jandilog.member.domain.Member;
 import com.jandilog.member.repository.MemberRepository;
 
 // 본인 주간 활동 조회 (CM-01 이번 주 진행, AC-01). 잔디는 캐시만 읽고 GitHub를 부르지 않는다(기능명세서 5장).
+// 오래된 캐시의 자동 갱신은 GrassAutoRefreshService가 뒤에서 한다.
 // 캐시가 없을 때의 채움은 리졸버가 이 트랜잭션 밖에서 먼저 한다(GrassViewFillService).
 // 기록글 수는 실시간(post_index), 인증일·잔디는 새벽 갱신 시점 값이다 (화면설계서 5-2-6).
 // 판정이 끝난 주는 판정 시점에 저장한 judgment_day를 보여준다
@@ -52,16 +54,18 @@ public class WeeklyActivityService {
 	private final JudgmentDayRepository dayRepository;
 	private final JudgmentSourceRepository sourceRepository;
 	private final GrassCacheService grassCacheService;
+	private final GrassAutoRefreshService autoRefreshService;
 	private final Clock clock;
 
 	public WeeklyActivityService(MemberRepository memberRepository, WeeklyJudgmentRepository judgmentRepository,
 			JudgmentDayRepository dayRepository, JudgmentSourceRepository sourceRepository,
-			GrassCacheService grassCacheService, Clock clock) {
+			GrassCacheService grassCacheService, GrassAutoRefreshService autoRefreshService, Clock clock) {
 		this.memberRepository = memberRepository;
 		this.judgmentRepository = judgmentRepository;
 		this.dayRepository = dayRepository;
 		this.sourceRepository = sourceRepository;
 		this.grassCacheService = grassCacheService;
+		this.autoRefreshService = autoRefreshService;
 		this.clock = clock;
 	}
 
@@ -132,10 +136,11 @@ public class WeeklyActivityService {
 	}
 
 	// 캐시는 지난 주 월요일부터만 덮는다. 그보다 오래된 주는 잔디를 알 수 없는 것으로 본다 (0칸으로 오해하지 않게)
+	// 읽은 캐시가 1시간보다 오래됐으면 뒤에서 갱신을 맡긴다(응답은 지금 캐시)
 	private GrassSnapshot grassOfWeek(Week week) {
-		return grassCacheService.findLatest(week.memberId())
-				.filter(s -> !s.from().isAfter(week.weekStart()))
-				.orElse(null);
+		Optional<GrassSnapshot> latest = grassCacheService.findLatest(week.memberId());
+		autoRefreshService.offer(week.memberId(), latest);
+		return latest.filter(s -> !s.from().isAfter(week.weekStart())).orElse(null);
 	}
 
 	// 월~일 7일의 일자별 응답과 기록글 수·인증일 수. 잔디가 있거나 기록글이 있으면 인증일이다

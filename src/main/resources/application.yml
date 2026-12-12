@@ -119,6 +119,8 @@ jandilog:
   grass:
     # 잔디 조회용 GitHub 서버 토큰. 기본값 없음, 환경변수로만 받고 로그에 남기지 않는다
     github-api-token: ${GITHUB_API_TOKEN}
+    # 화면을 볼 때 1시간 지난 잔디를 뒤에서 다시 부르는 자동 갱신의 서버 전체 시간당 GitHub 호출 상한
+    auto-refresh-hourly-limit: ${GRASS_AUTO_REFRESH_HOURLY_LIMIT:1500}
 
   github-webhook:
     # 레포 연결 화면에 보여 줄 웹훅 주소의 앞부분. OAuth 콜백과 같은 백엔드 공개 주소를 쓴다

@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.jandilog.common.time.KstFormats;
 import com.jandilog.judgment.domain.JudgmentWeek;
+import com.jandilog.judgment.service.GrassAutoRefreshService;
 import com.jandilog.post.domain.Post;
 import com.jandilog.post.dto.BoardAuthor;
 import com.jandilog.post.service.BoardAuthorService;
@@ -52,17 +53,20 @@ public class TeamBoardService {
 	private final MemberWeekService memberWeekService;
 	private final WarningRecalculationService warningService;
 	private final BoardAuthorService authorService;
+	private final GrassAutoRefreshService grassAutoRefreshService;
 	private final Clock clock;
 
 	public TeamBoardService(TeamAccessService access, TeamBoardRepository repository,
 			TeamBoardPostRepository postRepository, MemberWeekService memberWeekService,
-			WarningRecalculationService warningService, BoardAuthorService authorService, Clock clock) {
+			WarningRecalculationService warningService, BoardAuthorService authorService,
+			GrassAutoRefreshService grassAutoRefreshService, Clock clock) {
 		this.access = access;
 		this.repository = repository;
 		this.postRepository = postRepository;
 		this.memberWeekService = memberWeekService;
 		this.warningService = warningService;
 		this.authorService = authorService;
+		this.grassAutoRefreshService = grassAutoRefreshService;
 		this.clock = clock;
 	}
 
@@ -77,6 +81,8 @@ public class TeamBoardService {
 
 		List<BoardMemberRow> rows = leaderFirst(repository.findCurrentMembers(List.of(teamId)), team);
 		Map<Long, MemberWeek> weeks = memberWeekService.load(subjects(rows), weekStart);
+		// 팀원마다 읽은 잔디 캐시가 1시간보다 오래됐으면 뒤에서 갱신을 맡긴다(응답은 지금 캐시)
+		weeks.forEach((memberId, week) -> grassAutoRefreshService.offer(memberId, week.grassFetchedAt()));
 		Map<Long, Integer> warnings = teamWarningCounts(teamId, rows);
 
 		List<TeamBoardMemberResponse> members = new ArrayList<>();

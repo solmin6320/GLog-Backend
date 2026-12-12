@@ -107,6 +107,12 @@ public enum ErrorCode {
 	CHAT_CHANNEL_NAME_DUPLICATE(ErrorType.BAD_REQUEST, 409, "이미 있는 채널 이름이에요."),
 	// 팀당 채널 50개 초과 (2026-12-10 사용자 결정)
 	CHAT_CHANNEL_LIMIT_EXCEEDED(ErrorType.BAD_REQUEST, 400, "채널은 50개까지 만들 수 있어요."),
+	// 기획서에 없는 문구(임시): 잔디 [새로고침] 10분 간격 안 (2026-12-12 사용자 결정). 남은 초는 extensions.retryAfterSeconds
+	GRASS_REFRESH_TOO_SOON(ErrorType.BAD_REQUEST, 429, "잔디는 10분에 한 번 새로고침할 수 있어요. 잠시 뒤에 다시 눌러 주세요."),
+	// E-32: 잔디 [새로고침]의 GitHub 조회 실패 (2026-12-12 PM 결정)
+	GRASS_FETCH_FAILED(ErrorType.INTERNAL_ERROR, 502, "GitHub 잔디를 불러오지 못했어요."),
+	// E-08: 잔디 [새로고침]이 GitHub 아이디 변경으로 실패 (2026-12-12 PM 결정)
+	GRASS_IDENTITY_MISMATCH(ErrorType.BAD_REQUEST, 409, "GitHub 아이디가 바뀌었어요. 다시 로그인하면 잔디가 연결돼요."),
 	// E-52
 	INTERNAL_ERROR(ErrorType.INTERNAL_ERROR, 500, "잠시 문제가 생겼어요. 조금 뒤에 다시 시도해 주세요.");
 
