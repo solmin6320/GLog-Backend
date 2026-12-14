@@ -23,6 +23,11 @@ enum NotificationType {
     THREAD_REPLY
     "알림을 켠 채널의 GitHub 이슈 봇 메시지"
     BOT
+    """
+    팀장이 됐어요 (직접 위임 · 관리자 위임 · 팀장이 나가 자동으로 넘겨받음). teamId · teamName만 있고
+    채널 · 메시지 · 보낸 사람은 null, preview는 '팀장이 됐어요'
+    """
+    TEAM_LEADER_ASSIGNED
 }
 
 type Notification {
@@ -41,7 +46,7 @@ type Notification {
     parentId: ID
     "보낸 사람. 봇 메시지거나 볼 수 없는 알림이면 null"
     actor: BoardAuthor
-    "메시지 앞 100자"
+    "메시지 앞 100자. TEAM_LEADER_ASSIGNED는 '팀장이 됐어요'"
     preview: String
     "만든 시각 (KST, ISO-8601)"
     createdAt: String!
