@@ -1,6 +1,8 @@
 package com.jandilog.post.repository;
 
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -10,6 +12,7 @@ import org.bson.types.ObjectId;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.aggregation.Aggregation;
+import org.springframework.data.mongodb.core.aggregation.AggregationOperation;
 import org.springframework.data.mongodb.core.query.BasicQuery;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
@@ -93,19 +96,50 @@ public class PostRepository {
 		return mongo.count(new BasicQuery(filter(condition)), Post.class);
 	}
 
-	// 태그를 많이 쓴 순(같으면 이름순) 상위 limit개. type이 null이면 전체 글
-	public List<Document> popularTags(PostType type, int limit) {
-		Criteria match = Criteria.where("deletedAt").isNull();
-		if (type != null) {
-			match = match.and("type").is(type.name());
-		}
+	// 태그별 쓴 수: 전체 기간(total)과 since 이후 작성 글(recent). 삭제된 글은 세지 않는다. type이 null이면 두 종류 전체.
+	// 한 번 훑어서 최근 쓴 순 상위 limit개(recent)와 전체 기간 쓴 순 상위 limit×2개(all)를 함께 돌려준다. 같은 수는 이름순
+	public PopularTagRows popularTags(PostType type, Instant since, int limit) {
+		// 종류를 늘 조건에 넣어 posts_type_createdAt 인덱스를 쓰게 한다
+		Document match = new Document("deletedAt", null).append("type", type != null ? type.name()
+				: new Document("$in", Arrays.stream(PostType.values()).map(PostType::name).toList()));
+		Document group = new Document("_id", "$tags")
+				.append("total", new Document("$sum", 1))
+				.append("recent", new Document("$sum", new Document("$cond",
+						List.of(new Document("$gte", List.of("$createdAt", Date.from(since))), 1, 0))));
+		Document facet = new Document()
+				.append("recent", List.of(
+						new Document("$match", new Document("recent", new Document("$gt", 0))),
+						new Document("$sort", new Document("recent", -1).append("_id", 1)),
+						new Document("$limit", limit)))
+				.append("all", List.of(
+						new Document("$sort", new Document("total", -1).append("_id", 1)),
+						new Document("$limit", limit * 2)));
 		Aggregation aggregation = Aggregation.newAggregation(
-				Aggregation.match(match),
-				Aggregation.unwind("tags"),
-				Aggregation.group("tags").count().as("count"),
-				Aggregation.sort(Sort.by(Sort.Order.desc("count"), Sort.Order.asc("_id"))),
-				Aggregation.limit(limit));
-		return mongo.aggregate(aggregation, Post.class, Document.class).getMappedResults();
+				stage(new Document("$match", match)),
+				stage(new Document("$unwind", "$tags")),
+				stage(new Document("$group", group)),
+				stage(new Document("$facet", facet)));
+		Document result = mongo.aggregate(aggregation, Post.class, Document.class).getUniqueMappedResult();
+		return result == null ? new PopularTagRows(List.of(), List.of())
+				: new PopularTagRows(tagUsages(result, "recent"), tagUsages(result, "all"));
+	}
+
+	// 태그 하나의 전체 기간·최근 쓴 수
+	public record TagUsage(String tag, int total, int recent) {
+	}
+
+	public record PopularTagRows(List<TagUsage> recent, List<TagUsage> all) {
+	}
+
+	private static AggregationOperation stage(Document document) {
+		return context -> document;
+	}
+
+	private static List<TagUsage> tagUsages(Document result, String key) {
+		return result.getList(key, Document.class, List.of()).stream()
+				.map(row -> new TagUsage(row.getString("_id"), ((Number) row.get("total")).intValue(),
+						((Number) row.get("recent")).intValue()))
+				.toList();
 	}
 
 	// 삭제되지 않은 글 + 종류 + 태그(정확히 일치) + 검색어(제목·내용·태그 텍스트 인덱스, 모든 검색어를 포함)
