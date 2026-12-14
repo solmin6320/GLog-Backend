@@ -8,6 +8,7 @@ import java.util.concurrent.RejectedExecutionException;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -36,6 +37,7 @@ public class GitHubProfileLoginFillListener {
 	private final Set<Long> running = ConcurrentHashMap.newKeySet();
 	private final ExecutorService executor;
 
+	@Autowired
 	public GitHubProfileLoginFillListener(GitHubProfileCacheService cacheService, MemberRepository memberRepository,
 			GrassAutoRefreshService callBudget) {
 		this(cacheService, memberRepository, callBudget, Executors.newSingleThreadExecutor(runnable -> {
