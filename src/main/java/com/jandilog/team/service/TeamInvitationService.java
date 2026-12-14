@@ -71,10 +71,10 @@ public class TeamInvitationService {
 		this.clock = clock;
 	}
 
-	// GitHub 아이디로 초대한다. 같은 클래스 안 호출이라 여기에도 트랜잭션을 건다
+	// GitHub 아이디로 초대한다. null 아이디는 빈 아이디로 본다(INVITEE_NOT_FOUND). 같은 클래스 안 호출이라 여기에도 트랜잭션을 건다
 	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public SentInvitationResponse invite(long actorId, long teamId, String rawLogin) {
-		return invite(actorId, teamId, rawLogin, null);
+		return invite(actorId, teamId, rawLogin == null ? "" : rawLogin, null);
 	}
 
 	// 팀원(팀장 포함)이나 시스템 관리자가 GitHub 아이디 또는 회원 id(둘 중 하나만)로 초대한다. 가입한(ACTIVE) 회원 중에서만 찾고(E-15),
