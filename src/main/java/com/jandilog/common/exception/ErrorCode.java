@@ -29,9 +29,8 @@ public enum ErrorCode {
 	INVITATION_ALREADY_JOINED(ErrorType.BAD_REQUEST, 409, "이미 참가한 팀이에요. 초대는 정리했어요."),
 	// E-18
 	TEAM_GONE(ErrorType.NOT_FOUND, 404, "없어진 팀이에요."),
-	// E-19
-	LEADER_MUST_TRANSFER(ErrorType.BAD_REQUEST, 409, "팀장은 다른 팀원에게 팀장을 넘긴 뒤에 나갈 수 있어요."),
-	// E-20: 위임할 팀원이 없는 팀장은 나갈 수 없고 팀 삭제만 가능하다. 문구는 삭제 확인 질문이다
+	// E-20: 넘겨받을 팀원이 없는 팀장은 나갈 수 없고 팀 삭제만 가능하다. 문구는 삭제 확인 질문이다.
+	// 넘길 팀원이 있으면 자동으로 넘기고 나가므로 E-19(LEADER_MUST_TRANSFER)는 없앴다 (2026-12-14)
 	LEADER_LAST_MEMBER(ErrorType.BAD_REQUEST, 409, "혼자 있는 팀이에요. 나가면 팀이 삭제돼요. 삭제할까요?"),
 	// S2-06: 유효 경고가 남은 팀은 팀장이 삭제할 수 없다
 	TEAM_HAS_ACTIVE_WARNINGS(ErrorType.BAD_REQUEST, 409, "경고가 남아 있는 팀은 삭제할 수 없어요. 시스템 관리자에게 요청해 주세요."),

@@ -64,11 +64,13 @@ extend type Mutation {
     "팀원을 추방한다 (팀장과 시스템 관리자만). 그 팀 경고 카테고리가 빠지고, 이 팀 초대코드로는 1년간 재참가할 수 없다. 팀장은 누가 시켜도 추방할 수 없다(위임 후 추방)"
     kickTeamMember(teamId: ID!, memberId: ID!): Boolean!
     """
-    팀에서 나간다 (자진 탈퇴, 경고는 유지). 팀장은 나갈 수 없다:
-    넘길 팀원이 있으면 LEADER_MUST_TRANSFER, 혼자면 LEADER_LAST_MEMBER(팀 삭제만 가능)
+    팀에서 나간다 (자진 탈퇴, 경고는 유지).
+    팀장이 나가면 가장 먼저 들어온 ACTIVE 팀원(지금 소속의 참가 시각, 같으면 회원 id 순. 나갔다 다시 들어오면 다시 들어온 시각)에게
+    팀장이 자동으로 넘어가고(Team.nextLeader), 넘겨받은 사람에게 '팀장이 됐어요' 알림이 간다.
+    넘겨받을 팀원이 없으면(혼자 남은 팀장) LEADER_LAST_MEMBER(팀 삭제만 가능)
     """
     leaveTeam(teamId: ID!): Boolean!
-    "팀장을 다른 팀원에게 넘긴다 (팀장과 시스템 관리자만). 새 팀장은 현재 팀원이어야 하고, 되돌릴 수 없다"
+    "팀장을 다른 팀원에게 넘긴다 (팀장과 시스템 관리자만). 새 팀장은 현재 팀원이어야 하고, 되돌릴 수 없다. 새 팀장에게 '팀장이 됐어요' 알림이 간다"
     transferTeamLeadership(teamId: ID!, newLeaderId: ID!): Team!
     "팀을 삭제한다 (팀장과 시스템 관리자만). 글은 남고 팀 연결만 끊기며, 팀 경고 카테고리가 빠진다. 이 팀 카테고리의 유효 경고(옛 팀원 포함)가 남아 있으면 팀장은 TEAM_HAS_ACTIVE_WARNINGS, 시스템 관리자는 삭제할 수 있다"
     deleteTeam(teamId: ID!): Boolean!
@@ -91,6 +93,11 @@ type Team {
     "내가 이 팀에 참가한 시각 (KST, ISO-8601). 팀원이 아닌 시스템 관리자는 null"
     joinedAt: String
     createdAt: String!
+    """
+    팀장이 지금 나가면 팀장을 넘겨받을 사람(팀장이 아닌 ACTIVE 팀원 중 지금 소속의 참가 시각, 같으면 회원 id가 가장 앞선 사람).
+    그 팀의 팀장과 시스템 관리자에게만 값이 있고 그 밖은 null. 넘겨받을 사람이 없으면 null
+    """
+    nextLeader: TeamPerson
 }
 
 "이름만 보여주는 회원 정보"

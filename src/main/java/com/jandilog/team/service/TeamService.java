@@ -180,6 +180,32 @@ public class TeamService {
 		return response;
 	}
 
+	// Team.nextLeader: 그 팀의 팀장과 시스템 관리자에게만 넘겨받을 사람을 보인다. 팀이 여럿이어도 쿼리는 고정 횟수 (2026-12-14)
+	@Transactional(readOnly = true)
+	public Map<TeamResponse, TeamPersonResponse> nextLeaders(List<TeamResponse> teams) {
+		Map<Long, Boolean> admins = new HashMap<>();
+		List<TeamResponse> visible = teams.stream()
+				.filter(team -> team.isLeader() || admins.computeIfAbsent(team.viewerId(), access::isAdmin))
+				.toList();
+		Map<TeamResponse, TeamPersonResponse> result = new HashMap<>();
+		if (visible.isEmpty()) {
+			return result;
+		}
+		Map<Long, Long> successorByTeam = new HashMap<>();
+		for (Object[] row : teamMemberRepository
+				.findNextLeaderRows(visible.stream().map(TeamResponse::id).distinct().toList())) {
+			successorByTeam.put(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
+		}
+		Map<Long, Member> members = membersById(successorByTeam.values().stream().distinct().toList());
+		for (TeamResponse team : visible) {
+			Member successor = members.get(successorByTeam.get(team.id()));
+			if (successor != null) {
+				result.put(team, TeamPersonResponse.from(successor));
+			}
+		}
+		return result;
+	}
+
 	TeamResponse response(Team team, long viewerId, LocalDateTime joinedAt) {
 		int count = (int) teamMemberRepository.countByTeamIdAndLeftAtIsNull(team.getId());
 		return TeamResponse.of(team, personOf(team.getLeaderId()), viewerId, count, joinedAt);

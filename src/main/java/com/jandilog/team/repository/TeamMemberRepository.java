@@ -62,6 +62,18 @@ public interface TeamMemberRepository extends JpaRepository<TeamMember, Long> {
 			""")
 	List<TeamMember> findMembershipsAt(@Param("memberIds") Collection<Long> memberIds, @Param("at") LocalDateTime at);
 
+	// 팀마다 팀장을 넘겨받을 사람: 팀장이 아닌 ACTIVE 현재 팀원 중 지금 소속의 참가 시각, 같으면 회원 id가 가장 앞선 한 명.
+	// 행은 [team_id, member_id] (기능명세서 2장 '팀장 위임', 2026-12-14)
+	@Query(nativeQuery = true, value = """
+			select distinct on (tm.team_id) tm.team_id, tm.member_id
+			from team_member tm
+			join team t on t.id = tm.team_id
+			join member m on m.id = tm.member_id
+			where tm.team_id in (:teamIds) and tm.left_at is null and tm.member_id <> t.leader_id and m.status = 'ACTIVE'
+			order by tm.team_id, tm.joined_at, tm.member_id
+			""")
+	List<Object[]> findNextLeaderRows(@Param("teamIds") Collection<Long> teamIds);
+
 	// 한 회원의 여러 팀 소속 이력(나간 행 포함)
 	List<TeamMember> findByMemberIdAndTeamIdIn(long memberId, Collection<Long> teamIds);
 
