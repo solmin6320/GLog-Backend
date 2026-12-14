@@ -538,7 +538,8 @@ class TeamInvitationIntegrationTest extends TeamIntegrationTest {
 				ErrorCode.INVITEE_ALREADY_MEMBER);
 		assertGraphQlError(gql(leader, TeamGql.INVITE, Map.of("id", teamId, "login", loginOf(invitee))),
 				ErrorCode.INVITATION_DUPLICATE);
-		assertGraphQlError(gql(teammate, TeamGql.INVITE, Map.of("id", teamId, "login", loginOf(invitee))), ErrorCode.FORBIDDEN);
+		long outsider = member();
+		assertGraphQlError(gql(outsider, TeamGql.INVITE, Map.of("id", teamId, "login", loginOf(invitee))), ErrorCode.FORBIDDEN);
 	}
 
 	@Test
