@@ -57,7 +57,7 @@ class AdminBootstrapEmptyListIntegrationTest extends AuthIntegrationTest {
 	}
 
 	@ParameterizedTest
-	@CsvSource({"PENDING, MEMBER", "ACTIVE, MEMBER", "ACTIVE, ADMIN"})
+	@CsvSource({"ACTIVE, MEMBER", "ACTIVE, ADMIN"})
 	void 기존_회원의_상태와_역할은_로그인으로_바뀌지_않는다(MemberStatus status, MemberRole role) {
 		LocalDateTime approvedAt = status == MemberStatus.ACTIVE ? LocalDateTime.of(2026, 1, 3, 4, 5, 6) : null;
 		long id = members.insert(status, role, members.uniqueLogin(), "원래 이름", LocalDateTime.of(2026, 1, 2, 3, 4, 5),
@@ -73,27 +73,15 @@ class AdminBootstrapEmptyListIntegrationTest extends AuthIntegrationTest {
 	}
 
 	@Test
-	void 거절_계정은_코드를_받지_못하고_거절_상태로_남는다() {
-		long id = members.rejected();
-		long githubId = members.find(id).orElseThrow().githubId();
-
-		LoginResult result = driver.login(githubId, "rejected-login", "거절 회원");
-
-		assertThat(result.code()).isNull();
-		assertThat(result.error()).isEqualTo("rejected");
-		assertThat(members.find(id).orElseThrow().status()).isEqualTo(MemberStatus.REJECTED);
-	}
-
-	@Test
-	void 승인_대기_회원은_로그인해도_관리자_기능을_부를_수_없다() {
-		long id = members.pending();
+	void 일반_회원은_로그인해도_관리자_기능을_부를_수_없다() {
+		long id = members.active();
 		long githubId = members.find(id).orElseThrow().githubId();
 		String token = bearerFor(id);
 
-		driver.login(githubId, "pending-user", "대기자");
+		driver.login(githubId, "member-user", "일반 회원");
 
-		assertThat(graphQl.post(token, "{ adminMembers { totalCount } }").errorCode())
-				.isEqualTo(ErrorCode.ACCOUNT_PENDING.name());
+		assertThat(graphQl.post(token, "{ adminDashboardSummary { pendingExemptions } }").errorCode())
+				.isEqualTo(ErrorCode.FORBIDDEN.name());
 	}
 
 }

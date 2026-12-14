@@ -21,10 +21,9 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import com.jandilog.common.config.AdminProperties;
 import com.jandilog.member.domain.Member;
-import com.jandilog.member.domain.MemberStatus;
 import com.jandilog.member.repository.MemberRepository;
 
-// 로그인하면 프로필 잔디 전체 이력 채우기 이벤트를 낸다. 거절 계정은 내지 않는다 (2026-12-12 사용자 결정)
+// 로그인하면 프로필 잔디 전체 이력 채우기 이벤트를 낸다 (2026-12-12 사용자 결정)
 class MemberServiceGrassHistoryEventTest {
 
 	private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 12, 21, 0);
@@ -59,18 +58,6 @@ class MemberServiceGrassHistoryEventTest {
 		service.loginWithGithub(100L, "new-login", "옥토", null);
 
 		assertThat(fillEvents()).containsExactly(new GrassHistoryFillRequestedEvent(7L, 100L, "new-login"));
-	}
-
-	@Test
-	@DisplayName("가입 거절 회원의 로그인은 이벤트를 내지 않는다")
-	void rejectedMemberPublishesNoFillEvent() {
-		Member member = withId(Member.createPending(100L, "octo", "옥토", NOW), 7L);
-		ReflectionTestUtils.setField(member, "status", MemberStatus.REJECTED);
-		when(memberRepository.findByGithubId(100L)).thenReturn(Optional.of(member));
-
-		service.loginWithGithub(100L, "octo", "옥토", null);
-
-		assertThat(fillEvents()).isEmpty();
 	}
 
 	private List<GrassHistoryFillRequestedEvent> fillEvents() {

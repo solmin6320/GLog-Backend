@@ -43,10 +43,6 @@ public abstract class AdminIntegrationTest extends AuthIntegrationTest {
 		return data.track(members.active());
 	}
 
-	protected long pendingMember() {
-		return data.track(members.pending());
-	}
-
 	protected GraphQlResponse asAdmin(String query) {
 		return graphQl.post(adminToken, query, Map.of());
 	}

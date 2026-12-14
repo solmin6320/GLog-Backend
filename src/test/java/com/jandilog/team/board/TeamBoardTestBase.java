@@ -163,18 +163,6 @@ abstract class TeamBoardTestBase extends AuthIntegrationTest {
 		return id;
 	}
 
-	protected long pending() {
-		long id = members.pending();
-		memberIds.add(id);
-		return id;
-	}
-
-	protected long rejected() {
-		long id = members.rejected();
-		memberIds.add(id);
-		return id;
-	}
-
 	protected String loginOf(long memberId) {
 		return members.find(memberId).orElseThrow().githubLogin();
 	}

@@ -24,7 +24,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.member.domain.MemberRole;
-import com.jandilog.member.domain.MemberStatus;
 import com.jandilog.post.domain.PostType;
 import com.jandilog.post.dto.CreatePostInput;
 import com.jandilog.post.dto.PostSectionsInput;
@@ -426,28 +425,6 @@ class TeamAdminAccessIntegrationTest extends TeamIntegrationTest {
 		assertGraphQlError(run(admin, "teamInviteCode", teamA.id(), mate), ErrorCode.FORBIDDEN);
 		assertGraphQlError(run(admin, "kickTeamMember", teamA.id(), mate), ErrorCode.FORBIDDEN);
 		assertTeamAUntouched();
-	}
-
-	@Test
-	void 관리자_계정이_ACTIVE가_아니면_서비스도_관리자로_보지_않는다() {
-		members.setStatus(admin, MemberStatus.PENDING);
-
-		assertApiError(() -> leaveService.kick(admin, teamA.id(), mate), ErrorCode.FORBIDDEN);
-		assertApiError(() -> teamService.inviteCode(admin, teamA.id()), ErrorCode.FORBIDDEN);
-		assertTeamAUntouched();
-	}
-
-	@ParameterizedTest
-	@MethodSource("adminOperations")
-	void 역할이_관리자여도_승인_대기나_거절_계정은_팀_기능을_쓸_수_없다(String operation) {
-		members.setStatus(admin, MemberStatus.PENDING);
-		assertGraphQlError(run(admin, operation, teamA.id(), mate), ErrorCode.ACCOUNT_PENDING);
-
-		members.setStatus(admin, MemberStatus.REJECTED);
-		assertGraphQlError(run(admin, operation, teamA.id(), mate), ErrorCode.ACCOUNT_REJECTED);
-
-		assertTeamAUntouched();
-		assertThat(logs.list).isEmpty();
 	}
 
 	// ----- 서버 로그 -----

@@ -174,26 +174,19 @@ class ProfileIntegrationTest extends AdminIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("승인되지 않은 회원이나 없는 회원의 프로필은 없는 내용으로 본다")
-	void unknownOrNotApprovedProfilesAreNotFound() {
+	@DisplayName("없는 회원의 프로필은 없는 내용으로 본다")
+	void unknownProfilesAreNotFound() {
 		long viewer = activeMember();
-		long pending = pendingMember();
-		long rejected = data.track(members.rejected());
 
-		assertThat(asMember(viewer, PROFILE, Map.of("id", Long.toString(pending))).errorCode()).isEqualTo("NOT_FOUND");
-		assertThat(asMember(viewer, PROFILE, Map.of("id", Long.toString(rejected))).errorCode()).isEqualTo("NOT_FOUND");
 		assertThat(asMember(viewer, PROFILE, Map.of("id", "999999999999")).errorCode()).isEqualTo("NOT_FOUND");
 		assertThat(asMember(viewer, PROFILE, Map.of("id", "abc")).errorCode()).isEqualTo("NOT_FOUND");
 	}
 
 	@Test
-	@DisplayName("승인된 회원만 프로필을 볼 수 있다")
-	void onlyApprovedMembersCanView() {
+	@DisplayName("비로그인은 프로필을 볼 수 없다")
+	void anonymousCannotView() {
 		long target = activeMember();
-		long pending = pendingMember();
 
-		assertThat(asMember(pending, PROFILE, Map.of("id", Long.toString(target))).errorCode())
-				.isEqualTo("ACCOUNT_PENDING");
 		assertThat(graphQl.post(null, PROFILE, Map.of("id", Long.toString(target))).errorCode())
 				.isEqualTo("UNAUTHENTICATED");
 	}

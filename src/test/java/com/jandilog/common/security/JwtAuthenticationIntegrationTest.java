@@ -162,7 +162,7 @@ class JwtAuthenticationIntegrationTest extends AuthIntegrationTest {
 
 	@Test
 	void 토큰을_받은_뒤_회원이_삭제되면_401이다() {
-		long id = members.pending();
+		long id = members.active();
 		String token = TestTokens.hs256(secret, claims(Long.toString(id)));
 		assertThat(graphQl.post(token, ME).status()).isEqualTo(200);
 

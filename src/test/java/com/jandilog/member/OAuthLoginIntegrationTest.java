@@ -42,12 +42,12 @@ import com.jandilog.member.domain.Member;
 import com.jandilog.member.domain.MemberRole;
 import com.jandilog.member.domain.MemberStatus;
 import com.jandilog.member.repository.MemberRepository;
-import com.jandilog.member.service.MemberApprovalService;
+import com.jandilog.member.service.MemberAdminService;
 import com.jandilog.testsupport.auth.AuthIntegrationTest;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
 import com.jandilog.testsupport.auth.MemberFixture.MemberRow;
 
-// GitHub 인증 성공 이후 처리: 회원 upsert, 일회용 코드 발급, 복귀 주소 (기능명세서 1장, E-02)
+// GitHub 인증 성공 이후 처리: 회원 upsert, 일회용 코드 발급, 복귀 주소 (기능명세서 1장)
 // 실제 GitHub는 부르지 않고, 성공 핸들러에 GitHub 사용자 정보를 직접 넣는다
 class OAuthLoginIntegrationTest extends AuthIntegrationTest {
 
@@ -58,7 +58,7 @@ class OAuthLoginIntegrationTest extends AuthIntegrationTest {
 	@Autowired
 	private MemberRepository memberRepository;
 	@Autowired
-	private MemberApprovalService approvalService;
+	private MemberAdminService memberAdminService;
 	@Autowired
 	private PlatformTransactionManager transactionManager;
 
@@ -238,7 +238,7 @@ class OAuthLoginIntegrationTest extends AuthIntegrationTest {
 	}
 
 	@ParameterizedTest
-	@EnumSource(value = MemberStatus.class, names = {"PENDING", "ACTIVE"})
+	@EnumSource(MemberStatus.class)
 	void 재로그인하면_github_login과_nickname을_갱신하고_상태는_유지한다(MemberStatus status) {
 		LocalDateTime createdAt = LocalDateTime.of(2026, 1, 2, 3, 4, 5);
 		LocalDateTime approvedAt = status == MemberStatus.ACTIVE ? LocalDateTime.of(2026, 1, 3, 4, 5, 6) : null;
@@ -269,35 +269,6 @@ class OAuthLoginIntegrationTest extends AuthIntegrationTest {
 		MemberRow row = members.find(id).orElseThrow();
 		assertThat(row.role()).isEqualTo(MemberRole.ADMIN);
 		assertThat(row.status()).isEqualTo(MemberStatus.ACTIVE);
-	}
-
-	@Test
-	void 거절된_계정은_코드를_발급받지_못하고_rejected로_돌아간다() {
-		long id = members.rejected();
-		long githubId = members.find(id).orElseThrow().githubId();
-
-		LoginResult result = login(githubId, "rejected-login", "거절 회원");
-
-		assertThat(result.code()).isNull();
-		assertThat(result.error()).isEqualTo("rejected");
-		assertThat(result.location()).isEqualTo(authProperties.webBaseUrl() + "/auth/callback?error=rejected");
-		assertThat(members.find(id).orElseThrow().status()).isEqualTo(MemberStatus.REJECTED);
-		// 이 회원 앞으로 발급된 코드가 하나도 없어야 한다
-		var keys = redis.keys("authcode:*");
-		assertThat(keys).isNotNull();
-		for (String key : keys) {
-			assertThat(redis.opsForValue().get(key)).isNotEqualTo(Long.toString(id));
-		}
-	}
-
-	@Test
-	void 거절된_계정이_앱에서_로그인하면_딥링크로_rejected를_받는다() {
-		long id = members.rejected();
-		long githubId = members.find(id).orElseThrow().githubId();
-
-		LoginResult result = login(githubId, "rejected-login", "거절 회원", LoginClient.APP);
-
-		assertThat(result.location()).isEqualTo(authProperties.appDeepLink() + "?error=rejected");
 	}
 
 	@Test
@@ -348,42 +319,45 @@ class OAuthLoginIntegrationTest extends AuthIntegrationTest {
 
 	@Test
 	void 로그인_동기화는_바뀐_컬럼만_UPDATE해서_다른_곳에서_바뀐_상태를_덮어쓰지_않는다() {
-		long id = members.pending();
+		long id = members.active();
 		TransactionTemplate tx = new TransactionTemplate(transactionManager);
 
 		tx.executeWithoutResult(status -> {
-			// 승인 대기로 읽은 엔티티를 쥔 채로, 같은 행이 승인(ACTIVE)된다
+			// 일반 회원으로 읽은 엔티티를 쥔 채로, 같은 행이 관리자로 바뀐다
 			Member member = memberRepository.findById(id).orElseThrow();
-			jdbc.update("update member set status = 'ACTIVE' where id = ?", id);
+			jdbc.update("update member set role = 'ADMIN' where id = ?", id);
 			member.syncGithubProfile("synced-login", "동기화", null);
 		});
 
 		MemberRow row = members.find(id).orElseThrow();
 		assertThat(row.githubLogin()).isEqualTo("synced-login");
 		assertThat(row.nickname()).isEqualTo("동기화");
-		assertThat(row.status()).isEqualTo(MemberStatus.ACTIVE);
+		assertThat(row.role()).isEqualTo(MemberRole.ADMIN);
 	}
 
 	@Test
-	void 로그인과_승인이_겹쳐도_승인된_상태가_남는다() throws Exception {
+	void 로그인과_관리자_지정이_겹쳐도_지정된_역할이_남는다() throws Exception {
+		long adminId = members.admin();
 		ExecutorService pool = Executors.newFixedThreadPool(2);
 		try {
 			for (int round = 0; round < 20; round++) {
-				long id = members.pending();
+				long id = members.active();
 				long githubId = members.find(id).orElseThrow().githubId();
 				CyclicBarrier barrier = new CyclicBarrier(2);
 				Future<LoginResult> loginFuture = pool.submit(() -> {
 					barrier.await(5, TimeUnit.SECONDS);
 					return login(githubId, "after-race", "경합 뒤");
 				});
-				Future<?> approveFuture = pool.submit(() -> {
+				Future<?> promoteFuture = pool.submit(() -> {
 					barrier.await(5, TimeUnit.SECONDS);
-					return approvalService.approve(Long.toString(id));
+					return memberAdminService.promoteToAdmin(adminId, Long.toString(id));
 				});
 
-				approveFuture.get(30, TimeUnit.SECONDS);
+				promoteFuture.get(30, TimeUnit.SECONDS);
 				assertThat(loginFuture.get(30, TimeUnit.SECONDS).error()).isNull();
-				assertThat(members.find(id).orElseThrow().status()).isEqualTo(MemberStatus.ACTIVE);
+				MemberRow row = members.find(id).orElseThrow();
+				assertThat(row.status()).isEqualTo(MemberStatus.ACTIVE);
+				assertThat(row.role()).isEqualTo(MemberRole.ADMIN);
 			}
 		} finally {
 			pool.shutdownNow();
@@ -406,7 +380,7 @@ class OAuthLoginIntegrationTest extends AuthIntegrationTest {
 	}
 
 	@ParameterizedTest
-	@EnumSource(value = MemberStatus.class, names = {"PENDING", "ACTIVE"})
+	@EnumSource(MemberStatus.class)
 	void 기존_회원은_로그인할_때_프로필_사진이_채워지고_바뀌면_갱신된다(MemberStatus status) {
 		long id = members.insert(status, MemberRole.MEMBER, members.uniqueLogin(), "옛 이름",
 				LocalDateTime.of(2026, 1, 2, 3, 4, 5), status == MemberStatus.ACTIVE ? LocalDateTime.of(2026, 1, 3, 0, 0) : null);

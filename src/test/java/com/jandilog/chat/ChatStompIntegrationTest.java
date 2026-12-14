@@ -108,12 +108,6 @@ class ChatStompIntegrationTest extends ChatIntegrationTest {
 	}
 
 	@Test
-	void 승인_대기와_거절_계정은_연결할_수_없다() {
-		assertThat(connect(bearerFor(pendingMember())).awaitConnectFailedOrClosed()).isTrue();
-		assertThat(connect(bearerFor(rejectedMember())).awaitConnectFailedOrClosed()).isTrue();
-	}
-
-	@Test
 	void 허용하지_않은_Origin의_핸드셰이크는_거부된다() {
 		long member = member();
 		WebSocketHttpHeaders headers = new WebSocketHttpHeaders();

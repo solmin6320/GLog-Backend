@@ -104,14 +104,6 @@ public abstract class BoardIntegrationTest extends AuthIntegrationTest {
 		return track(members.admin());
 	}
 
-	protected long pendingMember() {
-		return track(members.pending());
-	}
-
-	protected long rejectedMember() {
-		return track(members.rejected());
-	}
-
 	// 닉네임과 프로필 이미지를 정해서 만든 ACTIVE 회원
 	protected long activeMemberWith(String nickname, String profileImageUrl) {
 		long id = track(members.insert(MemberStatus.ACTIVE, MemberRole.MEMBER, members.uniqueLogin(), nickname));

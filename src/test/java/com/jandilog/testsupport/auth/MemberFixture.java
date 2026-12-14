@@ -59,16 +59,8 @@ public class MemberFixture {
 		return "u" + tag + "-" + sequence.incrementAndGet();
 	}
 
-	public long pending() {
-		return insert(MemberStatus.PENDING, MemberRole.MEMBER);
-	}
-
 	public long active() {
 		return insert(MemberStatus.ACTIVE, MemberRole.MEMBER);
-	}
-
-	public long rejected() {
-		return insert(MemberStatus.REJECTED, MemberRole.MEMBER);
 	}
 
 	public long admin() {

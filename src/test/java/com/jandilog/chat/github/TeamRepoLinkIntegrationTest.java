@@ -338,11 +338,4 @@ class TeamRepoLinkIntegrationTest extends ChatNotifyIntegrationTest {
 		assertGraphQlError(gql(leader, LIST, Map.of("teamId", team.id())), ErrorCode.NOT_FOUND);
 	}
 
-	@Test
-	void 승인_대기_회원은_루트_필드에서_막힌다() {
-		long pending = pendingMember();
-
-		assertGraphQlError(gql(pending, LIST, Map.of("teamId", 1)), ErrorCode.ACCOUNT_PENDING);
-	}
-
 }

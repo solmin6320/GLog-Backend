@@ -436,7 +436,7 @@ class JudgmentCorrectionIntegrationTest extends ExemptionIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("정정과 미리보기는 관리자만 부를 수 있고 일반 회원·승인 대기·비로그인은 아무것도 바꾸지 못한다")
+	@DisplayName("정정과 미리보기는 관리자만 부를 수 있고 일반 회원·비로그인은 아무것도 바꾸지 못한다")
 	void onlyAdminCorrectsJudgments() {
 		long leader = activeMember();
 		long team = newTeam("권한팀", leader);
@@ -445,7 +445,6 @@ class JudgmentCorrectionIntegrationTest extends ExemptionIntegrationTest {
 		History history = history(member, BASE, "P", team);
 		String before = snapshot(member);
 		long plain = activeMember();
-		long pending = pendingMember();
 		Map<String, Object> correctVariables = correctionInput(history.judgment(0), "FAIL", "무권한", null);
 		Map<String, Object> previewVariables = Map.of("judgmentId", Long.toString(history.judgment(0)), "status",
 				"FAIL");
@@ -453,9 +452,6 @@ class JudgmentCorrectionIntegrationTest extends ExemptionIntegrationTest {
 		assertThat(asMember(plain, CORRECT, correctVariables).errorCode()).isEqualTo("FORBIDDEN");
 		assertThat(asMember(plain, PREVIEW_CORRECTION, previewVariables).errorCode()).isEqualTo("FORBIDDEN");
 		assertThat(asMember(leader, CORRECT, correctVariables).errorCode()).isEqualTo("FORBIDDEN");
-		assertThat(asMember(pending, CORRECT, correctVariables).errorCode()).isEqualTo("ACCOUNT_PENDING");
-		assertThat(asMember(pending, PREVIEW_CORRECTION, previewVariables).errorCode())
-				.isEqualTo("ACCOUNT_PENDING");
 		assertThat(graphQl.post(null, CORRECT, correctVariables).errorCode()).isEqualTo("UNAUTHENTICATED");
 		assertThat(graphQl.post(null, PREVIEW_CORRECTION, previewVariables).errorCode())
 				.isEqualTo("UNAUTHENTICATED");

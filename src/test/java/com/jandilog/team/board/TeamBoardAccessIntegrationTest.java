@@ -15,14 +15,13 @@ import org.springframework.data.mongodb.core.query.Query;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
-import com.jandilog.member.domain.MemberStatus;
 import com.jandilog.post.domain.Post;
 import com.jandilog.post.domain.PostType;
 import com.jandilog.team.dto.UpdateTeamInput;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
 
-// 팀 현황판(TM-05)·내 팀 목록 이번 주 요약의 접근 제어 경계 (기능명세서 2장, 화면설계서 E-01·E-02·E-03·E-09·E-53, EX-TM05-01).
-// 보는 사람 상태(비로그인·승인 대기·거절)와 소속 상태(비소속·추방·탈퇴·팀 삭제)를 나눠서 본다
+// 팀 현황판(TM-05)·내 팀 목록 이번 주 요약의 접근 제어 경계 (기능명세서 2장, 화면설계서 E-03·E-09·E-53, EX-TM05-01).
+// 보는 사람의 로그인 여부와 소속 상태(비소속·추방·탈퇴·팀 삭제)를 나눠서 본다
 class TeamBoardAccessIntegrationTest extends TeamBoardTestBase {
 
 	private static final String TEAM_SUMMARY_QUERY = """
@@ -48,7 +47,7 @@ class TeamBoardAccessIntegrationTest extends TeamBoardTestBase {
 		postAt("2026-12-09T12:08:14", mate, PostType.DEVLOG, postTitle, true, publicTeam.id());
 	}
 
-	// ----- 보는 사람의 계정 상태 -----
+	// ----- 보는 사람의 로그인 여부 -----
 
 	@Test
 	void 비로그인은_현황판을_볼_수_없다() {
@@ -58,44 +57,10 @@ class TeamBoardAccessIntegrationTest extends TeamBoardTestBase {
 	}
 
 	@Test
-	void 승인_대기_계정은_팀_id를_맞게_넣어도_현황판을_볼_수_없다() {
-		GraphQlResponse response = boardResponse(pending(), publicTeam.id());
-
-		assertDenied(response, ErrorCode.ACCOUNT_PENDING);
-	}
-
-	@Test
-	void 거절_계정은_현황판을_볼_수_없다() {
-		GraphQlResponse response = boardResponse(rejected(), publicTeam.id());
-
-		assertDenied(response, ErrorCode.ACCOUNT_REJECTED);
-	}
-
-	@Test
-	void 팀원이던_회원이_승인_대기나_거절로_바뀌면_바로_막히고_다시_승인되면_다시_본다() {
-		members.setStatus(mate, MemberStatus.PENDING);
-		assertDenied(boardResponse(mate, publicTeam.id()), ErrorCode.ACCOUNT_PENDING);
-
-		members.setStatus(mate, MemberStatus.REJECTED);
-		assertDenied(boardResponse(mate, publicTeam.id()), ErrorCode.ACCOUNT_REJECTED);
-
-		// 소속 행은 그대로라 승인 상태가 돌아오면 같은 토큰으로 다시 열린다
-		members.setStatus(mate, MemberStatus.ACTIVE);
-		assertThat(memberIdsOf(board(mate, publicTeam.id()))).contains(mate);
-	}
-
-	@Test
-	void 승인_대기와_거절_계정은_내_팀_목록과_팀_조회의_이번_주_요약도_받지_못한다() {
-		long pendingId = pending();
-		long rejectedId = rejected();
-
+	void 비로그인은_내_팀_목록과_팀_조회의_이번_주_요약도_받지_못한다() {
 		assertDenied(graphQl.post(null, MY_TEAMS_QUERY), ErrorCode.UNAUTHENTICATED);
-		assertDenied(graphQl.post(bearerFor(pendingId), MY_TEAMS_QUERY), ErrorCode.ACCOUNT_PENDING);
-		assertDenied(graphQl.post(bearerFor(rejectedId), MY_TEAMS_QUERY), ErrorCode.ACCOUNT_REJECTED);
 		Map<String, Object> id = Map.of("id", Long.toString(publicTeam.id()));
 		assertDenied(graphQl.post(null, TEAM_SUMMARY_QUERY, id), ErrorCode.UNAUTHENTICATED);
-		assertDenied(graphQl.post(bearerFor(pendingId), TEAM_SUMMARY_QUERY, id), ErrorCode.ACCOUNT_PENDING);
-		assertDenied(graphQl.post(bearerFor(rejectedId), TEAM_SUMMARY_QUERY, id), ErrorCode.ACCOUNT_REJECTED);
 	}
 
 	// ----- 비소속·관리자 -----

@@ -410,7 +410,7 @@ class ExemptionPeriodIntegrationTest extends ExemptionIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("면제 기간 관리는 관리자만 하고 일반 회원·승인 대기·비로그인은 아무것도 바꾸지 못한다")
+	@DisplayName("면제 기간 관리는 관리자만 하고 일반 회원·비로그인은 아무것도 바꾸지 못한다")
 	void onlyAdminManagesExemptionPeriods() {
 		LocalDate week = BASE.plusWeeks(3);
 		long leader = activeMember();
@@ -421,23 +421,21 @@ class ExemptionPeriodIntegrationTest extends ExemptionIntegrationTest {
 		String before = snapshot(member);
 
 		long plain = activeMember();
-		long pending = pendingMember();
-		for (String caller : List.of("member", "pending", "anonymous")) {
+		for (String caller : List.of("member", "anonymous")) {
 			String expected = switch (caller) {
 				case "member" -> "FORBIDDEN";
-				case "pending" -> "ACCOUNT_PENDING";
 				default -> "UNAUTHENTICATED";
 			};
-			assertThat(call(caller, plain, pending, CREATE_PERIOD, periodInput(week, "무권한")).errorCode())
+			assertThat(call(caller, plain, CREATE_PERIOD, periodInput(week, "무권한")).errorCode())
 					.as(caller + " 등록").isEqualTo(expected);
-			assertThat(call(caller, plain, pending, UPDATE_PERIOD, Map.of("id", Long.toString(periodId), "input",
+			assertThat(call(caller, plain, UPDATE_PERIOD, Map.of("id", Long.toString(periodId), "input",
 					Map.of("weekStart", BASE.plusWeeks(9).toString(), "reason", "바꿈"))).errorCode())
 					.as(caller + " 수정").isEqualTo(expected);
-			assertThat(call(caller, plain, pending, DELETE_PERIOD, idVariables(periodId)).errorCode())
+			assertThat(call(caller, plain, DELETE_PERIOD, idVariables(periodId)).errorCode())
 					.as(caller + " 삭제").isEqualTo(expected);
-			assertThat(call(caller, plain, pending, LIST_PERIODS, Map.of()).errorCode()).as(caller + " 목록")
+			assertThat(call(caller, plain, LIST_PERIODS, Map.of()).errorCode()).as(caller + " 목록")
 					.isEqualTo(expected);
-			assertThat(call(caller, plain, pending, PREVIEW_PERIOD, Map.of("weekStart", week.toString())).errorCode())
+			assertThat(call(caller, plain, PREVIEW_PERIOD, Map.of("weekStart", week.toString())).errorCode())
 					.as(caller + " 미리보기").isEqualTo(expected);
 		}
 
@@ -449,10 +447,9 @@ class ExemptionPeriodIntegrationTest extends ExemptionIntegrationTest {
 		assertThat(snapshot(member)).isEqualTo(before);
 	}
 
-	private GraphQlResponse call(String caller, long plain, long pending, String query, Map<String, Object> variables) {
+	private GraphQlResponse call(String caller, long plain, String query, Map<String, Object> variables) {
 		return switch (caller) {
 			case "member" -> asMember(plain, query, variables);
-			case "pending" -> asMember(pending, query, variables);
 			default -> graphQl.post(null, query, variables);
 		};
 	}

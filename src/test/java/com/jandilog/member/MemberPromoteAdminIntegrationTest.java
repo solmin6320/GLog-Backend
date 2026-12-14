@@ -16,18 +16,18 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.member.domain.MemberRole;
 import com.jandilog.member.domain.MemberStatus;
+import com.jandilog.testsupport.auth.AuthIntegrationTest;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
 import com.jandilog.testsupport.auth.MemberFixture.MemberRow;
 
 // 관리자 지정(2026-10-29 사용자 지시): 관리자만 활성 일반 회원을 관리자로 올리고 관리자 행동 로그(PROMOTE_ADMIN)를 남긴다
-class MemberPromoteAdminIntegrationTest extends ApprovalIntegrationTest {
+class MemberPromoteAdminIntegrationTest extends AuthIntegrationTest {
 
 	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 	private static final String PROMOTE = """
@@ -35,7 +35,17 @@ class MemberPromoteAdminIntegrationTest extends ApprovalIntegrationTest {
 			  promoteMemberToAdmin(memberId: $id) { id githubLogin nickname status role createdAt }
 			}
 			""";
-	private static final String ADMIN_LIST = "{ adminMembers { totalCount } }";
+	// 관리자만 부를 수 있는 조회
+	private static final String ADMIN_LIST = "{ adminDashboardSummary { pendingExemptions } }";
+
+	private long adminId;
+	private String adminToken;
+
+	@BeforeEach
+	void setUpAdmin() {
+		adminId = members.admin();
+		adminToken = bearerFor(adminId);
+	}
 
 	private GraphQlResponse promote(String token, Object memberId) {
 		return graphQl.post(token, PROMOTE, Map.of("id", memberId.toString()));
@@ -89,7 +99,7 @@ class MemberPromoteAdminIntegrationTest extends ApprovalIntegrationTest {
 	@Test
 	void 지정된_회원은_같은_토큰으로_바로_관리자_기능을_쓴다() {
 		long id = members.active();
-		String token = tokenOf(id);
+		String token = bearerFor(id);
 		assertError(graphQl.post(token, ADMIN_LIST), ErrorCode.FORBIDDEN);
 
 		assertThat(promote(adminToken, id).hasErrors()).isFalse();
@@ -106,24 +116,11 @@ class MemberPromoteAdminIntegrationTest extends ApprovalIntegrationTest {
 		long third = members.active();
 		promote(adminToken, second);
 
-		GraphQlResponse response = promote(tokenOf(second), third);
+		GraphQlResponse response = promote(bearerFor(second), third);
 
 		assertThat(response.hasErrors()).as(response.rawBody()).isFalse();
 		assertThat(members.find(third).orElseThrow().role()).isEqualTo(MemberRole.ADMIN);
 		assertThat(logsOf(third).get(0).get("admin_id")).isEqualTo(second);
-	}
-
-	@ParameterizedTest
-	@ValueSource(strings = {"PENDING", "REJECTED"})
-	void 승인_대기와_거절_회원은_지정할_수_없고_그대로다(String status) {
-		long id = members.insert(MemberStatus.valueOf(status), MemberRole.MEMBER);
-
-		assertError(promote(adminToken, id), ErrorCode.CONFLICT);
-
-		MemberRow row = members.find(id).orElseThrow();
-		assertThat(row.status()).isEqualTo(MemberStatus.valueOf(status));
-		assertThat(row.role()).isEqualTo(MemberRole.MEMBER);
-		assertThat(logsOf(id)).isEmpty();
 	}
 
 	@Test
@@ -152,7 +149,7 @@ class MemberPromoteAdminIntegrationTest extends ApprovalIntegrationTest {
 	void 관리자_둘이_동시에_지정해도_한_번만_반영되고_로그는_한_건이다() throws Exception {
 		for (int round = 0; round < 5; round++) {
 			long id = members.active();
-			String otherAdminToken = tokenOf(members.admin());
+			String otherAdminToken = bearerFor(members.admin());
 			CyclicBarrier barrier = new CyclicBarrier(2);
 			ExecutorService pool = Executors.newFixedThreadPool(2);
 			try {

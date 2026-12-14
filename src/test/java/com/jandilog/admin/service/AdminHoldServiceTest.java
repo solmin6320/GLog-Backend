@@ -46,7 +46,7 @@ class AdminHoldServiceTest {
 		memberRepository = mock(MemberRepository.class);
 		service = new AdminHoldService(holdService, memberRepository);
 		when(memberRepository.findById(7L))
-				.thenReturn(Optional.of(Member.createPending(1000L, "octocat", "옥토캣", NOW)));
+				.thenReturn(Optional.of(Member.createActive(1000L, "octocat", "옥토캣", NOW)));
 	}
 
 	@Test

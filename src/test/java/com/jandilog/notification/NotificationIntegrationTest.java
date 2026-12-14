@@ -472,11 +472,6 @@ class NotificationIntegrationTest extends ChatNotifyIntegrationTest {
 	}
 
 	@Test
-	void 승인_대기_회원은_알림을_부를_수_없다() {
-		assertGraphQlError(gql(pendingMember(), UNREAD), ErrorCode.ACCOUNT_PENDING);
-	}
-
-	@Test
 	void 알림은_메시지_id_인덱스가_있다() {
 		assertThat(mongo.indexOps(Notification.class).getIndexInfo())
 				.anySatisfy(index -> assertThat(index.getName()).isEqualTo("notifications_messageId"));

@@ -38,7 +38,7 @@ import com.jandilog.member.domain.MemberStatus;
 import com.jandilog.member.service.AuthCodeService;
 import com.jandilog.member.service.MemberService;
 
-// 성공 핸들러의 분기: 첫 로그인 동시 충돌 재시도, 후처리 실패, 거절 계정 (E-02)
+// 성공 핸들러의 분기: 첫 로그인 동시 충돌 재시도, 후처리 실패
 @ExtendWith(MockitoExtension.class)
 class OAuthLoginSuccessHandlerTest {
 
@@ -57,7 +57,7 @@ class OAuthLoginSuccessHandlerTest {
 	}
 
 	private Member member(long id, MemberStatus status) {
-		Member member = Member.createPending(100L, "octocat", "홍길동", LocalDateTime.of(2026, 1, 1, 0, 0));
+		Member member = Member.createActive(100L, "octocat", "홍길동", LocalDateTime.of(2026, 1, 1, 0, 0));
 		ReflectionTestUtils.setField(member, "id", id);
 		ReflectionTestUtils.setField(member, "status", status);
 		return member;
@@ -83,7 +83,7 @@ class OAuthLoginSuccessHandlerTest {
 	void 첫_로그인_저장이_유니크_충돌하면_한_번_다시_조회해서_코드를_발급한다() throws IOException {
 		when(memberService.loginWithGithub(100L, "octocat", "홍길동", null))
 				.thenThrow(new DataIntegrityViolationException("duplicate github_id"))
-				.thenReturn(member(7L, MemberStatus.PENDING));
+				.thenReturn(member(7L, MemberStatus.ACTIVE));
 		when(authCodeService.issue(7L, null)).thenReturn("CODE");
 
 		String location = run(attributes());
@@ -144,20 +144,10 @@ class OAuthLoginSuccessHandlerTest {
 
 	@Test
 	void 코드_발급이_실패해도_failed로_돌려보낸다() throws IOException {
-		when(memberService.loginWithGithub(100L, "octocat", "홍길동", null)).thenReturn(member(7L, MemberStatus.PENDING));
+		when(memberService.loginWithGithub(100L, "octocat", "홍길동", null)).thenReturn(member(7L, MemberStatus.ACTIVE));
 		when(authCodeService.issue(7L, null)).thenThrow(new IllegalStateException("redis down"));
 
 		assertThat(run(attributes())).isEqualTo("https://jandi.example.com/auth/callback?error=failed");
-	}
-
-	@Test
-	void 거절된_회원은_코드를_발급하지_않고_rejected로_돌려보낸다() throws IOException {
-		when(memberService.loginWithGithub(100L, "octocat", "홍길동", null)).thenReturn(member(7L, MemberStatus.REJECTED));
-
-		String location = run(attributes());
-
-		assertThat(location).isEqualTo("https://jandi.example.com/auth/callback?error=rejected");
-		verify(authCodeService, never()).issue(anyLong(), any());
 	}
 
 	@Test

@@ -19,14 +19,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 
-import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.member.domain.MemberRole;
 import com.jandilog.member.domain.MemberStatus;
 import com.jandilog.member.service.AuthCodeService;
 import com.jandilog.testsupport.auth.AuthIntegrationTest;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
 
-// 일회용 코드 → JWT 교환 (기능명세서 1장 토큰 교환, E-02·E-05·E-06). 실제 HTTP /graphql로 호출한다
+// 일회용 코드 → JWT 교환 (기능명세서 1장 토큰 교환, E-05·E-06). 실제 HTTP /graphql로 호출한다
 class AuthCodeExchangeIntegrationTest extends AuthIntegrationTest {
 
 	private static final String EXCHANGE = """
@@ -57,8 +56,8 @@ class AuthCodeExchangeIntegrationTest extends AuthIntegrationTest {
 	}
 
 	@Test
-	void 승인_대기_회원도_코드를_토큰으로_교환할_수_있다() {
-		long id = members.pending();
+	void 회원은_코드를_토큰으로_교환할_수_있다() {
+		long id = members.active();
 		String code = authCodeService.issue(id);
 
 		GraphQlResponse response = exchange(code);
@@ -69,7 +68,7 @@ class AuthCodeExchangeIntegrationTest extends AuthIntegrationTest {
 		assertThat(payload.path("expiresIn").asLong()).isEqualTo(authProperties.jwt().expiresMinutes() * 60);
 		var me = payload.path("me");
 		assertThat(me.path("id").asText()).isEqualTo(Long.toString(id));
-		assertThat(me.path("status").asText()).isEqualTo("PENDING");
+		assertThat(me.path("status").asText()).isEqualTo("ACTIVE");
 		assertThat(me.path("role").asText()).isEqualTo("MEMBER");
 		assertThat(me.path("profileImageUrl").isNull()).isTrue();
 	}
@@ -104,19 +103,19 @@ class AuthCodeExchangeIntegrationTest extends AuthIntegrationTest {
 
 	@Test
 	void 교환한_토큰으로_me를_조회할_수_있다() {
-		long id = members.pending();
+		long id = members.active();
 		String token = exchange(authCodeService.issue(id)).data().path("exchangeAuthCode").path("accessToken").asText();
 
 		GraphQlResponse me = graphQl.post(token, "{ me { id githubLogin status role } }");
 
 		assertThat(me.hasErrors()).isFalse();
 		assertThat(me.data().path("me").path("id").asText()).isEqualTo(Long.toString(id));
-		assertThat(me.data().path("me").path("status").asText()).isEqualTo("PENDING");
+		assertThat(me.data().path("me").path("status").asText()).isEqualTo("ACTIVE");
 	}
 
 	@Test
 	void 코드는_교환하는_즉시_Redis에서_지워진다() {
-		long id = members.pending();
+		long id = members.active();
 		String code = authCodeService.issue(id);
 		assertThat(redis.hasKey("authcode:" + code)).isTrue();
 
@@ -127,7 +126,7 @@ class AuthCodeExchangeIntegrationTest extends AuthIntegrationTest {
 
 	@Test
 	void 같은_코드를_두_번째로_쓰면_거부한다_E05() {
-		long id = members.pending();
+		long id = members.active();
 		String code = authCodeService.issue(id);
 
 		GraphQlResponse first = exchange(code);
@@ -140,7 +139,7 @@ class AuthCodeExchangeIntegrationTest extends AuthIntegrationTest {
 
 	@Test
 	void 만료된_코드는_거부한다_E06() throws Exception {
-		long id = members.pending();
+		long id = members.active();
 		String code = authCodeService.issue(id);
 		// TTL 60초를 기다리는 대신 남은 시간을 줄여서 만료를 만든다
 		redis.expire("authcode:" + code, Duration.ofMillis(100));
@@ -168,7 +167,7 @@ class AuthCodeExchangeIntegrationTest extends AuthIntegrationTest {
 
 	@Test
 	void 다른_회원이_발급받은_코드로는_그_회원의_토큰만_나온다() {
-		long first = members.pending();
+		long first = members.active();
 		long second = members.active();
 		String firstCode = authCodeService.issue(first);
 		String secondCode = authCodeService.issue(second);
@@ -181,22 +180,8 @@ class AuthCodeExchangeIntegrationTest extends AuthIntegrationTest {
 	}
 
 	@Test
-	void 코드를_받은_뒤_거절된_회원은_토큰을_받지_못하고_코드는_소진된다_E02() {
-		long id = members.pending();
-		String code = authCodeService.issue(id);
-		members.setStatus(id, MemberStatus.REJECTED);
-
-		GraphQlResponse response = exchange(code);
-
-		assertThat(response.errorCode()).isEqualTo("ACCOUNT_REJECTED");
-		assertThat(response.errorMessage()).isEqualTo(ErrorCode.ACCOUNT_REJECTED.message());
-		assertThat(response.rawBody()).doesNotContain("accessToken\":\"");
-		assertCodeRejected(exchange(code));
-	}
-
-	@Test
 	void 코드를_받은_뒤_회원이_사라지면_거부한다() {
-		long id = members.pending();
+		long id = members.active();
 		String code = authCodeService.issue(id);
 		members.delete(id);
 
@@ -209,7 +194,7 @@ class AuthCodeExchangeIntegrationTest extends AuthIntegrationTest {
 		ExecutorService pool = Executors.newFixedThreadPool(threads);
 		try {
 			for (int round = 0; round < 3; round++) {
-				String code = authCodeService.issue(members.pending());
+				String code = authCodeService.issue(members.active());
 				CyclicBarrier barrier = new CyclicBarrier(threads);
 				List<Future<GraphQlResponse>> futures = new ArrayList<>();
 				for (int i = 0; i < threads; i++) {

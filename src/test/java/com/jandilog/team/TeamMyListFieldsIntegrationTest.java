@@ -24,7 +24,7 @@ import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
 
 // 내 팀 목록(myTeams)을 Team 타입 전체 필드로 조회해 값까지 확인한다 (화면설계서 TM-01, 기능명세서 2장).
 // 팀을 만들고 바꾸는 쪽도 GraphQL 요청으로 하고, 목록은 별도 요청으로 읽는다.
-// 미인증·승인 대기·승인 거절의 myTeams 거부는 TeamAccessControlIntegrationTest가 이미 덮는다
+// 미인증의 myTeams 거부는 TeamAccessControlIntegrationTest가 이미 덮는다
 class TeamMyListFieldsIntegrationTest extends TeamIntegrationTest {
 
 	private static final ZoneId KST = ZoneId.of("Asia/Seoul");

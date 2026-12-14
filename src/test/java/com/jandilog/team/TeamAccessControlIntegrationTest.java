@@ -9,26 +9,20 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.jandilog.common.exception.ErrorCode;
-import com.jandilog.member.domain.MemberStatus;
 import com.jandilog.team.dto.SentInvitationResponse;
 import com.jandilog.team.support.TeamGql;
 import com.jandilog.team.support.TeamIntegrationTest;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
 
-// 팀 접근 제어 (기능명세서 2장, 화면설계서 TM-05 접근 권한·TM-06, E-01·E-02·E-09·E-53, EX-TM05-01).
+// 팀 접근 제어 (기능명세서 2장, 화면설계서 TM-05 접근 권한·TM-06, E-09·E-53, EX-TM05-01).
 // 승인 상태별 호출 가능 여부, 비소속의 팀 정보 접근 차단, 팀장 전용, 없는/삭제된 팀을 실제 HTTP /graphql로 확인한다.
 // 시스템 관리자가 팀 기능을 쓰는 경우는 TeamAdminAccessIntegrationTest에서 본다
 class TeamAccessControlIntegrationTest extends TeamIntegrationTest {
-
-	private enum Kind {
-		ANONYMOUS, PENDING, REJECTED
-	}
 
 	// 모든 팀 루트 필드 (team.graphqls의 Query 6개 + Mutation 11개)
 	private static final List<String> ALL_OPERATIONS = List.of("myTeams", "receivedTeamInvitations", "team", "teamMembers",
@@ -93,33 +87,18 @@ class TeamAccessControlIntegrationTest extends TeamIntegrationTest {
 				: gql(memberId, call.query(), call.variables());
 	}
 
-	// ----- 승인 상태별 -----
+	// ----- 비로그인 -----
 
-	static Stream<Arguments> statusAndOperation() {
-		return Stream.of(Kind.values()).flatMap(kind -> ALL_OPERATIONS.stream().map(op -> Arguments.of(kind, op)));
+	static Stream<String> allOperations() {
+		return ALL_OPERATIONS.stream();
 	}
 
-	@ParameterizedTest(name = "{0} 계정은 {1}을 호출할 수 없다")
-	@MethodSource("statusAndOperation")
-	void 비로그인_승인대기_거절_계정은_모든_팀_기능을_각각의_오류로_거부당한다(Kind kind, String operation) {
-		ErrorCode expected;
-		GraphQlResponse response;
-		switch (kind) {
-			case ANONYMOUS -> {
-				expected = ErrorCode.UNAUTHENTICATED;
-				response = run(null, operation);
-			}
-			case PENDING -> {
-				expected = ErrorCode.ACCOUNT_PENDING;
-				response = run(pendingMember(), operation);
-			}
-			default -> {
-				expected = ErrorCode.ACCOUNT_REJECTED;
-				response = run(rejectedMember(), operation);
-			}
-		}
+	@ParameterizedTest(name = "비로그인은 {0}을 호출할 수 없다")
+	@MethodSource("allOperations")
+	void 비로그인은_모든_팀_기능을_거부당한다(String operation) {
+		GraphQlResponse response = run(null, operation);
 
-		assertGraphQlError(response, expected);
+		assertGraphQlError(response, ErrorCode.UNAUTHENTICATED);
 		assertThat(response.dataIsNull()).isTrue();
 		// 거부된 호출은 아무것도 바꾸지 못한다
 		assertThat(activeMemberCount(team.id())).isEqualTo(2);
@@ -127,20 +106,6 @@ class TeamAccessControlIntegrationTest extends TeamIntegrationTest {
 		assertThat(teamRow(team.id()).get("is_public")).isIn(true, 1);
 		assertThat(teamRow(team.id()).get("deleted_at")).isNull();
 		assertThat(invitationRows(team.id(), invitee)).hasSize(1);
-	}
-
-	@Test
-	void 승인_상태가_바뀌면_팀원이어도_다음_요청부터_접근할_수_없다() {
-		String teamId = Long.toString(team.id());
-		assertGraphQlOk(gql(teammate, TeamGql.TEAM, Map.of("id", teamId)));
-
-		members.setStatus(teammate, MemberStatus.REJECTED);
-		assertGraphQlError(gql(teammate, TeamGql.TEAM, Map.of("id", teamId)), ErrorCode.ACCOUNT_REJECTED);
-		members.setStatus(teammate, MemberStatus.PENDING);
-		assertGraphQlError(gql(teammate, TeamGql.TEAM, Map.of("id", teamId)), ErrorCode.ACCOUNT_PENDING);
-		members.setStatus(teammate, MemberStatus.ACTIVE);
-
-		assertGraphQlOk(gql(teammate, TeamGql.TEAM, Map.of("id", teamId)));
 	}
 
 	// ----- 팀원 전용 조회 -----
