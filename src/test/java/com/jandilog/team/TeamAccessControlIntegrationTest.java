@@ -194,8 +194,7 @@ class TeamAccessControlIntegrationTest extends TeamIntegrationTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"updateTeam", "inviteToTeam", "cancelTeamInvitation", "kickTeamMember",
-			"transferTeamLeadership", "deleteTeam"})
+	@ValueSource(strings = {"updateTeam", "kickTeamMember", "transferTeamLeadership", "deleteTeam"})
 	void 팀장이_아닌_팀원_비소속은_팀장_전용_변경을_할_수_없고_아무것도_바뀌지_않는다(String operation) {
 		assertGraphQlError(run(teammate, operation), ErrorCode.FORBIDDEN);
 		assertGraphQlError(run(outsider, operation), ErrorCode.FORBIDDEN);
@@ -205,6 +204,18 @@ class TeamAccessControlIntegrationTest extends TeamIntegrationTest {
 		assertThat(teamRow(team.id()).get("is_public")).isIn(true, 1);
 		assertThat(teamRow(team.id()).get("deleted_at")).isNull();
 		assertThat(isActiveMember(team.id(), teammate)).isTrue();
+		assertThat(invitationRows(team.id(), invitee)).extracting(r -> r.get("status")).containsExactly("PENDING");
+	}
+
+	// 아이디 초대는 팀원도, 철회는 보낸 본인도 쓴다 (2026-12-14). 비소속은 둘 다, 팀원은 남이 보낸 초대의 철회를 못 한다
+	@Test
+	void 비소속은_초대와_철회를_못_하고_팀원은_남이_보낸_초대를_철회하지_못한다() {
+		assertGraphQlError(run(outsider, "inviteToTeam"), ErrorCode.FORBIDDEN);
+		assertGraphQlError(run(outsider, "cancelTeamInvitation"), ErrorCode.FORBIDDEN);
+		assertGraphQlError(run(teammate, "cancelTeamInvitation"), ErrorCode.FORBIDDEN);
+		// 팀원은 권한 검사를 지나 중복 초대로 막힌다
+		assertGraphQlError(run(teammate, "inviteToTeam"), ErrorCode.INVITATION_DUPLICATE);
+
 		assertThat(invitationRows(team.id(), invitee)).extracting(r -> r.get("status")).containsExactly("PENDING");
 	}
 
