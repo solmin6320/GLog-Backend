@@ -157,7 +157,7 @@ class GitHubProfileHttpClientParseTest {
 				.contains("pinnedItems(first: 6, types: [REPOSITORY])")
 				.contains("isPrivate visibility");
 		assertThat(GitHubProfileHttpClient.PROJECT_QUERY)
-				.contains("projectsV2(first: 20, orderBy: {field: UPDATED_AT, direction: DESC})")
+				.contains("projectsV2(first: 100, orderBy: {field: UPDATED_AT, direction: DESC})")
 				.contains("public");
 	}
 
@@ -167,6 +167,39 @@ class GitHubProfileHttpClientParseTest {
 
 		assertThat(failure(() -> GitHubProfileHttpClient.parseRepositories(body, GITHUB_ID)).getReason())
 				.isEqualTo(HoldReason.IDENTITY_MISMATCH);
+	}
+
+	@Test
+	void 응답에_databaseId가_없거나_회원_숫자_id가_없으면_다른_계정으로_보고_저장하지_않는다() {
+		String noId = write(Map.of("data", Map.of("user", Map.of(
+				"repositories", Map.of("totalCount", 1, "nodes", List.of(publicRepo("other"))),
+				"pinnedItems", Map.of("nodes", List.of())))));
+		String withId = repositoriesBody(GITHUB_ID, 1, List.of(publicRepo("open")), List.of());
+
+		assertThat(failure(() -> GitHubProfileHttpClient.parseRepositories(noId, GITHUB_ID)).getReason())
+				.isEqualTo(HoldReason.IDENTITY_MISMATCH);
+		assertThat(failure(() -> GitHubProfileHttpClient.parseRepositories(withId, null)).getReason())
+				.isEqualTo(HoldReason.IDENTITY_MISMATCH);
+		// Projects는 따로 확인해 못 하면 ERROR
+		String projectsNoId = write(Map.of("data", Map.of("user", Map.of(
+				"projectsV2", Map.of("nodes", List.of(project("x", true)))))));
+		assertThat(GitHubProfileHttpClient.parseProjects(projectsNoId, GITHUB_ID).status())
+				.isEqualTo(GitHubSectionStatus.ERROR);
+	}
+
+	@Test
+	void 언어_색은_rrggbb_형식만_받고_아니면_null() {
+		List<Object> nodes = new ArrayList<>();
+		for (String color : new String[] { "#b07219", "#ABCDEF", "red", "#abc", "#12345g", "#1234567",
+				"url(javascript:x)" }) {
+			Map<String, Object> repo = publicRepo("c" + nodes.size());
+			repo.put("primaryLanguage", Map.of("name", "Java", "color", color));
+			nodes.add(repo);
+		}
+
+		assertThat(GitHubProfileHttpClient.parseRepositories(repositoriesBody(GITHUB_ID, 7, nodes, List.of()),
+				GITHUB_ID).items()).extracting(GitHubRepository::languageColor)
+				.containsExactly("#b07219", "#ABCDEF", null, null, null, null, null);
 	}
 
 	@Test
@@ -195,6 +228,7 @@ class GitHubProfileHttpClientParseTest {
 
 		assertThat(result.status()).isEqualTo(GitHubSectionStatus.OK);
 		assertThat(result.items()).extracting(GitHubProject::title).containsExactly("open", "closed");
+		assertThat(result.count()).isEqualTo(2);
 		assertThat(result.items().get(1).closed()).isTrue();
 		assertThat(result.items().get(0).updatedAt()).isEqualTo("2026-12-10T09:00:00");
 	}
@@ -207,11 +241,36 @@ class GitHubProfileHttpClientParseTest {
 		nodes.add(bad);
 		IntStream.range(0, 25).forEach(i -> nodes.add(project("p" + i, true)));
 
-		List<GitHubProject> items = GitHubProfileHttpClient.parseProjects(projectsBody(GITHUB_ID, nodes), GITHUB_ID)
-				.items();
+		GitHubProfileHttpClient.Section<GitHubProject> result = GitHubProfileHttpClient
+				.parseProjects(projectsBody(GITHUB_ID, nodes), GITHUB_ID);
 
-		assertThat(items).hasSize(20);
-		assertThat(items.get(0).title()).isEqualTo("p0");
+		assertThat(result.items()).hasSize(20);
+		assertThat(result.items().get(0).title()).isEqualTo("p0");
+		// 목록은 20개지만 공개 수는 받은 공개 25개를 모두 센다
+		assertThat(result.count()).isEqualTo(25);
+	}
+
+	@Test
+	void Projects_공개_수는_totalCount가_아니라_받은_100개_안의_공개만_센다() {
+		List<Object> nodes = new ArrayList<>();
+		IntStream.range(0, 110).forEach(i -> nodes.add(project("p" + i, i % 2 == 0)));
+		Map<String, Object> body = Map.of("data", Map.of("user", Map.of("databaseId", GITHUB_ID,
+				"projectsV2", Map.of("totalCount", 110, "nodes", nodes))));
+
+		GitHubProfileHttpClient.Section<GitHubProject> result = GitHubProfileHttpClient.parseProjects(write(body),
+				GITHUB_ID);
+
+		// 앞 100개 중 짝수(공개) 50개. 비공개를 함께 세는 totalCount 110은 쓰지 않는다
+		assertThat(result.count()).isEqualTo(50);
+		assertThat(result.items()).hasSize(20).allSatisfy(p -> assertThat(p.title()).isIn(
+				IntStream.range(0, 40).filter(i -> i % 2 == 0).mapToObj(i -> "p" + i).toList()));
+	}
+
+	@Test
+	void Projects를_불러오지_못하면_공개_수는_없다() {
+		String limited = write(Map.of("errors", List.of(Map.of("type", "RATE_LIMITED"))));
+
+		assertThat(GitHubProfileHttpClient.parseProjects(limited, GITHUB_ID).count()).isNull();
 	}
 
 	@Test
@@ -245,10 +304,20 @@ class GitHubProfileHttpClientParseTest {
 		GitHubProfileHttpClient.Section<GitHubOrganization> result = GitHubProfileHttpClient.parseOrganizations(body);
 
 		assertThat(result.status()).isEqualTo(GitHubSectionStatus.OK);
+		// login 오름차순
 		assertThat(result.items()).containsExactly(
+				new GitHubOrganization("evil-avatar", "https://github.com/evil-avatar", null),
 				new GitHubOrganization("jandi-org", "https://github.com/jandi-org",
-						"https://avatars.githubusercontent.com/u/1?v=4"),
-				new GitHubOrganization("evil-avatar", "https://github.com/evil-avatar", null));
+						"https://avatars.githubusercontent.com/u/1?v=4"));
+	}
+
+	@Test
+	void 조직은_login_오름차순으로_대소문자를_무시하고_정렬한다() {
+		String body = write(List.of(Map.of("login", "zeta"), Map.of("login", "Alpha"), Map.of("login", "beta"),
+				Map.of("login", "alpha-2"), Map.of("login", "ALPHA")));
+
+		assertThat(GitHubProfileHttpClient.parseOrganizations(body).items()).extracting(GitHubOrganization::login)
+				.containsExactly("ALPHA", "Alpha", "alpha-2", "beta", "zeta");
 	}
 
 	@Test

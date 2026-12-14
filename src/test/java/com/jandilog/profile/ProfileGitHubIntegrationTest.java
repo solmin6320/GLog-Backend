@@ -29,7 +29,7 @@ class ProfileGitHubIntegrationTest extends AdminIntegrationTest {
 			query($id: ID!) {
 			  profile(memberId: $id) {
 			    github {
-			      status fetchedAt repositoryCount organizationsStatus projectsStatus
+			      status fetchedAt repositoryCount organizationsStatus projectsStatus projectCount
 			      repositories { nameWithOwner name url description primaryLanguage languageColor stargazerCount forkCount isFork pushedAt }
 			      pinnedRepositories { name }
 			      organizations { login url avatarUrl }
@@ -70,7 +70,7 @@ class ProfileGitHubIntegrationTest extends AdminIntegrationTest {
 				42, List.of(new GitHubRepository("org/pinned", "pinned", "https://github.com/org/pinned", null, null,
 						null, 0, 0, false, null)),
 				GitHubSectionStatus.OK, List.of(new GitHubOrganization("jandi-org", "https://github.com/jandi-org", null)),
-				GitHubSectionStatus.NO_PERMISSION, List.<GitHubProject>of());
+				GitHubSectionStatus.NO_PERMISSION, List.<GitHubProject>of(), null);
 		redis.opsForValue().set(GitHubProfileCacheService.key(owner),
 				objectMapper.writeValueAsString(new GitHubProfileSnapshot(owner, "2026-12-14T06:00:00", data)));
 
@@ -90,6 +90,23 @@ class ProfileGitHubIntegrationTest extends AdminIntegrationTest {
 		assertThat(mine.path("organizationsStatus").asText()).isEqualTo("OK");
 		assertThat(mine.path("projectsStatus").asText()).isEqualTo("NO_PERMISSION");
 		assertThat(mine.path("projects")).isEmpty();
+		assertThat(mine.path("projectCount").isNull()).isTrue();
+	}
+
+	@Test
+	@DisplayName("Projects를 불러왔으면 공개 Projects 수를 준다")
+	void projectCount() throws Exception {
+		long owner = member();
+		GitHubProfileData data = new GitHubProfileData(List.of(), 0, List.of(), GitHubSectionStatus.OK, List.of(),
+				GitHubSectionStatus.OK, List.of(new GitHubProject("board", "https://github.com/users/u/projects/1", null,
+						false, "2026-12-10T09:00:00")), 23);
+		redis.opsForValue().set(GitHubProfileCacheService.key(owner),
+				objectMapper.writeValueAsString(new GitHubProfileSnapshot(owner, "2026-12-14T06:00:00", data)));
+
+		JsonNode github = github(owner, owner);
+
+		assertThat(github.path("projectCount").asInt()).isEqualTo(23);
+		assertThat(github.path("projects")).hasSize(1);
 	}
 
 	@Test
@@ -105,6 +122,7 @@ class ProfileGitHubIntegrationTest extends AdminIntegrationTest {
 		assertThat(github.path("repositories")).isEmpty();
 		assertThat(github.path("organizationsStatus").asText()).isEqualTo("NOT_LOADED");
 		assertThat(github.path("projectsStatus").asText()).isEqualTo("NOT_LOADED");
+		assertThat(github.path("projectCount").isNull()).isTrue();
 	}
 
 }

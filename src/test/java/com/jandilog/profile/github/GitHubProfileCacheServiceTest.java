@@ -51,7 +51,7 @@ class GitHubProfileCacheServiceTest {
 						"#b07219", 3, 1, true, "2026-12-02T00:30:00")),
 				1, List.of(), GitHubSectionStatus.OK,
 				List.of(new GitHubOrganization("jandi-org", "https://github.com/jandi-org", null)),
-				GitHubSectionStatus.NO_PERMISSION, List.of());
+				GitHubSectionStatus.NO_PERMISSION, List.of(), 5);
 	}
 
 	@BeforeEach
@@ -75,6 +75,8 @@ class GitHubProfileCacheServiceTest {
 		verify(values).set(eq("githubprofile:7"), json.capture(), eq(Duration.ofHours(26)));
 		assertThat(stored.fetchedAt()).isEqualTo("2026-12-14T06:00:00");
 		assertThat(json.getValue()).contains("\"isFork\":true").contains("\"projectsStatus\":\"NO_PERMISSION\"");
+		// Projects를 불러오지 못했으면 공개 수는 null로 둔다
+		assertThat(stored.data().projectCount()).isNull();
 
 		when(values.get("githubprofile:7")).thenReturn(json.getValue());
 		GitHubProfileCacheService.Lookup lookup = service.lookup(MEMBER);

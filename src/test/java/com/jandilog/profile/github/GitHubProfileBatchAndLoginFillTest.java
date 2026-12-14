@@ -27,6 +27,7 @@ import com.jandilog.judgment.repository.JudgmentSourceRepository.MemberRef;
 import com.jandilog.judgment.service.GrassAutoRefreshService;
 import com.jandilog.judgment.service.GrassCacheState;
 import com.jandilog.judgment.service.GrassFetchException;
+import com.jandilog.judgment.service.GrassMondayFreeze;
 import com.jandilog.member.domain.Member;
 import com.jandilog.member.repository.MemberRepository;
 import com.jandilog.member.service.GrassHistoryFillRequestedEvent;
@@ -39,8 +40,9 @@ class GitHubProfileBatchAndLoginFillTest {
 	private final MemberRepository members = mock(MemberRepository.class);
 	private final GrassAutoRefreshService budget = mock(GrassAutoRefreshService.class);
 	private final GitHubProfileScheduler scheduler = new GitHubProfileScheduler(sources, cache);
+	private final GrassMondayFreeze freeze = mock(GrassMondayFreeze.class);
 	private final GitHubProfileLoginFillListener listener = new GitHubProfileLoginFillListener(cache, members, budget,
-			new DirectExecutor());
+			freeze, new DirectExecutor());
 
 	private static final GitHubProfileSnapshot SNAPSHOT = new GitHubProfileSnapshot(1L, "2026-12-14T06:00:00",
 			GitHubProfileCacheServiceTest.data());
@@ -156,6 +158,19 @@ class GitHubProfileBatchAndLoginFillTest {
 		listener.onLogin(new GrassHistoryFillRequestedEvent(3, 1003L, "user3"));
 
 		verify(cache, never()).refresh(anyLong(), any(), anyString());
+	}
+
+	@Test
+	void 월요일_동결_구간에는_로그인해도_채우지_않는다() {
+		member(1);
+		cacheState(1, GrassCacheState.ABSENT);
+		when(budget.reserveCalls(2)).thenReturn(true);
+		when(freeze.active()).thenReturn(true);
+
+		listener.onLogin(new GrassHistoryFillRequestedEvent(1, 1001L, "user1"));
+
+		verify(cache, never()).refresh(anyLong(), any(), anyString());
+		verify(budget, never()).reserveCalls(anyInt());
 	}
 
 	@Test
