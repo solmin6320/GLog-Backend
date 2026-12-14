@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -28,8 +29,9 @@ import com.jandilog.judgment.domain.HoldReason;
 import com.jandilog.judgment.service.GrassFetchException;
 
 // 프로필 GitHub 공개 정보 조회. 서버 토큰으로 요청 세 번:
-// 1) GraphQL 레포(본인 소유 공개, 최근 푸시순 30개)·고정 레포(6개) 2) GraphQL Projects(v2, 최근 갱신순 20개)
-// 3) REST GET /users/{login}/orgs (인증과 상관없이 공개 멤버십만 주는 곳, 30개).
+// 1) GraphQL 레포(본인 소유 공개, 최근 푸시순 30개)·고정 레포(6개)
+// 2) GraphQL Projects(v2, 최근 갱신순 100개를 받아 공개만 세고 앞 20개를 둔다. 100개도 연결 요청 1번이라 1포인트)
+// 3) REST GET /users/{login}/orgs (인증과 상관없이 공개 멤버십만 주는 곳, 30개, login 오름차순으로 다시 정렬).
 // Projects는 따로 불러 read:project 권한 오류가 레포까지 실패시키지 않게 한다.
 // 비공개 레포(isPrivate·visibility)와 비공개 프로젝트(public)는 응답 값으로 한 번 더 거른다
 @Component
@@ -42,11 +44,15 @@ public class GitHubProfileHttpClient implements GitHubProfileClient {
 	static final int PINNED_LIMIT = 6;
 	static final int ORGANIZATION_LIMIT = 30;
 	static final int PROJECT_LIMIT = 20;
+	// 공개 프로젝트 수를 세려고 받는 개수. totalCount는 토큰 주인이 볼 수 있는 비공개까지 세서 쓰지 않는다
+	static final int PROJECT_FETCH = 100;
 
 	static final String GITHUB_URL_PREFIX = "https://github.com/";
 	static final String AVATAR_URL_PREFIX = "https://avatars.githubusercontent.com/";
 	// GitHub 아이디 규칙(영문·숫자·하이픈 39자). REST 경로에 넣기 전에 확인한다
 	private static final Pattern LOGIN = Pattern.compile("[A-Za-z0-9-]{1,39}");
+	// 언어 색. 화면이 style에 쓰므로 #rrggbb만 받는다
+	private static final Pattern COLOR = Pattern.compile("#[0-9A-Fa-f]{6}");
 
 	private static final String REPOSITORY_FIELDS = "name nameWithOwner url description isPrivate visibility isFork"
 			+ " stargazerCount forkCount pushedAt primaryLanguage { name color }";
@@ -58,7 +64,7 @@ public class GitHubProfileHttpClient implements GitHubProfileClient {
 			+ REPOSITORY_FIELDS + " } } } } }";
 
 	static final String PROJECT_QUERY = "query($login: String!) { user(login: $login) { databaseId"
-			+ " projectsV2(first: " + PROJECT_LIMIT + ", orderBy: {field: UPDATED_AT, direction: DESC}) {"
+			+ " projectsV2(first: " + PROJECT_FETCH + ", orderBy: {field: UPDATED_AT, direction: DESC}) {"
 			+ " nodes { title url shortDescription closed updatedAt public } } } }";
 
 	private final RestClient graphql;
@@ -101,13 +107,19 @@ public class GitHubProfileHttpClient implements GitHubProfileClient {
 		Section<GitHubProject> projects = fetchProjects(githubId, githubLogin);
 		Section<GitHubOrganization> organizations = fetchOrganizations(githubLogin);
 		return new GitHubProfileData(repositories.items(), repositories.totalCount(), repositories.pinned(),
-				organizations.status(), organizations.items(), projects.status(), projects.items());
+				organizations.status(), organizations.items(), projects.status(), projects.items(),
+				projects.count());
 	}
 
 	record Repositories(List<GitHubRepository> items, int totalCount, List<GitHubRepository> pinned) {
 	}
 
-	record Section<T>(GitHubSectionStatus status, List<T> items) {
+	// count는 Projects의 공개 수. 조직과 실패 때는 null
+	record Section<T>(GitHubSectionStatus status, List<T> items, Integer count) {
+
+		Section(GitHubSectionStatus status, List<T> items) {
+			this(status, items, null);
+		}
 
 		static <T> Section<T> failed(GitHubSectionStatus status) {
 			return new Section<>(status, List.of());
@@ -176,7 +188,8 @@ public class GitHubProfileHttpClient implements GitHubProfileClient {
 		}
 	}
 
-	// 권한 오류(INSUFFICIENT_SCOPES·FORBIDDEN)는 NO_PERMISSION, 나머지 오류는 ERROR. 공개(public=true)만 남긴다
+	// 권한 오류(INSUFFICIENT_SCOPES·FORBIDDEN)는 NO_PERMISSION, 나머지 오류는 ERROR. 공개(public=true)만 세고 앞 20개를 둔다.
+	// 받은 100개 안의 공개 수를 count로 준다(100개를 넘는 프로젝트는 세지 않는다)
 	static Section<GitHubProject> parseProjects(String body, Long githubId) {
 		JsonNode root;
 		try {
@@ -200,8 +213,10 @@ public class GitHubProfileHttpClient implements GitHubProfileClient {
 			return Section.failed(GitHubSectionStatus.ERROR);
 		}
 		List<GitHubProject> projects = new ArrayList<>();
+		int publicCount = 0;
+		int seen = 0;
 		for (JsonNode node : nodes) {
-			if (projects.size() >= PROJECT_LIMIT) {
+			if (seen++ >= PROJECT_FETCH) {
 				break;
 			}
 			// 토큰 주인이 볼 수 있는 남의 비공개 프로젝트를 거른다
@@ -214,10 +229,13 @@ public class GitHubProfileHttpClient implements GitHubProfileClient {
 			if (url == null || title == null || updatedAt == null || !node.path("closed").isBoolean()) {
 				continue;
 			}
-			projects.add(new GitHubProject(title, url, text(node.path("shortDescription")),
-					node.path("closed").asBoolean(), updatedAt));
+			publicCount++;
+			if (projects.size() < PROJECT_LIMIT) {
+				projects.add(new GitHubProject(title, url, text(node.path("shortDescription")),
+						node.path("closed").asBoolean(), updatedAt));
+			}
 		}
-		return new Section<>(GitHubSectionStatus.OK, projects);
+		return new Section<>(GitHubSectionStatus.OK, projects, publicCount);
 	}
 
 	private Section<GitHubOrganization> fetchOrganizations(String githubLogin) {
@@ -239,7 +257,7 @@ public class GitHubProfileHttpClient implements GitHubProfileClient {
 		return parseOrganizations(body);
 	}
 
-	// REST 응답 배열. 주소는 login으로 만든다(응답의 url은 API 주소)
+	// REST 응답 배열. 주소는 login으로 만든다(응답의 url은 API 주소). login 오름차순(대소문자 무시)으로 준다
 	static Section<GitHubOrganization> parseOrganizations(String body) {
 		JsonNode root;
 		try {
@@ -263,6 +281,8 @@ public class GitHubProfileHttpClient implements GitHubProfileClient {
 			organizations.add(new GitHubOrganization(login, GITHUB_URL_PREFIX + login,
 					prefixed(node.path("avatar_url"), AVATAR_URL_PREFIX)));
 		}
+		organizations.sort(Comparator.comparing(GitHubOrganization::login, String.CASE_INSENSITIVE_ORDER)
+				.thenComparing(GitHubOrganization::login));
 		return new Section<>(GitHubSectionStatus.OK, organizations);
 	}
 
@@ -284,7 +304,7 @@ public class GitHubProfileHttpClient implements GitHubProfileClient {
 			}
 			JsonNode language = node.path("primaryLanguage");
 			repositories.add(new GitHubRepository(nameWithOwner, name, url, text(node.path("description")),
-					text(language.path("name")), text(language.path("color")), count(node.path("stargazerCount")),
+					text(language.path("name")), color(language.path("color")), count(node.path("stargazerCount")),
 					count(node.path("forkCount")), node.path("isFork").asBoolean(false),
 					time(node.path("pushedAt"))));
 		}
@@ -298,9 +318,15 @@ public class GitHubProfileHttpClient implements GitHubProfileClient {
 				&& "PUBLIC".equals(repository.path("visibility").asText(null));
 	}
 
-	private static boolean sameAccount(JsonNode user, Long githubId) {
+	// 확인할 수 없으면(회원 숫자 id나 응답 databaseId가 없음) 다른 계정으로 본다(fail-closed)
+	static boolean sameAccount(JsonNode user, Long githubId) {
 		JsonNode databaseId = user.path("databaseId");
-		return githubId == null || !databaseId.isIntegralNumber() || databaseId.asLong() == githubId;
+		return githubId != null && databaseId.isIntegralNumber() && databaseId.asLong() == githubId;
+	}
+
+	private static String color(JsonNode node) {
+		String value = text(node);
+		return value != null && COLOR.matcher(value).matches() ? value : null;
 	}
 
 	private static boolean hasErrorType(JsonNode errors, String type) {

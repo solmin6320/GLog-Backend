@@ -12,7 +12,8 @@ public record GitHubProfileData(
 		@JsonProperty("organizationsStatus") GitHubSectionStatus organizationsStatus,
 		@JsonProperty("organizations") List<GitHubOrganization> organizations,
 		@JsonProperty("projectsStatus") GitHubSectionStatus projectsStatus,
-		@JsonProperty("projects") List<GitHubProject> projects) {
+		@JsonProperty("projects") List<GitHubProject> projects,
+		@JsonProperty("projectCount") Integer projectCount) {
 
 	public GitHubProfileData {
 		if (repositories == null || pinnedRepositories == null || organizationsStatus == null
@@ -23,6 +24,10 @@ public record GitHubProfileData(
 		pinnedRepositories = List.copyOf(pinnedRepositories);
 		organizations = List.copyOf(organizations);
 		projects = List.copyOf(projects);
+		// 공개 Projects 수는 Projects를 불러왔을 때만 둔다
+		if (projectsStatus != GitHubSectionStatus.OK) {
+			projectCount = null;
+		}
 	}
 
 }

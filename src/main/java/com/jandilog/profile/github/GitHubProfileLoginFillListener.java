@@ -16,6 +16,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import com.jandilog.judgment.service.GrassAutoRefreshService;
 import com.jandilog.judgment.service.GrassCacheState;
 import com.jandilog.judgment.service.GrassFetchException;
+import com.jandilog.judgment.service.GrassMondayFreeze;
 import com.jandilog.member.domain.Member;
 import com.jandilog.member.domain.MemberStatus;
 import com.jandilog.member.repository.MemberRepository;
@@ -25,7 +26,8 @@ import jakarta.annotation.PreDestroy;
 
 // 로그인이 커밋되면 프로필 GitHub 정보 캐시가 없는(ABSENT) 활성 회원만 별도 스레드 하나에서 채운다 (2026-12-14 PM 결정).
 // 잔디 전체 이력 로그인 채우기와 같은 이벤트를 받는다. 같은 회원이 도는 동안 들어온 로그인은 건너뛰고,
-// 실패 뒤 10분은 부르지 않으며, 잔디 자동 갱신과 같은 시간당 예산에서 GraphQL 2번을 잡는다(모자라면 건너뜀)
+// 실패 뒤 10분은 부르지 않으며, 잔디 자동 갱신과 같은 시간당 예산에서 GraphQL 2번을 잡는다(모자라면 건너뜀).
+// 월요일 00:00~판정 시각 + 40분에는 부르지 않는다(보안 2 L-2)
 @Component
 public class GitHubProfileLoginFillListener {
 
@@ -34,13 +36,14 @@ public class GitHubProfileLoginFillListener {
 	private final GitHubProfileCacheService cacheService;
 	private final MemberRepository memberRepository;
 	private final GrassAutoRefreshService callBudget;
+	private final GrassMondayFreeze mondayFreeze;
 	private final Set<Long> running = ConcurrentHashMap.newKeySet();
 	private final ExecutorService executor;
 
 	@Autowired
 	public GitHubProfileLoginFillListener(GitHubProfileCacheService cacheService, MemberRepository memberRepository,
-			GrassAutoRefreshService callBudget) {
-		this(cacheService, memberRepository, callBudget, Executors.newSingleThreadExecutor(runnable -> {
+			GrassAutoRefreshService callBudget, GrassMondayFreeze mondayFreeze) {
+		this(cacheService, memberRepository, callBudget, mondayFreeze, Executors.newSingleThreadExecutor(runnable -> {
 			Thread thread = new Thread(runnable, "github-profile-login-fill");
 			thread.setDaemon(true);
 			return thread;
@@ -48,10 +51,11 @@ public class GitHubProfileLoginFillListener {
 	}
 
 	GitHubProfileLoginFillListener(GitHubProfileCacheService cacheService, MemberRepository memberRepository,
-			GrassAutoRefreshService callBudget, ExecutorService executor) {
+			GrassAutoRefreshService callBudget, GrassMondayFreeze mondayFreeze, ExecutorService executor) {
 		this.cacheService = cacheService;
 		this.memberRepository = memberRepository;
 		this.callBudget = callBudget;
+		this.mondayFreeze = mondayFreeze;
 		this.executor = executor;
 	}
 
@@ -62,7 +66,7 @@ public class GitHubProfileLoginFillListener {
 
 	// 채우기를 맡겼으면 true. 같은 회원이 이미 대기·실행 중이면 false
 	boolean submit(long memberId) {
-		if (!running.add(memberId)) {
+		if (mondayFreeze.active() || !running.add(memberId)) {
 			return false;
 		}
 		try {
@@ -92,6 +96,9 @@ public class GitHubProfileLoginFillListener {
 	}
 
 	private void fill(long memberId) {
+		if (mondayFreeze.active()) {
+			return;
+		}
 		// 활성 회원만. 숫자 id·아이디는 커밋된 DB 값을 쓴다
 		Member member = memberRepository.findById(memberId)
 				.filter(found -> found.getStatus() == MemberStatus.ACTIVE)

@@ -3,8 +3,11 @@
 
 extend type Profile {
     """
-    GitHub 공개 레포 · 고정 레포 · 공개 조직 · 공개 Projects.
-    캐시가 없으면 이 필드를 볼 때 본인 · 타인 상관없이 한 번 불러오고 5초까지만 기다린다(넘거나 실패하면 NOT_LOADED, 실패하면 10분 동안 다시 부르지 않음)
+    GitHub 공개 레포 · 고정 레포 · 공개 조직 · 공개 Projects. 캐시만 읽고 GitHub를 기다리지 않는다.
+    캐시가 없으면 본인 · 타인 상관없이 바로 NOT_LOADED(각 부분 NOT_LOADED, 빈 목록)로 답하고 뒤에서 한 번 채운다. 다음에 열면 보인다.
+    뒤에서 채우기는 서버 전체 동시 2개, 시간당 GitHub 호출 상한(잔디 자동 갱신과 공유) 안에서만 하고, 실패하면 그 회원은 10분 동안 다시 부르지 않는다.
+    로그인할 때도 캐시가 없으면 뒤에서 채우고, 새벽 6시에 모두 다시 불러온다. 월요일 00:00~07:40(정기 판정 시각 + 40분)에는 화면 · 로그인 채우기를 하지 않는다.
+    본인 잔디 [새로고침](refreshMyGrass)이 성공하면 본인 것도 뒤에서 다시 불러온다(응답은 기다리지 않음, 실패하면 이전 캐시 유지)
     """
     github: ProfileGitHub!
 }
@@ -19,11 +22,13 @@ type ProfileGitHub {
     repositoryCount: Int
     "고정 레포, 사용자가 정한 순서, 최대 6개. 다른 계정 · 조직의 레포도 나올 수 있다"
     pinnedRepositories: [GitHubRepository!]!
-    "공개 멤버십 조직, GitHub 응답 순서, 최대 30개. 비공개 멤버십은 나오지 않는다"
+    "공개 멤버십 조직, login 오름차순(대소문자 무시), 최대 30개. 비공개 멤버십은 나오지 않는다"
     organizations: [GitHubOrganization!]!
     organizationsStatus: GitHubSectionStatus!
     "본인 소유 공개 Projects, 최근 갱신순 최대 20개, 닫힌 프로젝트 포함"
     projects: [GitHubProject!]!
+    "본인 소유 공개 Projects 수(닫힌 것 포함). 최근 갱신순 100개 안에서 센 값이라 100개를 넘는 프로젝트는 세지 않는다. 캐시가 없거나 projectsStatus가 OK가 아니면 null"
+    projectCount: Int
     projectsStatus: GitHubSectionStatus!
 }
 
@@ -57,7 +62,7 @@ type GitHubRepository {
     "평문, GitHub 상한 그대로"
     description: String
     primaryLanguage: String
-    "언어 색 (#rrggbb)"
+    "언어 색. #rrggbb 형식일 때만 있고 아니면 null"
     languageColor: String
     stargazerCount: Int!
     forkCount: Int!
