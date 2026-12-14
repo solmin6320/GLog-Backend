@@ -2,7 +2,8 @@
 # 팀장 전용·팀원 전용은 팀을 읽어서 검사한다(비소속·비팀장 FORBIDDEN, 없는/삭제된 팀 NOT_FOUND).
 # 시스템 관리자(ADMIN)는 team·teamMembers·teamInviteCode·sentTeamInvitations·updateTeam·inviteToTeam·cancelTeamInvitation·
 # kickTeamMember·transferTeamLeadership·deleteTeam을 소속과 상관없이 모든 팀에 쓸 수 있다. 관리자도 없는/삭제된 팀은 NOT_FOUND.
-# 참가·초대 수락·거절·자진 탈퇴·내 팀 목록에는 관리자 예외가 없다
+# 참가·초대 수락·거절·자진 탈퇴·내 팀 목록에는 관리자 예외가 없다.
+# 아이디 초대는 그 팀의 팀원도 쓸 수 있고, 초대 철회는 그 초대를 보낸 본인도 쓸 수 있다 (2026-12-14 사용자 결정)
 
 extend type Query {
     "내 팀 목록 (TM-01). 참가한 순서(오래된 순). TM-01이 페이지 대신 계속 쌓는 목록이라 커서 없이 전부 준다. 비공개 팀도 본인에게는 실제 이름"
@@ -15,7 +16,7 @@ extend type Query {
     teamInviteCode(teamId: ID!): String!
     "받은 초대 목록 (TM-04). 최신순, 커서 기반 20개. 비공개 팀이어도 초대받은 당사자에게는 실제 팀 이름"
     receivedTeamInvitations("이전 페이지의 nextCursor" after: String): ReceivedTeamInvitationPage!
-    "보낸 초대 중 대기 중인 목록 (TM-06). 그 팀의 팀장과 시스템 관리자만. 최신순, 커서 기반 20개"
+    "보낸 초대 중 대기 중인 목록 (TM-06). 그 팀의 팀장과 시스템 관리자만(팀원이 보낸 초대도 들어 있다). 최신순, 커서 기반 20개"
     sentTeamInvitations(teamId: ID!, "이전 페이지의 nextCursor" after: String): SentTeamInvitationPage!
 }
 
@@ -38,12 +39,19 @@ extend type Mutation {
     """
     joinTeamByCode(code: String!): Team!
     """
-    GitHub 아이디로 초대한다 (팀장과 시스템 관리자만, TM-06). 가입한(승인된) 회원만 찾는다.
-    없는 아이디 INVITEE_NOT_FOUND, 이미 팀원 INVITEE_ALREADY_MEMBER, 대기 중인 초대가 이미 있으면 INVITATION_DUPLICATE.
-    추방한 사람도 초대할 수 있다 (초대코드 차단과 무관)
+    GitHub 아이디나 회원 id로 초대한다 (TM-06, 프로필 [팀에 초대]). 그 팀의 팀원(팀장 포함)과 시스템 관리자만, 그 밖은 FORBIDDEN.
+    githubLogin과 memberId 중 정확히 하나만 준다(둘 다 · 둘 다 없음은 INVALID_INPUT). githubLogin은 맨 앞 '@' 하나를 뗀다.
+    ACTIVE 회원만 찾는다: 없거나 ACTIVE가 아니면 INVITEE_NOT_FOUND, 이미 팀원 INVITEE_ALREADY_MEMBER,
+    대기 중인 초대가 이미 있으면 INVITATION_DUPLICATE.
+    추방한 지 1년이 안 된 회원은 그 팀 팀장과 시스템 관리자만 초대할 수 있고, 팀원이 보내면 FORBIDDEN(추방 사실은 알리지 않는다).
+    회원당 1분 10번 · 하루(KST) 50번, 넘으면 RATE_LIMITED(extensions.retryAfterSeconds)
     """
-    inviteToTeam(teamId: ID!, githubLogin: String!): SentTeamInvitation!
-    "보낸 초대를 철회한다 (팀장과 시스템 관리자만). 대기 중인 초대만"
+    inviteToTeam(teamId: ID!, githubLogin: String, memberId: ID): SentTeamInvitation!
+    """
+    보낸 초대를 철회한다. 그 팀 팀장 · 시스템 관리자, 그리고 그 초대를 보낸 본인(지금 그 팀 팀원)만, 그 밖은 FORBIDDEN.
+    대기 중인 초대만(아니면 NOT_FOUND). 철회한 초대는 지워진다.
+    초대를 보낸 팀원이 탈퇴하거나 추방되면 그 사람이 그 팀으로 보낸 대기 중 초대도 같은 방식으로 지워진다
+    """
     cancelTeamInvitation(invitationId: ID!): Boolean!
     """
     받은 초대를 수락해 바로 참가한다 (TM-04).
@@ -109,7 +117,7 @@ type ReceivedTeamInvitation {
     teamName: String!
     "그 팀의 현재 팀장. 프론트가 invitedBy로 옮기면 뺀다"
     inviter: TeamPerson!
-    "초대를 보낸 사람(팀장 또는 시스템 관리자). 보낸 사람이 저장되지 않은 예전 초대는 그 팀의 현재 팀장"
+    "초대를 보낸 사람(그 팀의 팀원 · 팀장 또는 시스템 관리자). 보낸 사람이 저장되지 않은 예전 초대는 그 팀의 현재 팀장"
     invitedBy: TeamPerson!
     createdAt: String!
 }
@@ -117,7 +125,7 @@ type ReceivedTeamInvitation {
 type SentTeamInvitation {
     id: ID!
     invitee: TeamPerson!
-    "초대를 보낸 사람(팀장 또는 시스템 관리자). 보낸 사람이 저장되지 않은 예전 초대는 그 팀의 현재 팀장"
+    "초대를 보낸 사람(그 팀의 팀원 · 팀장 또는 시스템 관리자). 보낸 사람이 저장되지 않은 예전 초대는 그 팀의 현재 팀장"
     invitedBy: TeamPerson!
     createdAt: String!
 }

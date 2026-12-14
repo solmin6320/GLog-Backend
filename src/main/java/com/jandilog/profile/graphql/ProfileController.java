@@ -21,6 +21,8 @@ import com.jandilog.profile.dto.ProfileWarning;
 import com.jandilog.profile.service.ProfileJudgmentHistoryService;
 import com.jandilog.profile.service.ProfileService;
 import com.jandilog.profile.service.ProfileTeamWarningService;
+import com.jandilog.team.dto.ProfileInviteOptionResponse;
+import com.jandilog.team.service.TeamInviteOptionService;
 
 // 프로필 조회 (PR-01, 기능명세서 8장). 사진은 GitHub 프로필 사진만 쓴다(로그인 때 갱신, 업로드 없음).
 // 잔디 · 경고 · 팀별 경고 · 활동 수 · 판정 이력 · 소속 팀은 요청한 필드만 계산하도록 SchemaMapping으로 나눴다
@@ -30,12 +32,14 @@ public class ProfileController {
 	private final ProfileService profileService;
 	private final ProfileJudgmentHistoryService judgmentHistoryService;
 	private final ProfileTeamWarningService teamWarningService;
+	private final TeamInviteOptionService inviteOptionService;
 
 	public ProfileController(ProfileService profileService, ProfileJudgmentHistoryService judgmentHistoryService,
-			ProfileTeamWarningService teamWarningService) {
+			ProfileTeamWarningService teamWarningService, TeamInviteOptionService inviteOptionService) {
 		this.profileService = profileService;
 		this.judgmentHistoryService = judgmentHistoryService;
 		this.teamWarningService = teamWarningService;
+		this.inviteOptionService = inviteOptionService;
 	}
 
 	@QueryMapping
@@ -77,6 +81,13 @@ public class ProfileController {
 	@SchemaMapping(typeName = "Profile", field = "judgmentHistory")
 	public CursorPage<ProfileJudgmentWeek> judgmentHistory(ProfileView profile, @Argument String after) {
 		return judgmentHistoryService.history(profile.id(), after);
+	}
+
+	// 남의 프로필에서 내 팀마다의 초대 상태. 내 프로필이면 null
+	@SchemaMapping(typeName = "Profile", field = "inviteOptions")
+	public List<ProfileInviteOptionResponse> inviteOptions(ProfileView profile,
+			@AuthenticationPrincipal AuthenticatedMember viewer) {
+		return inviteOptionService.options(viewer.id(), profile.id());
 	}
 
 	@SchemaMapping(typeName = "Profile", field = "teams")

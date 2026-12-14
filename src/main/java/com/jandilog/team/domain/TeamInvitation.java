@@ -79,7 +79,7 @@ public class TeamInvitation {
 		return inviteeId;
 	}
 
-	// 보낸 팀장 또는 시스템 관리자. V7 전에 만든 초대는 null
+	// 보낸 팀원·팀장 또는 시스템 관리자. V7 전에 만든 초대는 null
 	public Long getInvitedBy() {
 		return invitedBy;
 	}

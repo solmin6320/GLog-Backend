@@ -1,6 +1,7 @@
 package com.jandilog.team.repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -70,6 +71,24 @@ public interface TeamInvitationRepository extends JpaRepository<TeamInvitation, 
 			  and i.status = com.jandilog.team.domain.InvitationStatus.PENDING
 			""")
 	int deletePending(@Param("teamId") long teamId, @Param("inviteeId") long inviteeId);
+
+	// 보낸 사람이 팀을 떠날 때(탈퇴·추방) 그 사람이 그 팀으로 보낸 대기 중 초대를 지운다(철회와 같은 처리, 2026-12-14). 팀 행 잠금 안에서 부른다
+	@Modifying(flushAutomatically = true)
+	@Query("""
+			delete from TeamInvitation i
+			where i.teamId = :teamId and i.invitedBy = :senderId
+			  and i.status = com.jandilog.team.domain.InvitationStatus.PENDING
+			""")
+	int deletePendingSentBy(@Param("teamId") long teamId, @Param("senderId") long senderId);
+
+	// 프로필 [팀에 초대]: 여러 팀이 이 회원에게 보낸 대기 중 초대
+	@Query("""
+			select i from TeamInvitation i
+			where i.inviteeId = :inviteeId and i.teamId in :teamIds
+			  and i.status = com.jandilog.team.domain.InvitationStatus.PENDING
+			""")
+	List<TeamInvitation> findPendingTo(@Param("inviteeId") long inviteeId,
+			@Param("teamIds") Collection<Long> teamIds);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select i from TeamInvitation i where i.id = :id")

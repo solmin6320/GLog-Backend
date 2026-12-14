@@ -59,11 +59,15 @@ public final class InputRules {
 		if (keyword == null) {
 			return "%";
 		}
-		String escaped = keyword.toLowerCase(Locale.ROOT)
+		return "%" + likeEscape(keyword) + "%";
+	}
+
+	// 소문자로 맞추고 LIKE 와일드카드(%, _)와 이스케이프 문자 '!'를 글자 그대로 찾게 바꾼다. 역슬래시는 ESCAPE '!'에서 보통 글자다
+	public static String likeEscape(String value) {
+		return value.toLowerCase(Locale.ROOT)
 				.replace("!", "!!")
 				.replace("%", "!%")
 				.replace("_", "!_");
-		return "%" + escaped + "%";
 	}
 
 	// 빈 칸으로 보는 글자인가: 공백류(유니코드 공백 포함), 제로폭 문자(U+200B~U+200D, U+2060, U+FEFF), 소프트 하이픈 (S1-01),

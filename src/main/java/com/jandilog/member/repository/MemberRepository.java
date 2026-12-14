@@ -1,8 +1,10 @@
 package com.jandilog.member.repository;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -21,6 +23,21 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
 
 	// 권한 확인용 존재 검사. 회원을 엔티티로 읽지 않아 영속성 컨텍스트에 남지 않는다
 	boolean existsByIdAndStatusAndRole(long id, MemberStatus status, MemberRole role);
+
+	// 회원 검색 (기능명세서 8장). 닉네임·아이디 부분 일치, 정확히 같음 → 앞부분 같음 → 그 밖, 같은 순위는 아이디 오름차순.
+	// 인자는 모두 소문자이고 패턴의 이스케이프 문자는 '!'
+	@Query("""
+			select m from Member m
+			where m.status = :status
+			  and (lower(m.nickname) like :contains escape '!' or lower(m.githubLogin) like :contains escape '!')
+			order by case
+			    when lower(m.nickname) = :exact or lower(m.githubLogin) = :exact then 0
+			    when lower(m.nickname) like :prefix escape '!' or lower(m.githubLogin) like :prefix escape '!' then 1
+			    else 2 end asc,
+			  lower(m.githubLogin) asc, m.id asc
+			""")
+	List<Member> search(@Param("status") MemberStatus status, @Param("exact") String exact,
+			@Param("prefix") String prefix, @Param("contains") String contains, Pageable pageable);
 
 	// 상태가 status이고 역할이 from일 때만 역할을 바꾼다. 관리자 둘이 동시에 지정해도 한 번만 적용된다
 	@Modifying(clearAutomatically = true, flushAutomatically = true)

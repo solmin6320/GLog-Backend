@@ -137,11 +137,14 @@ jandilog:
     post-delete: ${WRITE_LIMIT_POST_DELETE:30}
     comment-update: ${WRITE_LIMIT_COMMENT_UPDATE:30}
     comment-delete: ${WRITE_LIMIT_COMMENT_DELETE:30}
+    # 아이디 초대 1분 상한 (2026-12-14 사용자 결정)
+    team-invite: ${WRITE_LIMIT_TEAM_INVITE:10}
     # 하루(KST 자정 기준) 상한, 1분 상한과 둘 다 통과해야 쓴다 (2026-12-13 사용자 결정, P-01)
     daily:
       chat-message: ${WRITE_LIMIT_DAILY_CHAT_MESSAGE:1000}
       post-create: ${WRITE_LIMIT_DAILY_POST_CREATE:50}
       comment-create: ${WRITE_LIMIT_DAILY_COMMENT_CREATE:300}
+      team-invite: ${WRITE_LIMIT_DAILY_TEAM_INVITE:50}
     # GitHub 웹훅 레포 연결 하나당 1분 상한. 서명이 맞는 요청만 세고 넘으면 429 (2026-12-13 사용자 결정, P-02)
     github-webhook: ${WRITE_LIMIT_GITHUB_WEBHOOK:60}
 
