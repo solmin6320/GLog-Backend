@@ -26,6 +26,7 @@ import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.common.pagination.CursorPage;
 import com.jandilog.member.domain.MemberRole;
 import com.jandilog.member.domain.MemberStatus;
+import com.jandilog.notification.domain.Notification;
 import com.jandilog.post.domain.Post;
 import com.jandilog.post.domain.PostType;
 import com.jandilog.post.dto.CreatePostInput;
@@ -110,6 +111,8 @@ public abstract class TeamIntegrationTest extends AuthIntegrationTest {
 		}
 		if (!members.isEmpty()) {
 			mongo.remove(Query.query(Criteria.where("authorId").in(members)), Post.class);
+			// 팀장 변경 알림(TEAM_LEADER_ASSIGNED) 등 이 테스트 회원의 알림
+			mongo.remove(Query.query(Criteria.where("memberId").in(members)), Notification.class);
 		}
 		String m = members.isEmpty() ? "-1" : in(members);
 		String t = uniqueTeams.isEmpty() ? "-1" : in(uniqueTeams);
