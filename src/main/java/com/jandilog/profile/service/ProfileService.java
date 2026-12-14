@@ -125,28 +125,49 @@ public class ProfileService {
 		fillIfMine(profile);
 		long memberId = profile.id();
 		try {
-			if (grassFetchFailures.lastFailure(memberId, profile.githubLogin())
-					.filter(reason -> reason == HoldReason.IDENTITY_MISMATCH)
-					.isPresent()) {
+			if (identityMismatch(memberId, profile.githubLogin())) {
 				return ProfileGrassStatus.IDENTITY_MISMATCH;
 			}
 			Optional<GrassSnapshot> twoWeeks = grassCacheService.findLatest(memberId);
 			grassAutoRefreshService.offer(memberId, twoWeeks);
 			Optional<GrassSnapshot> history = grassHistoryCacheService.find(memberId);
-			if (twoWeeks.isEmpty() && history.isEmpty()) {
-				return ProfileGrassStatus.NOT_LOADED;
-			}
-			LocalDate today = LocalDate.now(clock.withZone(KST));
-			int contributions = twoWeeks.map(GrassSnapshot::totalContributions)
-					.orElseGet(() -> recentContributions(history.get(), GrassCacheService.defaultFrom(today)));
-			return contributions == 0 && thisWeekRecordCount(memberId, today) > 0
-					? ProfileGrassStatus.CONTRIBUTIONS_HIDDEN
-					: ProfileGrassStatus.OK;
+			return grassState(false, memberId, twoWeeks, history).status();
 		}
 		catch (DataAccessException e) {
 			log.warn("프로필 잔디 상태를 읽지 못했어요 memberId={} type={}", memberId, e.getClass().getSimpleName());
 			return ProfileGrassStatus.NOT_LOADED;
 		}
+	}
+
+	// 잔디 상태와 비공개 기여 의심(E-39) 여부. 캐시는 부른 쪽이 읽어 넘기고 여기서는 GitHub를 부르지 않는다.
+	// contributionsHidden은 상태 우선순위와 상관없이 E-39 조건만 본다(캐시가 둘 다 없으면 false)
+	public GrassState grassState(long memberId, String githubLogin, Optional<GrassSnapshot> twoWeeks,
+			Optional<GrassSnapshot> history) {
+		return grassState(identityMismatch(memberId, githubLogin), memberId, twoWeeks, history);
+	}
+
+	private boolean identityMismatch(long memberId, String githubLogin) {
+		return grassFetchFailures.lastFailure(memberId, githubLogin)
+				.filter(reason -> reason == HoldReason.IDENTITY_MISMATCH)
+				.isPresent();
+	}
+
+	private GrassState grassState(boolean identityMismatch, long memberId, Optional<GrassSnapshot> twoWeeks,
+			Optional<GrassSnapshot> history) {
+		if (twoWeeks.isEmpty() && history.isEmpty()) {
+			return new GrassState(
+					identityMismatch ? ProfileGrassStatus.IDENTITY_MISMATCH : ProfileGrassStatus.NOT_LOADED, false);
+		}
+		LocalDate today = LocalDate.now(clock.withZone(KST));
+		int contributions = twoWeeks.map(GrassSnapshot::totalContributions)
+				.orElseGet(() -> recentContributions(history.get(), GrassCacheService.defaultFrom(today)));
+		boolean hidden = contributions == 0 && thisWeekRecordCount(memberId, today) > 0;
+		ProfileGrassStatus status = identityMismatch ? ProfileGrassStatus.IDENTITY_MISMATCH
+				: hidden ? ProfileGrassStatus.CONTRIBUTIONS_HIDDEN : ProfileGrassStatus.OK;
+		return new GrassState(status, hidden);
+	}
+
+	public record GrassState(ProfileGrassStatus status, boolean contributionsHidden) {
 	}
 
 	// 2주 캐시가 없을 때 전체 이력에서 같은 구간(지난 주 월요일~)의 기여 합

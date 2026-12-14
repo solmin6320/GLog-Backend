@@ -49,7 +49,10 @@ public class MongoIndexInitializer implements ApplicationRunner {
 		ensure(Comment.class, List.of(
 				new Index().on("postId", Sort.Direction.ASC).on("createdAt", Sort.Direction.ASC)
 						.named("comments_postId_createdAt"),
-				new Index().on("authorId", Sort.Direction.ASC).named("comments_authorId")));
+				new Index().on("authorId", Sort.Direction.ASC).named("comments_authorId"),
+				// 활동 내역 그래프의 날짜별 댓글 수
+				new Index().on("authorId", Sort.Direction.ASC).on("createdAt", Sort.Direction.ASC)
+						.named("comments_authorId_createdAt")));
 	}
 
 	// 인덱스 하나가 실패해도 나머지는 계속 만들고, 앱 기동은 막지 않는다
