@@ -41,6 +41,8 @@ services:
       - "443:443/udp"
     environment:
       DOMAIN: ${DOMAIN:?deploy/.env에 DOMAIN이 필요해요}
+      # 빈도 제한 429에 붙이는 CORS 허용 출처. 앱과 같은 값을 쓴다
+      WEB_BASE_URL: ${WEB_BASE_URL:?deploy/.env에 WEB_BASE_URL이 필요해요}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       # 발급한 인증서를 재시작 뒤에도 쓴다
