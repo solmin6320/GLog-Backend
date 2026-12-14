@@ -71,7 +71,8 @@ public class TeamInvitationService {
 		this.clock = clock;
 	}
 
-	// GitHub 아이디로 초대한다
+	// GitHub 아이디로 초대한다. 같은 클래스 안 호출이라 여기에도 트랜잭션을 건다
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public SentInvitationResponse invite(long actorId, long teamId, String rawLogin) {
 		return invite(actorId, teamId, rawLogin, null);
 	}
