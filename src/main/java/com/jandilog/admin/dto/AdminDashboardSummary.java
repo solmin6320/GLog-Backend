@@ -4,7 +4,6 @@ package com.jandilog.admin.dto;
 // judgedWeekStart: "이번 주 미달"이 가리키는 판정 주(직전 주 월요일, 이번 월요일 판정의 대상)
 public record AdminDashboardSummary(
 		String judgedWeekStart,
-		int pendingMembers,
 		int failedMembers,
 		int penaltyTargets,
 		int pendingExemptions) {

@@ -143,7 +143,6 @@ enum AdminHoldReason {
 type AdminDashboardSummary {
     "이번 주 미달이 세는 판정 주 월요일 (직전 주)"
     judgedWeekStart: String!
-    pendingMembers: Int!
     "judgedWeekStart의 미달 판정 수"
     failedMembers: Int!
     penaltyTargets: Int!

@@ -65,14 +65,12 @@ public class AdminDashboardService {
 		return JudgmentWeek.thisMonday(clock).minusWeeks(1);
 	}
 
-	// 승인 대기 / 이번 주 미달 / 벌칙 대상 / 면제 요청 대기 (AD-01 ⑤). 메뉴 배지와 같은 값이다.
-	// 가입 승인제 폐지로 승인 대기 수는 항상 0이다. 필드 삭제는 프론트 확인 뒤 정한다
+	// 이번 주 미달 / 벌칙 대상 / 면제 요청 대기 (AD-01 ⑤). 메뉴 배지와 같은 값이다
 	@Transactional(readOnly = true)
 	public AdminDashboardSummary summary() {
 		LocalDate week = judgedWeekStart();
 		return new AdminDashboardSummary(
 				week.toString(),
-				0,
 				(int) judgmentQueryRepository.countByWeekAndStatus(week, JudgmentStatus.FAIL),
 				penaltyTargetService.findTargets().size(),
 				(int) exemptionRepository.countByStatus(PersonalExemptionStatus.PENDING));
