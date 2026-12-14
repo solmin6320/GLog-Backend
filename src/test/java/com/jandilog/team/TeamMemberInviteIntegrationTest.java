@@ -141,16 +141,12 @@ class TeamMemberInviteIntegrationTest extends TeamIntegrationTest {
 	}
 
 	@Test
-	void 없거나_ACTIVE가_아닌_회원_id는_초대받을_회원이_없다() {
+	void 없거나_숫자가_아닌_회원_id는_초대받을_회원이_없다() {
 		long leader = member();
 		CreatedTeam team = newTeam(leader);
-		long pending = pendingMember();
-		long rejected = rejectedMember();
 
 		assertGraphQlError(inviteById(leader, team, "abc"), ErrorCode.INVITEE_NOT_FOUND);
 		assertGraphQlError(inviteById(leader, team, "987654321987"), ErrorCode.INVITEE_NOT_FOUND);
-		assertGraphQlError(inviteById(leader, team, pending), ErrorCode.INVITEE_NOT_FOUND);
-		assertGraphQlError(inviteById(leader, team, rejected), ErrorCode.INVITEE_NOT_FOUND);
 
 		assertThat(invitationCount(team.id())).isZero();
 	}

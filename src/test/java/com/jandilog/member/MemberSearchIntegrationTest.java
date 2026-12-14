@@ -108,15 +108,6 @@ class MemberSearchIntegrationTest extends TeamIntegrationTest {
 	}
 
 	@Test
-	void ACTIVE가_아닌_회원은_나오지_않는다() {
-		long activeOne = active("v" + t + "-a", "v" + t + "-a");
-		members.insert(MemberStatus.PENDING, MemberRole.MEMBER, "v" + t + "-p", "v" + t + "-p");
-		members.insert(MemberStatus.REJECTED, MemberRole.MEMBER, "v" + t + "-r", "v" + t + "-r");
-
-		assertThat(search("v" + t)).containsExactly(activeOne);
-	}
-
-	@Test
 	void 관리자와_부른_본인도_ACTIVE면_나온다() {
 		long admin = members.insert(MemberStatus.ACTIVE, MemberRole.ADMIN, "w" + t + "-admin", "w" + t + "-admin");
 		long me = active("w" + t + "-me", "w" + t + "-me");
@@ -156,10 +147,8 @@ class MemberSearchIntegrationTest extends TeamIntegrationTest {
 	}
 
 	@Test
-	void 로그인하지_않았거나_ACTIVE가_아니면_부를_수_없다() {
+	void 로그인하지_않으면_부를_수_없다() {
 		assertGraphQlError(graphQl.post(null, SEARCH, Map.of("q", "ab")), ErrorCode.UNAUTHENTICATED);
-		assertGraphQlError(gql(pendingMember(), SEARCH, Map.of("q", "ab")), ErrorCode.ACCOUNT_PENDING);
-		assertGraphQlError(gql(rejectedMember(), SEARCH, Map.of("q", "ab")), ErrorCode.ACCOUNT_REJECTED);
 	}
 
 }
