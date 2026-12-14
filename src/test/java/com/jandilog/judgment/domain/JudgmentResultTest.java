@@ -50,7 +50,8 @@ class JudgmentResultTest {
 		assertThat(JudgmentStatus.values()).extracting(Enum::name)
 				.containsExactly("PASS", "FAIL", "EXEMPT", "EXCLUDED", "HOLD");
 		assertThat(SkipReason.values()).extracting(Enum::name)
-				.containsExactly("NO_TEAM", "FIRST_WEEK", "EXEMPTION_PERIOD", "PERSONAL_EXEMPTION", "LOOKUP_EXPIRED");
+				.containsExactly("NO_TEAM", "FIRST_WEEK", "EXEMPTION_PERIOD", "PERSONAL_EXEMPTION", "LOOKUP_EXPIRED",
+						"SUSPENDED");
 		assertThat(HoldReason.values()).extracting(Enum::name).containsExactly("API_ERROR", "IDENTITY_MISMATCH");
 	}
 

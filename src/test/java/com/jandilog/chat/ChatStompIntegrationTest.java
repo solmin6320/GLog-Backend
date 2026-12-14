@@ -42,6 +42,8 @@ import com.jandilog.chat.dto.ChatMessageView;
 import com.jandilog.chat.realtime.ChatRealtimePublisher;
 import com.jandilog.chat.realtime.ChatSessionRegistry;
 import com.jandilog.chat.support.ChatIntegrationTest;
+import com.jandilog.member.domain.MemberStatus;
+import com.jandilog.member.service.MemberAdminService;
 import com.jandilog.testsupport.auth.TestTokens;
 
 // 팀 채팅 STOMP 웹소켓: CONNECT 인증, 구독 권한, 실시간 전달, 팀 탈퇴·추방·삭제 때 세션 종료 (기능명세서 12장, DB명세서 4-7)
@@ -58,6 +60,8 @@ class ChatStompIntegrationTest extends ChatIntegrationTest {
 	private ChatSessionRegistry sessionRegistry;
 	@Autowired
 	private ChatRealtimePublisher publisher;
+	@Autowired
+	private MemberAdminService memberAdminService;
 
 	private final List<Client> clients = new CopyOnWriteArrayList<>();
 	private final List<RawClient> rawClients = new CopyOnWriteArrayList<>();
@@ -518,6 +522,53 @@ class ChatStompIntegrationTest extends ChatIntegrationTest {
 		leaveService.delete(leader, team.id());
 		assertThat(leaderClient.awaitClosed()).isTrue();
 		assertThat(rejoined.awaitClosed()).isTrue();
+	}
+
+	// ----- 이용 정지 (기능명세서 9장 '회원 관리') -----
+
+	@Test
+	void 이용_정지되면_그_회원의_모든_웹소켓_세션이_1008로_닫히고_다시_연결할_수_없다() {
+		long admin = adminMember();
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		long suspended = joinedMember(team);
+		long stays = joinedMember(team);
+		RawClient first = rawConnected(suspended);
+		RawClient second = rawConnected(suspended);
+		Client staysClient = connected(stays);
+
+		memberAdminService.suspend(admin, Long.toString(suspended), "정지");
+
+		await().atMost(WAIT).until(() -> first.closed && second.closed);
+		assertThat(first.closeStatus.getCode()).isEqualTo(CloseStatus.POLICY_VIOLATION.getCode());
+		assertThat(second.closeStatus.getCode()).isEqualTo(CloseStatus.POLICY_VIOLATION.getCode());
+		assertThat(staysClient.session.isConnected()).isTrue();
+		assertThat(connect(bearerFor(suspended)).awaitConnectFailedOrClosed()).isTrue();
+
+		memberAdminService.unsuspend(admin, Long.toString(suspended));
+		assertThat(connected(suspended).session.isConnected()).isTrue();
+	}
+
+	@Test
+	void 정지된_회원의_남은_세션은_채널_팀_개인_알림_구독이_모두_거부된다() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		long general = defaultChannel(leader, team);
+		long target = joinedMember(team);
+		String[] destinations = {ChatRealtimePublisher.channelTopic(general),
+				ChatRealtimePublisher.teamChannelsTopic(team.id()), "/user/queue/notifications"};
+
+		for (String destination : destinations) {
+			members.setStatus(target, MemberStatus.ACTIVE);
+			RawClient client = rawConnected(target);
+			// 정지 이벤트 없이 상태만 바꿔 정지와 구독이 엇갈린 경우를 만든다
+			members.setStatus(target, MemberStatus.SUSPENDED);
+
+			client.send("SUBSCRIBE\nid:s1\ndestination:" + destination + "\n\n\0");
+
+			client.awaitClosed();
+		}
+		members.setStatus(target, MemberStatus.ACTIVE);
 	}
 
 	// ----- 도우미 -----

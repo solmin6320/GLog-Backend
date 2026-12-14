@@ -67,22 +67,24 @@ class ApprovalRemovalSchemaIntegrationTest extends AuthIntegrationTest {
 	}
 
 	@Test
-	void 스키마에_승인_필드와_타입이_없고_회원_상태는_ACTIVE뿐이다() {
+	void 스키마에_승인_필드와_타입이_없고_회원_상태는_ACTIVE와_SUSPENDED다() {
 		GraphQLSchema schema = graphQlSource.schema();
 
-		assertThat(schema.getQueryType().getFieldDefinition("adminMembers")).isNull();
+		// adminMembers는 회원 관리 명단으로 다시 생겼다(V10). 승인 목록의 totalCount는 없다
+		assertThat(schema.getQueryType().getFieldDefinition("adminMembers").getArguments())
+				.extracting(argument -> argument.getName()).containsExactly("query", "status", "after");
+		assertThat(((GraphQLObjectType) schema.getType("AdminMemberPage")).getFieldDefinition("totalCount")).isNull();
 		for (String name : new String[] {"approveMember", "rejectMember", "revertMemberToPending"}) {
 			assertThat(schema.getMutationType().getFieldDefinition(name)).as(name).isNull();
 		}
 		assertThat(schema.getMutationType().getFieldDefinition("promoteMemberToAdmin")).isNotNull();
 		assertThat(schema.getType("MemberApprovalFilter")).isNull();
-		assertThat(schema.getType("AdminMemberPage")).isNull();
 		assertThat(schema.getType("AdminMember")).isNotNull();
 		GraphQLObjectType summary = (GraphQLObjectType) schema.getType("AdminDashboardSummary");
 		assertThat(summary.getFieldDefinition("pendingMembers")).isNull();
 		assertThat(summary.getFieldDefinition("pendingExemptions")).isNotNull();
 		GraphQLEnumType status = (GraphQLEnumType) schema.getType("MemberStatus");
-		assertThat(status.getValues()).extracting(GraphQLEnumValueDefinition::getName).containsExactly("ACTIVE");
+		assertThat(status.getValues()).extracting(GraphQLEnumValueDefinition::getName).containsExactly("ACTIVE", "SUSPENDED");
 	}
 
 	@Test
