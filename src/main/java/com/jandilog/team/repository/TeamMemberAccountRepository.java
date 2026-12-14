@@ -1,6 +1,7 @@
 package com.jandilog.team.repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -21,6 +22,14 @@ public interface TeamMemberAccountRepository extends Repository<Member, Long> {
 
 	// 회원 id로 초대할 때. 그 상태의 회원만
 	Optional<Member> findByIdAndStatus(long id, MemberStatus status);
+
+	// 회원 행을 FOR SHARE로 잠그고 최신 상태를 읽는다. 팀장으로 올릴 사람이 동시에 정지되지 않게 한다 (팀 행 잠금 뒤에 부른다)
+	@Query(nativeQuery = true, value = "select status from member where id = :id for share")
+	Optional<String> findStatusForShare(@Param("id") long id);
+
+	// 그 회원들 중 지금 ACTIVE인 수. 잠근 뒤에 불러 최신 커밋 값을 읽는다
+	@Query(nativeQuery = true, value = "select count(*) from member where id in (:ids) and status = 'ACTIVE'")
+	long countActive(@Param("ids") Collection<Long> ids);
 
 	// 처음 팀에 참가한 시각은 계정 생애 최초 1회만 기록한다. 이미 있으면 바꾸지 않는다 (DB명세서 1-1)
 	@Modifying(flushAutomatically = true)

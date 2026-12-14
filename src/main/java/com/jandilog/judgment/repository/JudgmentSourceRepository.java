@@ -2,6 +2,7 @@ package com.jandilog.judgment.repository;
 
 import java.sql.Date;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -95,6 +96,32 @@ public class JudgmentSourceRepository {
 		return count.longValue() > 0;
 	}
 
+	// 그 주(월 00:00~일 23:59:59)에 하루라도 이용 정지 상태였는가. 주가 끝나기 전에 정지됐고 주가 시작된 뒤에 풀렸거나 아직 정지 중
+	public boolean wasSuspendedDuringWeek(long memberId, LocalDate weekStart) {
+		return !findSuspendedDuringWeek(List.of(memberId), weekStart).isEmpty();
+	}
+
+	// 회원들 중 그 주에 하루라도 이용 정지 상태였던 회원 id
+	public Set<Long> findSuspendedDuringWeek(Collection<Long> memberIds, LocalDate weekStart) {
+		if (memberIds.isEmpty()) {
+			return Set.of();
+		}
+		List<?> rows = em.createNativeQuery("""
+				select distinct member_id from member_suspension
+				where member_id in (:memberIds) and suspended_at < :weekEnd
+				  and (released_at is null or released_at > :weekStart)
+				""")
+				.setParameter("memberIds", memberIds)
+				.setParameter("weekStart", JudgmentWeek.start(weekStart))
+				.setParameter("weekEnd", JudgmentWeek.endExclusive(weekStart))
+				.getResultList();
+		Set<Long> suspended = new LinkedHashSet<>();
+		for (Object row : rows) {
+			suspended.add(((Number) row).longValue());
+		}
+		return suspended;
+	}
+
 	// 판정·잔디 갱신 대상인 승인된 회원
 	public List<MemberRef> findActiveMembers() {
 		List<?> rows = em
@@ -107,11 +134,12 @@ public class JudgmentSourceRepository {
 				.toList();
 	}
 
-	// 그 주에 하루라도 팀에 속했던 승인 회원 중 그 주 판정 행이 없는 회원 (Q-16, 대상 기준은 Q-04)
+	// 그 주에 하루라도 팀에 속했던 회원 중 그 주 판정 행이 없는 회원 (Q-16, 대상 기준은 Q-04).
+	// 지금 정지된 회원도 넣는다: 정지 주는 제외(SUSPENDED)로 남기고, 정지 전 주는 그대로 판정한다 (기능명세서 9장 '회원 관리')
 	public List<MemberRef> findTeamMembersWithoutJudgment(LocalDate weekStart) {
 		List<?> rows = em.createNativeQuery("""
 				select m.id, m.github_login, m.github_id from member m
-				where m.status = 'ACTIVE'
+				where m.status in ('ACTIVE', 'SUSPENDED')
 				  and exists (select 1 from team_member tm
 				              where tm.member_id = m.id and tm.joined_at < :weekEnd
 				                and (tm.left_at is null or tm.left_at > :weekStart))

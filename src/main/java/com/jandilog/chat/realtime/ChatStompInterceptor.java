@@ -22,7 +22,7 @@ import com.jandilog.member.domain.MemberStatus;
 import com.jandilog.member.repository.MemberRepository;
 
 
-// STOMP 인바운드 검사. 토큰 만료는 JWT 검증과 같은 시스템 시각으로 본다. CONNECT는 Authorization: Bearer <JWT>와 ACTIVE 회원, SUBSCRIBE는 지금 그 팀의 팀원·본인만.
+// STOMP 인바운드 검사. 토큰 만료는 JWT 검증과 같은 시스템 시각으로 본다. CONNECT는 Authorization: Bearer <JWT>와 ACTIVE 회원, SUBSCRIBE는 ACTIVE 회원이고 지금 그 팀의 팀원·본인만.
 // 받는 명령은 CONNECT·STOMP·SUBSCRIBE·UNSUBSCRIBE·DISCONNECT·하트비트뿐이다. SEND·MESSAGE 등은 거부한다(보내기는 GraphQL, C-01).
 // 세션당 구독은 상한까지, 같은 목적지·같은 구독 id는 두 번 받지 않는다 (S2-C01, C-03). 거부하면 ERROR 프레임을 보내고 세션을 닫는다
 @Component
@@ -117,7 +117,8 @@ public class ChatStompInterceptor implements ChannelInterceptor {
 			throw denied();
 		}
 		long memberId = principal.memberId();
-		boolean allowed = notifications
+		// 채널·팀 구독 검사는 회원이 ACTIVE인지도 함께 본다. 정지 뒤 새 구독은 받지 않는다 (기능명세서 9장 '회원 관리')
+		boolean allowed = (notifications && memberRepository.existsByIdAndStatus(memberId, MemberStatus.ACTIVE))
 				|| (channelTopic.matches() && access.isCurrentChannelMember(Long.parseLong(channelTopic.group(1)), memberId))
 				|| (teamTopic.matches() && access.isCurrentMember(Long.parseLong(teamTopic.group(1)), memberId));
 		if (!allowed) {

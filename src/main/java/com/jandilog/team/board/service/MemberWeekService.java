@@ -84,7 +84,8 @@ public class MemberWeekService {
 		Map<Long, Map<LocalDate, Integer>> records = recordsByMember(memberIds, weekStart);
 		Set<Long> exempted = repository.findMembersWithApprovedExemption(memberIds, weekStart);
 		boolean exemptionPeriod = sourceRepository.isExemptionPeriod(weekStart);
-		return new WeekData(judgments, storedDays, records, exempted, exemptionPeriod);
+		Set<Long> suspended = sourceRepository.findSuspendedDuringWeek(memberIds, weekStart);
+		return new WeekData(judgments, storedDays, records, exempted, exemptionPeriod, suspended);
 	}
 
 	// 확정된 통과·미달 주는 확정 결과. 아니면 null
@@ -100,22 +101,22 @@ public class MemberWeekService {
 		MemberWeek live = MemberWeekCalculator.live(weekStart, snapshot,
 				data.records().getOrDefault(memberId, Map.of()));
 		TeamBoardStatus fixed = fixedStatus(subject, data.judgments().get(memberId), weekStart, data.exemptionPeriod(),
-				data.exempted().contains(memberId));
+				data.exempted().contains(memberId), data.suspended().contains(memberId));
 		return fixed == null ? live : live.withStatus(fixed);
 	}
 
 	private record WeekData(Map<Long, WeeklyJudgment> judgments, Map<Long, List<JudgmentDay>> storedDays,
-			Map<Long, Map<LocalDate, Integer>> records, Set<Long> exempted, boolean exemptionPeriod) {
+			Map<Long, Map<LocalDate, Integer>> records, Set<Long> exempted, boolean exemptionPeriod, Set<Long> suspended) {
 	}
 
-	// 확정 결과가 있으면 그것, 없으면 판정 제외·면제 주인지(첫 참가 주·면제 기간·개인 면제)를 본다. 아니면 null
+	// 확정 결과가 있으면 그것, 없으면 판정 제외·면제 주인지(이용 정지·첫 참가 주·면제 기간·개인 면제)를 본다. 아니면 null
 	private TeamBoardStatus fixedStatus(Subject subject, WeeklyJudgment judgment, LocalDate weekStart,
-			boolean exemptionPeriod, boolean personalExemption) {
+			boolean exemptionPeriod, boolean personalExemption, boolean suspended) {
 		if (judgment != null) {
 			return MemberWeekCalculator.statusOf(judgment.getStatus());
 		}
 		JudgmentInput input = new JudgmentInput(weekStart, subject.teamIds(), subject.firstTeamJoinedAt(),
-				exemptionPeriod, personalExemption, null, Map.of());
+				exemptionPeriod, personalExemption, null, Map.of(), suspended);
 		return JudgmentCalculator.skipReason(input) == null ? null : TeamBoardStatus.EXCLUDED;
 	}
 

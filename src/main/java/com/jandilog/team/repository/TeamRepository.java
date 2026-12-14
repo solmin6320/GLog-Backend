@@ -35,6 +35,10 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
 
 	List<Team> findByIdIn(Collection<Long> ids);
 
+	// 그 회원이 팀장인 삭제되지 않은 팀 id, 오름차순 (이용 정지 때 팀 행을 이 순서로 잠근다)
+	@Query("select t.id from Team t where t.leaderId = :memberId and t.deletedAt is null order by t.id")
+	List<Long> findAliveIdsByLeaderId(@Param("memberId") long memberId);
+
 	// 공개이고 삭제되지 않은 팀의 이름. 글에 붙는 팀 이름표용 (비공개·삭제된 팀은 빠진다)
 	@Query("select t from Team t where t.id in :ids and t.deletedAt is null and t.publicTeam = true")
 	List<Team> findPublicAlive(@Param("ids") Collection<Long> ids);

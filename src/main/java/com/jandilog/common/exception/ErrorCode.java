@@ -4,11 +4,15 @@ import org.springframework.graphql.execution.ErrorType;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 
+import com.jandilog.common.security.Authorities;
+
 // 사용자에게 보이는 문구는 화면설계서 5-4의 해요체 그대로. 내부 정보는 싣지 않는다 (E-52)
 public enum ErrorCode {
 
 	// E-03
 	UNAUTHENTICATED(ErrorType.UNAUTHORIZED, 401, "로그인이 만료됐어요. 다시 로그인해 주세요."),
+	// 이용 정지 계정: me만 쓸 수 있다 (기능명세서 9장 '회원 관리', AU-03)
+	ACCOUNT_SUSPENDED(ErrorType.FORBIDDEN, 403, "이용이 정지된 계정이에요."),
 	// E-09
 	FORBIDDEN(ErrorType.FORBIDDEN, 403, "이 페이지에 들어올 권한이 없어요."),
 	// E-05, E-06
@@ -144,11 +148,14 @@ public enum ErrorCode {
 		return message;
 	}
 
-	// 권한 거부를 나눈다: 비로그인(E-03) / 그 외(E-09)
+	// 권한 거부를 나눈다: 비로그인(E-03) / 이용 정지 / 그 외(E-09)
 	public static ErrorCode forAccessDenied(Authentication authentication) {
 		if (authentication == null || authentication instanceof AnonymousAuthenticationToken
 				|| !authentication.isAuthenticated()) {
 			return UNAUTHENTICATED;
+		}
+		if (authentication.getAuthorities().stream().anyMatch(a -> Authorities.SUSPENDED.equals(a.getAuthority()))) {
+			return ACCOUNT_SUSPENDED;
 		}
 		return FORBIDDEN;
 	}

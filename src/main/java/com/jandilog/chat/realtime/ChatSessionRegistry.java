@@ -22,11 +22,12 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketSession;
 
+import com.jandilog.member.service.MemberSuspendedEvent;
 import com.jandilog.team.service.TeamMembershipEndedEvent;
 
 import jakarta.annotation.PreDestroy;
 
-// 열린 채팅 웹소켓 세션을 회원별로 들고 있다가 닫는다: 토큰 만료 시각, 팀 탈퇴·추방·팀 삭제 (DB명세서 4-7).
+// 열린 채팅 웹소켓 세션을 회원별로 들고 있다가 닫는다: 토큰 만료 시각, 팀 탈퇴·추방·팀 삭제 (DB명세서 4-7), 이용 정지.
 // 동시 연결 상한(기능명세서 12장 '실시간 연결 상한'): 서버 전체 2000개(비인증 포함, 넘으면 새 연결 거부),
 // CONNECT 전 연결은 서버 전체 200개(차면 가장 오래된 CONNECT 전 연결을 1013으로 닫고 받음, S2-C15·C-19),
 // 접속 IP당 20개(CONNECT 전후 모두, 2026-12-12 사용자 결정, C-14·S2-C15),
@@ -249,6 +250,12 @@ public class ChatSessionRegistry {
 		for (Long memberId : event.memberIds()) {
 			closeMember(memberId);
 		}
+	}
+
+	// 이용 정지가 커밋되면 그 회원의 연결을 모두 닫는다. 다시 연결하면 CONNECT 검사에서 막힌다
+	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+	public void onMemberSuspended(MemberSuspendedEvent event) {
+		closeMember(event.memberId());
 	}
 
 	// 닫는 중이면 그냥 돌아가고, 맡은 뒤에 아직 열려 있을 때만 닫는다 (한 세션은 한 번만 닫힘)

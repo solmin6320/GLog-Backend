@@ -4,7 +4,6 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.context.ApplicationEventPublisher;
@@ -47,6 +46,7 @@ public class TeamLeaveService {
 	private final TeamPostLinkService postLinkService;
 	private final AdminActionLogRepository actionLogRepository;
 	private final TeamRepoLinkRepository repoLinkRepository;
+	private final TeamLeaderSuccession succession;
 	private final ApplicationEventPublisher events;
 	private final Clock clock;
 
@@ -55,7 +55,7 @@ public class TeamLeaveService {
 			TeamAccessService access, TeamService teamService, TeamBanService banService,
 			TeamWarningService warningService, TeamPostLinkService postLinkService,
 			AdminActionLogRepository actionLogRepository, TeamRepoLinkRepository repoLinkRepository,
-			ApplicationEventPublisher events, Clock clock) {
+			TeamLeaderSuccession succession, ApplicationEventPublisher events, Clock clock) {
 		this.teamRepository = teamRepository;
 		this.teamMemberRepository = teamMemberRepository;
 		this.invitationRepository = invitationRepository;
@@ -67,6 +67,7 @@ public class TeamLeaveService {
 		this.postLinkService = postLinkService;
 		this.actionLogRepository = actionLogRepository;
 		this.repoLinkRepository = repoLinkRepository;
+		this.succession = succession;
 		this.events = events;
 		this.clock = clock;
 	}
@@ -79,9 +80,9 @@ public class TeamLeaveService {
 		Team team = access.requireAliveForUpdate(teamId);
 		TeamMember membership = access.requireMembership(teamId, memberId);
 		if (team.isLeader(memberId)) {
-			Long successor = nextLeaderId(teamId)
+			Long successor = succession.lockActiveSuccessor(teamId)
 					.orElseThrow(() -> new ApiException(ErrorCode.LEADER_LAST_MEMBER));
-			assignLeader(team, successor);
+			succession.assign(team, successor);
 		}
 		membership.leave(now(), TeamLeaveType.SELF);
 		// 내가 이 팀으로 보낸 대기 중 초대는 닫는다 (2026-12-14)
@@ -97,10 +98,12 @@ public class TeamLeaveService {
 		if (team.isLeader(newLeaderId)) {
 			throw new ApiException(ErrorCode.INVALID_INPUT);
 		}
-		if (!teamMemberRepository.existsByTeamIdAndMemberIdAndLeftAtIsNull(teamId, newLeaderId)) {
+		// 이용 정지된 팀원은 팀장 후보에서 빠진다 (기능명세서 9장 '회원 관리')
+		if (!teamMemberRepository.existsByTeamIdAndMemberIdAndLeftAtIsNull(teamId, newLeaderId)
+				|| !succession.isActiveLocked(newLeaderId)) {
 			throw new ApiException(ErrorCode.TEAM_MEMBER_NOT_FOUND);
 		}
-		assignLeader(team, newLeaderId);
+		succession.assign(team, newLeaderId);
 		TeamResponse response = teamService.response(team, actorId, access.requireJoinedAtOrAdmin(teamId, actorId));
 		if (asAdmin) {
 			access.logAdminUse("팀장 위임", actorId, teamId, newLeaderId);
@@ -178,18 +181,6 @@ public class TeamLeaveService {
 		if (asAdmin) {
 			access.logAdminUse("팀 삭제", actorId, teamId, null);
 		}
-	}
-
-	// 직접 위임과 자동 넘김이 함께 쓰는 팀장 변경. 잠근 팀 행에서만 부른다
-	private void assignLeader(Team team, long newLeaderId) {
-		team.changeLeader(newLeaderId);
-		teamRepository.saveAndFlush(team);
-		events.publishEvent(new TeamLeaderAssignedEvent(team.getId(), newLeaderId));
-	}
-
-	private Optional<Long> nextLeaderId(long teamId) {
-		return teamMemberRepository.findNextLeaderRows(List.of(teamId)).stream()
-				.map(row -> ((Number) row[1]).longValue()).findFirst();
 	}
 
 	// 되돌릴 수 없는 관리자 행동 기록 (기능명세서 9장, DB명세서 1-16). 사유는 받지 않는다

@@ -72,7 +72,7 @@ public class ProfileJudgmentHistoryService {
 	}
 
 	// 이번 주가 판정 대상이고 아직 판정 행이 없을 때만 진행 중 행을 낸다. 면제 기간 · 개인 면제가 승인된 주는 면제 행이다.
-	// 팀 없음 · 첫 참가 주는 행이 없다(판정 이력 0건의 빈 상태, EX-PR01-03)
+	// 팀 없음 · 첫 참가 주 · 이용 정지 주는 행이 없다(판정 이력 0건의 빈 상태, EX-PR01-03)
 	private Optional<ProfileJudgmentWeek> inProgressWeek(long memberId) {
 		LocalDate thisWeek = JudgmentWeek.thisMonday(clock);
 		Member member = memberRepository.findById(memberId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
@@ -80,7 +80,8 @@ public class ProfileJudgmentHistoryService {
 		Set<Long> weekTeams = sourceRepository.findTeamIdsDuringWeek(memberId, thisWeek);
 		JudgmentInput input = new JudgmentInput(thisWeek, weekTeams, member.getFirstTeamJoinedAt(),
 				sourceRepository.isExemptionPeriod(thisWeek),
-				sourceRepository.hasApprovedPersonalExemption(memberId, thisWeek), null, null);
+				sourceRepository.hasApprovedPersonalExemption(memberId, thisWeek), null, null,
+				sourceRepository.wasSuspendedDuringWeek(memberId, thisWeek));
 		SkipReason skip = JudgmentCalculator.skipReason(input);
 		if (skip != null && skip.status() != JudgmentStatus.EXEMPT) {
 			return Optional.empty();

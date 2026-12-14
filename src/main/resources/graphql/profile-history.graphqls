@@ -35,7 +35,7 @@ type ProfileJudgmentWeek {
     "인증일 수. 진행 중인 이번 주는 잔디 캐시가 없으면 null"
     verifiedDays: Int
     recordCount: Int
-    "제외 주(EXCLUDED)의 사유. 지금은 FIRST_WEEK만 나온다(NO_TEAM 행은 목록에 없다). 면제 주는 전체 · 개인 면제를 나누지 않아 null이고 나머지 결과도 null이다"
+    "제외 주(EXCLUDED)의 사유. 지금은 FIRST_WEEK만 나온다(NO_TEAM 행은 목록에 없고, 이용 정지로 제외된 주는 사유 없이 null). 면제 주는 전체 · 개인 면제를 나누지 않아 null이고 나머지 결과도 null이다"
     skipReason: JudgmentSkipReason
     "그 주 판정이 보류 중인가(GitHub 응답 실패 등). 사유는 주지 않는다"
     onHold: Boolean!
