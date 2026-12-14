@@ -183,7 +183,6 @@ class TeamLeaveTransferIntegrationTest extends TeamIntegrationTest {
 		assertApiError(() -> teamService.inviteCode(leader, team.id()), ErrorCode.FORBIDDEN);
 		assertApiError(() -> teamService.update(leader, team.id(), new UpdateTeamInput(false)),
 				ErrorCode.FORBIDDEN);
-		assertApiError(() -> invitationService.invite(leader, team.id(), loginOf(invitee)), ErrorCode.FORBIDDEN);
 		assertApiError(() -> allSent(leader, team.id()), ErrorCode.FORBIDDEN);
 		assertApiError(() -> leaveService.kick(leader, team.id(), target), ErrorCode.FORBIDDEN);
 		assertApiError(() -> leaveService.delete(leader, team.id()), ErrorCode.FORBIDDEN);

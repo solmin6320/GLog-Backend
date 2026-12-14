@@ -70,7 +70,7 @@ public class TeamLeaveService {
 		this.clock = clock;
 	}
 
-	// 자진 탈퇴: 경고는 그대로 둔다. 팀장은 나갈 수 없다 — 넘길 팀원이 있으면 E-19, 혼자면 팀 삭제만 가능(E-20)
+	// 자진 탈퇴: 경고는 그대로 둔다. 내가 보낸 대기 중 초대는 닫는다. 팀장은 나갈 수 없다 — 넘길 팀원이 있으면 E-19, 혼자면 팀 삭제만 가능(E-20)
 	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public void leave(long memberId, long teamId) {
 		Team team = access.requireAliveForUpdate(teamId);
@@ -80,6 +80,8 @@ public class TeamLeaveService {
 			throw new ApiException(alone ? ErrorCode.LEADER_LAST_MEMBER : ErrorCode.LEADER_MUST_TRANSFER);
 		}
 		membership.leave(now(), TeamLeaveType.SELF);
+		// 내가 이 팀으로 보낸 대기 중 초대는 닫는다 (2026-12-14)
+		invitationRepository.deletePendingSentBy(teamId, memberId);
 		events.publishEvent(new TeamMembershipEndedEvent(teamId, Set.of(memberId)));
 	}
 
@@ -121,6 +123,8 @@ public class TeamLeaveService {
 		teamMemberRepository.flush();
 		// 추방 전에 보낸 대기 중 아이디 초대는 닫는다. 다시 부르려면 새로 초대한다 (S2-05)
 		invitationRepository.deletePending(teamId, targetId);
+		// 추방된 사람이 이 팀으로 보낸 대기 중 초대도 닫는다 (2026-12-14)
+		invitationRepository.deletePendingSentBy(teamId, targetId);
 		// 관리자 추방은 기록의 관리자 FK까지 대상과 함께 id 오름차순으로 잠근다
 		warningService.removeCategoryOnKick(targetId, teamId, now, asAdmin ? actorId : null);
 		// 관리자 권한으로 추방했으면 같은 트랜잭션에 기록한다 (대상은 끝난 소속 행). Redis 앞에 둬서 DB 실패가 키를 남기지 않게 한다

@@ -6,7 +6,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 // 회원별 쓰기 상한 (2026-12-12 사용자 결정, 하루 상한·수정·삭제·웹훅은 2026-12-13). jandilog.write-limit.* 로 바꾼다.
-// 1분 상한은 종류마다, 하루(KST) 상한은 채팅·글·댓글 쓰기만, githubWebhook은 레포 연결 하나당 1분 상한
+// 1분 상한은 종류마다, 하루(KST) 상한은 채팅·글·댓글 쓰기와 아이디 초대만, githubWebhook은 레포 연결 하나당 1분 상한
 @ConfigurationProperties(prefix = "jandilog.write-limit")
 public record WriteLimitProperties(
 		@DefaultValue("30") int chatMessage,
@@ -20,12 +20,14 @@ public record WriteLimitProperties(
 		@DefaultValue("30") int postDelete,
 		@DefaultValue("30") int commentUpdate,
 		@DefaultValue("30") int commentDelete,
+		@DefaultValue("10") int teamInvite,
 		@DefaultValue Daily daily,
 		@DefaultValue("60") int githubWebhook) {
 
 	public WriteLimitProperties {
 		boolean invalid = IntStream.of(chatMessage, postCreate, commentCreate, teamCreate, chatAttachmentUpload,
-				chatMessageEdit, chatMessageDelete, postUpdate, postDelete, commentUpdate, commentDelete, githubWebhook)
+				chatMessageEdit, chatMessageDelete, postUpdate, postDelete, commentUpdate, commentDelete, teamInvite,
+				githubWebhook)
 				.anyMatch(limit -> limit < 1);
 		if (invalid || daily == null) {
 			throw new IllegalArgumentException("jandilog.write-limit.* 값은 1 이상이어야 해요");
@@ -45,6 +47,7 @@ public record WriteLimitProperties(
 			case POST_DELETE -> postDelete;
 			case COMMENT_UPDATE -> commentUpdate;
 			case COMMENT_DELETE -> commentDelete;
+			case TEAM_INVITE -> teamInvite;
 		};
 	}
 
@@ -54,18 +57,20 @@ public record WriteLimitProperties(
 			case CHAT_MESSAGE -> daily.chatMessage();
 			case POST_CREATE -> daily.postCreate();
 			case COMMENT_CREATE -> daily.commentCreate();
+			case TEAM_INVITE -> daily.teamInvite();
 			default -> 0;
 		};
 	}
 
-	// 회원별 하루(KST 자정 기준) 쓰기 상한 (2026-12-13 사용자 결정, P-01)
+	// 회원별 하루(KST 자정 기준) 쓰기 상한 (2026-12-13 사용자 결정, P-01, 아이디 초대는 2026-12-14)
 	public record Daily(
 			@DefaultValue("1000") int chatMessage,
 			@DefaultValue("50") int postCreate,
-			@DefaultValue("300") int commentCreate) {
+			@DefaultValue("300") int commentCreate,
+			@DefaultValue("50") int teamInvite) {
 
 		public Daily {
-			if (chatMessage < 1 || postCreate < 1 || commentCreate < 1) {
+			if (chatMessage < 1 || postCreate < 1 || commentCreate < 1 || teamInvite < 1) {
 				throw new IllegalArgumentException("jandilog.write-limit.daily.* 값은 1 이상이어야 해요");
 			}
 		}

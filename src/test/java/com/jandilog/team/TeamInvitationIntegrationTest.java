@@ -224,18 +224,16 @@ class TeamInvitationIntegrationTest extends TeamIntegrationTest {
 	}
 
 	@Test
-	void 팀장이_아니면_초대할_수_없다() {
+	void 팀원이_아니면_초대할_수_없다() {
 		long leader = member();
 		CreatedTeam team = newTeam(leader);
-		long teammate = joinedMember(team);
 		long outsider = member();
 		long otherLeader = member();
 		newTeam(otherLeader);
 		long invitee = member();
 
-		assertApiError(() -> invite(teammate, team, invitee), ErrorCode.FORBIDDEN);
 		assertApiError(() -> invite(outsider, team, invitee), ErrorCode.FORBIDDEN);
-		// 다른 팀의 팀장은 이 팀에서 팀장이 아니다
+		// 다른 팀의 팀장은 이 팀의 팀원이 아니다
 		assertApiError(() -> invite(otherLeader, team, invitee), ErrorCode.FORBIDDEN);
 
 		assertThat(invitationCount(team.id())).isZero();
@@ -337,7 +335,7 @@ class TeamInvitationIntegrationTest extends TeamIntegrationTest {
 	}
 
 	@Test
-	void 팀장이_아니면_초대를_철회할_수_없다() {
+	void 팀장_관리자_보낸_본인이_아니면_초대를_철회할_수_없다() {
 		long leader = member();
 		CreatedTeam team = newTeam(leader);
 		long teammate = joinedMember(team);
@@ -379,9 +377,11 @@ class TeamInvitationIntegrationTest extends TeamIntegrationTest {
 		long successor = joinedMember(team);
 		long invitee = member();
 		SentInvitationResponse sent = invite(leader, team, invitee);
+		long bystander = joinedMember(team);
 		leaveService.transferLeadership(leader, team.id(), successor);
 
-		assertApiError(() -> invitationService.cancel(leader, sent.id()), ErrorCode.FORBIDDEN);
+		// 보낸 사람이 아닌 팀원은 철회할 수 없다
+		assertApiError(() -> invitationService.cancel(bystander, sent.id()), ErrorCode.FORBIDDEN);
 		invitationService.cancel(successor, sent.id());
 
 		assertThat(invitationRows(team.id(), invitee)).isEmpty();
@@ -538,7 +538,8 @@ class TeamInvitationIntegrationTest extends TeamIntegrationTest {
 				ErrorCode.INVITEE_ALREADY_MEMBER);
 		assertGraphQlError(gql(leader, TeamGql.INVITE, Map.of("id", teamId, "login", loginOf(invitee))),
 				ErrorCode.INVITATION_DUPLICATE);
-		assertGraphQlError(gql(teammate, TeamGql.INVITE, Map.of("id", teamId, "login", loginOf(invitee))), ErrorCode.FORBIDDEN);
+		long outsider = member();
+		assertGraphQlError(gql(outsider, TeamGql.INVITE, Map.of("id", teamId, "login", loginOf(invitee))), ErrorCode.FORBIDDEN);
 	}
 
 	@Test

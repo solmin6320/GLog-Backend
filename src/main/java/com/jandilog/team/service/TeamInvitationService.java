@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 import org.springframework.stereotype.Service;
@@ -34,8 +35,9 @@ import com.jandilog.team.repository.TeamMemberAccountRepository;
 import com.jandilog.team.repository.TeamMemberRepository;
 import com.jandilog.team.repository.TeamRepository;
 
-// 아이디 초대 (기능명세서 2장, 화면설계서 TM-04·TM-06). 팀장이 GitHub 아이디로 초대하고, 상대가 받은 초대에서 수락·거절한다.
-// 추방자의 재초대는 허용하며(E-13) 초대코드 차단과 무관하다. 복귀하면 그 팀 경고 카테고리를 되살린다 (Q-02)
+// 아이디 초대 (기능명세서 2장, 화면설계서 TM-04·TM-06). 팀원(팀장 포함)·시스템 관리자가 GitHub 아이디나 회원 id로 초대하고,
+// 상대가 받은 초대에서 수락·거절한다(팀원 누구나는 2026-12-14 사용자 결정).
+// 추방한 지 1년 안의 회원은 팀장·시스템 관리자만 다시 초대한다(초대코드 차단 키와 같은 기준). 복귀하면 그 팀 경고 카테고리를 되살린다 (Q-02)
 @Service
 public class TeamInvitationService {
 
@@ -50,12 +52,13 @@ public class TeamInvitationService {
 	private final TeamService teamService;
 	private final TeamMembershipWriter membershipWriter;
 	private final TeamWarningService warningService;
+	private final TeamBanService banService;
 	private final Clock clock;
 
 	public TeamInvitationService(TeamRepository teamRepository, TeamMemberRepository teamMemberRepository,
 			TeamInvitationRepository invitationRepository, TeamMemberAccountRepository accountRepository,
 			TeamAccessService access, TeamService teamService, TeamMembershipWriter membershipWriter,
-			TeamWarningService warningService, Clock clock) {
+			TeamWarningService warningService, TeamBanService banService, Clock clock) {
 		this.teamRepository = teamRepository;
 		this.teamMemberRepository = teamMemberRepository;
 		this.invitationRepository = invitationRepository;
@@ -64,19 +67,38 @@ public class TeamInvitationService {
 		this.teamService = teamService;
 		this.membershipWriter = membershipWriter;
 		this.warningService = warningService;
+		this.banService = banService;
 		this.clock = clock;
 	}
 
-	// 팀장(또는 시스템 관리자)이 GitHub 아이디로 초대한다. 가입한(승인된) 회원 중에서만 찾고(E-15), 이미 팀원이면 만들지 않으며(E-16),
-	// 같은 사람에게 대기 중인 초대가 있으면 하나 더 만들지 않는다
+	// GitHub 아이디로 초대한다. null 아이디는 빈 아이디로 본다(INVITEE_NOT_FOUND). 같은 클래스 안 호출이라 여기에도 트랜잭션을 건다
 	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public SentInvitationResponse invite(long actorId, long teamId, String rawLogin) {
-		Team team = access.requireAliveForUpdate(teamId);
-		boolean asAdmin = access.requireLeaderOrAdmin(team, actorId);
+		return invite(actorId, teamId, rawLogin == null ? "" : rawLogin, null);
+	}
 
-		Member invitee = findInvitee(rawLogin);
+	// 팀원(팀장 포함)이나 시스템 관리자가 GitHub 아이디 또는 회원 id(둘 중 하나만)로 초대한다. 가입한(ACTIVE) 회원 중에서만 찾고(E-15),
+	// 이미 팀원이면 만들지 않으며(E-16), 같은 사람에게 대기 중인 초대가 있으면 하나 더 만들지 않는다.
+	// 추방한 지 1년 안의 회원을 팀장·관리자가 아닌 팀원이 보내면 FORBIDDEN
+	@Transactional(isolation = Isolation.READ_COMMITTED)
+	public SentInvitationResponse invite(long actorId, long teamId, String rawLogin, String rawMemberId) {
+		if ((rawLogin == null) == (rawMemberId == null)) {
+			throw new ApiException(ErrorCode.INVALID_INPUT);
+		}
+		Team team = access.requireAliveForUpdate(teamId);
+		boolean leader = team.isLeader(actorId);
+		boolean asAdmin = !leader && access.isAdmin(actorId);
+		if (!leader && !asAdmin) {
+			access.requireMembership(teamId, actorId);
+		}
+
+		Member invitee = rawLogin != null ? findInvitee(rawLogin) : findInviteeById(rawMemberId);
 		if (teamMemberRepository.existsByTeamIdAndMemberIdAndLeftAtIsNull(teamId, invitee.getId())) {
 			throw new ApiException(ErrorCode.INVITEE_ALREADY_MEMBER);
+		}
+		// 추방 사실은 알리지 않는다
+		if (!leader && !asAdmin && banService.isBanned(teamId, invitee.getId())) {
+			throw new ApiException(ErrorCode.FORBIDDEN);
 		}
 		// 팀 행 잠금 안에서 확인하므로 동시에 두 번 보내도 한 건만 만들어진다
 		if (invitationRepository.existsByTeamIdAndInviteeIdAndStatus(teamId, invitee.getId(),
@@ -128,15 +150,24 @@ public class TeamInvitationService {
 		return new CursorPage<>(items, page.nextCursor());
 	}
 
-	// 팀장(또는 시스템 관리자)이 보낸 초대를 철회한다(TM-06 ③ [취소]). 대기 중인 초대만 지운다
+	// 초대 철회(TM-06 ③ [취소], 프로필 [초대 취소]). 팀장·시스템 관리자, 그리고 그 초대를 보낸 본인(지금 그 팀 팀원)만.
+	// 대기 중인 초대만 지운다
 	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public void cancel(long actorId, long invitationId) {
 		long teamId = invitationRepository.findTeamIdById(invitationId)
 				.orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
 		Team team = access.requireAliveForUpdate(teamId);
-		boolean asAdmin = access.requireLeaderOrAdmin(team, actorId);
-		TeamInvitation invitation = invitationRepository.findByIdForUpdate(invitationId)
-				.filter(TeamInvitation::isPending)
+		boolean leader = team.isLeader(actorId);
+		boolean asAdmin = !leader && access.isAdmin(actorId);
+		Optional<TeamInvitation> found = invitationRepository.findByIdForUpdate(invitationId);
+		if (!leader && !asAdmin) {
+			boolean ownInvitation = found.map(i -> i.getInvitedBy() != null && i.getInvitedBy() == actorId)
+					.orElse(false);
+			if (!ownInvitation || !teamMemberRepository.existsByTeamIdAndMemberIdAndLeftAtIsNull(teamId, actorId)) {
+				throw new ApiException(ErrorCode.FORBIDDEN);
+			}
+		}
+		TeamInvitation invitation = found.filter(TeamInvitation::isPending)
 				.orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
 		invitationRepository.delete(invitation);
 		if (asAdmin) {
@@ -219,6 +250,18 @@ public class TeamInvitationService {
 				.filter(i -> i.getInviteeId() == memberId && i.isPending())
 				.orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
 		invitation.decline(LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS));
+	}
+
+	// 회원 id로 찾는다(프로필 [팀에 초대]). 숫자가 아니거나 ACTIVE가 아니면 없는 회원처럼 본다 (E-15)
+	private Member findInviteeById(String rawMemberId) {
+		long id;
+		try {
+			id = Long.parseLong(rawMemberId.strip());
+		} catch (NumberFormatException e) {
+			throw new ApiException(ErrorCode.INVITEE_NOT_FOUND);
+		}
+		return accountRepository.findByIdAndStatus(id, MemberStatus.ACTIVE)
+				.orElseThrow(() -> new ApiException(ErrorCode.INVITEE_NOT_FOUND));
 	}
 
 	// 가입한 활성 회원만 초대할 수 있다. 없는 아이디는 E-15

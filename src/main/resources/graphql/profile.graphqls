@@ -27,6 +27,22 @@ type Profile {
     warning: ProfileWarning!
     "소속 팀. 공개 팀만 나오고 비공개 팀은 빠진다"
     teams: [ProfileTeam!]!
+    """
+    보는 사람(나)의 팀마다 이 회원을 초대할 수 있는지 (PR-01 [팀에 초대] · [초대 취소], 2026-12-14 사용자 결정). 내 프로필이면 null.
+    내 팀 순서(참가한 순, myTeams와 같음). 이 회원이 이미 팀원인 팀은 빠진다.
+    이 회원이 그 팀에서 추방된 지 1년이 안 됐으면 내가 그 팀 팀장일 때만 나온다(시스템 관리자도 같다)
+    """
+    inviteOptions: [ProfileInviteOption!]
+}
+
+type ProfileInviteOption {
+    teamId: ID!
+    "비공개 팀도 실제 이름"
+    teamName: String!
+    "그 팀이 이 회원에게 보낸 대기 중인 초대가 있다(누가 보냈든)"
+    invited: Boolean!
+    "그 대기 중인 초대를 내가 보냈으면 그 초대 id(cancelTeamInvitation에 쓴다), 아니면 null. 보낸 사람이 저장되지 않은 예전 초대는 현재 팀장이 보낸 것으로 본다"
+    myInvitationId: ID
 }
 
 """

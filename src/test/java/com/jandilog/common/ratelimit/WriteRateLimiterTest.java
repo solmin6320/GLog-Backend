@@ -43,7 +43,7 @@ class WriteRateLimiterTest {
 			Clock.fixed(NOW.toInstant(), TimeZones.KST));
 
 	static WriteLimitProperties defaults() {
-		return new WriteLimitProperties(30, 5, 20, 3, 20, 30, 30, 30, 30, 30, 30, new Daily(1000, 50, 300), 60);
+		return new WriteLimitProperties(30, 5, 20, 3, 20, 30, 30, 30, 30, 30, 30, 10, new Daily(1000, 50, 300, 50), 60);
 	}
 
 	@SuppressWarnings({"unchecked", "rawtypes"})
@@ -84,6 +84,7 @@ class WriteRateLimiterTest {
 				WriteKind.POST_DELETE, WriteKind.COMMENT_UPDATE, WriteKind.COMMENT_DELETE)) {
 			assertThat(defaults.limitOf(kind)).as(kind.name()).isEqualTo(30);
 		}
+		assertThat(defaults.limitOf(WriteKind.TEAM_INVITE)).isEqualTo(10);
 		assertThat(defaults.githubWebhook()).isEqualTo(60);
 	}
 
@@ -164,6 +165,7 @@ class WriteRateLimiterTest {
 		assertThat(WriteKind.ofField("deletePost")).isEqualTo(WriteKind.POST_DELETE);
 		assertThat(WriteKind.ofField("updateComment")).isEqualTo(WriteKind.COMMENT_UPDATE);
 		assertThat(WriteKind.ofField("deleteComment")).isEqualTo(WriteKind.COMMENT_DELETE);
+		assertThat(WriteKind.ofField("inviteToTeam")).isEqualTo(WriteKind.TEAM_INVITE);
 		// 공지는 관리자만 써서 넣지 않았다
 		assertThat(WriteKind.ofField("updateNotice")).isNull();
 		assertThat(WriteKind.ofField("markNotificationsRead")).isNull();
@@ -172,27 +174,33 @@ class WriteRateLimiterTest {
 	@Test
 	void 상한은_1_이상이어야_한다() {
 		assertThatIllegalArgumentException().isThrownBy(
-				() -> new WriteLimitProperties(0, 5, 20, 3, 20, 30, 30, 30, 30, 30, 30, new Daily(1000, 50, 300), 60));
+				() -> new WriteLimitProperties(0, 5, 20, 3, 20, 30, 30, 30, 30, 30, 30, 10, new Daily(1000, 50, 300, 50), 60));
 		assertThatIllegalArgumentException().isThrownBy(
-				() -> new WriteLimitProperties(30, 5, 20, -1, 20, 30, 30, 30, 30, 30, 30, new Daily(1000, 50, 300), 60));
+				() -> new WriteLimitProperties(30, 5, 20, -1, 20, 30, 30, 30, 30, 30, 30, 10, new Daily(1000, 50, 300, 50), 60));
 		assertThatIllegalArgumentException().isThrownBy(
-				() -> new WriteLimitProperties(30, 5, 20, 3, 20, 30, 30, 0, 30, 30, 30, new Daily(1000, 50, 300), 60));
+				() -> new WriteLimitProperties(30, 5, 20, 3, 20, 30, 30, 0, 30, 30, 30, 10, new Daily(1000, 50, 300, 50), 60));
 		assertThatIllegalArgumentException().isThrownBy(
-				() -> new WriteLimitProperties(30, 5, 20, 3, 20, 30, 30, 30, 30, 30, 30, new Daily(1000, 50, 300), 0));
+				() -> new WriteLimitProperties(30, 5, 20, 3, 20, 30, 30, 30, 30, 30, 30, 10, new Daily(1000, 50, 300, 50), 0));
 		assertThatIllegalArgumentException().isThrownBy(
-				() -> new WriteLimitProperties(30, 5, 20, 3, 20, 30, 30, 30, 30, 30, 30, null, 60));
-		assertThatIllegalArgumentException().isThrownBy(() -> new Daily(1000, 0, 300));
+				() -> new WriteLimitProperties(30, 5, 20, 3, 20, 30, 30, 30, 30, 30, 30, 10, null, 60));
+		assertThatIllegalArgumentException().isThrownBy(() -> new Daily(1000, 0, 300, 50));
+		assertThatIllegalArgumentException().isThrownBy(() -> new Daily(1000, 50, 300, 0));
+		assertThatIllegalArgumentException().isThrownBy(
+				() -> new WriteLimitProperties(30, 5, 20, 3, 20, 30, 30, 30, 30, 30, 30, 0, new Daily(1000, 50, 300, 50), 60));
 	}
 
 	// ----- 하루 창 -----
 
 	@Test
-	void 하루_기본_상한은_채팅1000_글50_댓글300이고_나머지는_없다() {
+	void 하루_기본_상한은_채팅1000_글50_댓글300_초대50이고_나머지는_없다() {
 		assertThat(defaults.dailyLimitOf(WriteKind.CHAT_MESSAGE)).isEqualTo(1000);
 		assertThat(defaults.dailyLimitOf(WriteKind.POST_CREATE)).isEqualTo(50);
 		assertThat(defaults.dailyLimitOf(WriteKind.COMMENT_CREATE)).isEqualTo(300);
+		assertThat(defaults.dailyLimitOf(WriteKind.TEAM_INVITE)).isEqualTo(50);
+		List<WriteKind> daily = List.of(WriteKind.CHAT_MESSAGE, WriteKind.POST_CREATE, WriteKind.COMMENT_CREATE,
+				WriteKind.TEAM_INVITE);
 		for (WriteKind kind : WriteKind.values()) {
-			if (kind != WriteKind.CHAT_MESSAGE && kind != WriteKind.POST_CREATE && kind != WriteKind.COMMENT_CREATE) {
+			if (!daily.contains(kind)) {
 				assertThat(defaults.dailyLimitOf(kind)).as(kind.name()).isZero();
 			}
 		}
@@ -200,7 +208,8 @@ class WriteRateLimiterTest {
 
 	@Test
 	void 하루_상한_번째까지는_통과하고_다음은_자정까지_남은_초로_막는다() {
-		for (WriteKind kind : List.of(WriteKind.CHAT_MESSAGE, WriteKind.POST_CREATE, WriteKind.COMMENT_CREATE)) {
+		for (WriteKind kind : List.of(WriteKind.CHAT_MESSAGE, WriteKind.POST_CREATE, WriteKind.COMMENT_CREATE,
+				WriteKind.TEAM_INVITE)) {
 			int dailyLimit = defaults.dailyLimitOf(kind);
 			redisReturns(kind, 1, 59);
 			dayReturns(kind, TODAY, dailyLimit);

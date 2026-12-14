@@ -159,8 +159,9 @@ class TeamAdminAccessIntegrationTest extends TeamIntegrationTest {
 	@ParameterizedTest
 	@MethodSource("adminOperations")
 	void 팀원_다른_팀_팀장_비소속_일반_회원은_관리자_전용_범위의_기능을_쓸_수_없다(String operation) {
-		// 팀원: 팀장 전용 기능 전부와 (팀원이어도) 비팀장이라 막힌다. 팀 정보·팀원 목록은 팀원이면 되므로 따로 확인한다
-		if (!operation.equals("teamMembers") && !operation.equals("team")) {
+		// 팀원: 팀장 전용 기능 전부와 (팀원이어도) 비팀장이라 막힌다. 팀 정보·팀원 목록은 팀원이면 되므로 따로 확인한다.
+		// 아이디 초대는 팀원도 쓴다 (2026-12-14, TeamMemberInviteIntegrationTest)
+		if (!operation.equals("teamMembers") && !operation.equals("team") && !operation.equals("inviteToTeam")) {
 			assertGraphQlError(run(mate, operation, teamA.id(), mate), ErrorCode.FORBIDDEN);
 		}
 		assertGraphQlError(run(otherLeader, operation, teamA.id(), mate), ErrorCode.FORBIDDEN);

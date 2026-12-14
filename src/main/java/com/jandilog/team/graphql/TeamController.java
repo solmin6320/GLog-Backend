@@ -106,8 +106,8 @@ public class TeamController {
 	@MutationMapping
 	@PreAuthorize("hasRole('MEMBER')")
 	public SentInvitationResponse inviteToTeam(@AuthenticationPrincipal AuthenticatedMember member,
-			@Argument String teamId, @Argument String githubLogin) {
-		return invitationService.invite(member.id(), TeamAccessService.parseTeamId(teamId), githubLogin);
+			@Argument String teamId, @Argument String githubLogin, @Argument String memberId) {
+		return invitationService.invite(member.id(), TeamAccessService.parseTeamId(teamId), githubLogin, memberId);
 	}
 
 	@MutationMapping

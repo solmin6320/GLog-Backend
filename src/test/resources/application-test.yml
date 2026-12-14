@@ -31,10 +31,12 @@ jandilog:
     post-delete: 100000
     comment-update: 100000
     comment-delete: 100000
+    team-invite: 100000
     daily:
       chat-message: 100000
       post-create: 100000
       comment-create: 100000
+      team-invite: 100000
     github-webhook: 100000
   auth:
     # code_challenge 없이 발급한 코드로 교환하는 기존 테스트용. 검증을 켠 흐름은 LoginCodeBindingIntegrationTest가 본다
