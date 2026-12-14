@@ -56,11 +56,7 @@ class GrassViewFillServiceTest {
 	}
 
 	@Test
-	void 활성이_아닌_회원은_부르지_않는다() {
-		Member pending = Member.createPending(1008L, "pending", "대기", LocalDateTime.of(2026, 1, 1, 0, 0));
-		when(memberRepository.findById(8L)).thenReturn(Optional.of(pending));
-
-		assertThat(service.fillOwn(8L)).isFalse();
+	void 없는_회원은_부르지_않는다() {
 		assertThat(service.fillOwn(99L)).isFalse();
 		verify(grassCacheService, never()).fillForView(anyLong(), any(), anyString());
 	}

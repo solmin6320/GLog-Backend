@@ -26,7 +26,7 @@ class AdminDashboardIntegrationTest extends AdminIntegrationTest {
 	private static final LocalDate WEEK = JudgmentWeek.mondayOf(LocalDate.of(2041, 3, 6));
 
 	private static final String SUMMARY = """
-			{ adminDashboardSummary { judgedWeekStart pendingMembers failedMembers penaltyTargets pendingExemptions } }
+			{ adminDashboardSummary { judgedWeekStart failedMembers penaltyTargets pendingExemptions } }
 			""";
 
 	private static final String JUDGMENTS = """
@@ -45,7 +45,7 @@ class AdminDashboardIntegrationTest extends AdminIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("요약은 이번 주 미달 · 벌칙 대상 · 승인 대기 · 면제 요청 대기 건수를 센다")
+	@DisplayName("요약은 이번 주 미달 · 벌칙 대상 · 면제 요청 대기 건수를 센다")
 	void summaryCountsPendingWork() {
 		JsonNode before = dataOf(asAdmin(SUMMARY)).path("adminDashboardSummary");
 		assertThat(before.path("judgedWeekStart").asText()).isEqualTo(WEEK.toString());
@@ -56,8 +56,6 @@ class AdminDashboardIntegrationTest extends AdminIntegrationTest {
 		data.fail(failedA, WEEK);
 		data.fail(failedB, WEEK);
 		data.pass(passed, WEEK);
-		pendingMember();
-		pendingMember();
 		data.personalExemptionPending(passed, adminId, WEEK.plusWeeks(5));
 
 		// 경고 3개가 쌓인 회원 한 명 (WEEK의 미달도 이번 주 미달에 함께 센다)
@@ -71,7 +69,6 @@ class AdminDashboardIntegrationTest extends AdminIntegrationTest {
 		JsonNode after = dataOf(asAdmin(SUMMARY)).path("adminDashboardSummary");
 		assertThat(after.path("failedMembers").asInt()).isEqualTo(before.path("failedMembers").asInt() + 3);
 		assertThat(after.path("penaltyTargets").asInt()).isGreaterThanOrEqualTo(before.path("penaltyTargets").asInt() + 1);
-		assertThat(after.path("pendingMembers").asInt()).isGreaterThanOrEqualTo(before.path("pendingMembers").asInt() + 2);
 		assertThat(after.path("pendingExemptions").asInt()).isGreaterThanOrEqualTo(before.path("pendingExemptions").asInt() + 1);
 	}
 
@@ -217,8 +214,6 @@ class AdminDashboardIntegrationTest extends AdminIntegrationTest {
 		assertThat(summary.errorCode()).isEqualTo("FORBIDDEN");
 		GraphQlResponse judgments = asMember(member, JUDGMENTS, Map.of());
 		assertThat(judgments.errorCode()).isEqualTo("FORBIDDEN");
-		GraphQlResponse pending = asMember(pendingMember(), SUMMARY, Map.of());
-		assertThat(pending.errorCode()).isEqualTo("ACCOUNT_PENDING");
 		GraphQlResponse anonymous = graphQl.post(null, SUMMARY);
 		assertThat(anonymous.errorCode()).isEqualTo("UNAUTHENTICATED");
 	}

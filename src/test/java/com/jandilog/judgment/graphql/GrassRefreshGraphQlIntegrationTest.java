@@ -70,19 +70,6 @@ class GrassRefreshGraphQlIntegrationTest extends AdminIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("ACTIVE가 아닌 회원은 거부하고 GitHub를 부르지 않는다")
-	void pendingRejected() {
-		long pending = pendingMember();
-		touched.add(pending);
-
-		GraphQlResponse response = refresh(pending);
-
-		assertThat(response.errorCode()).isEqualTo("ACCOUNT_PENDING");
-		assertThat(grassClient.calls()).isZero();
-		assertThat(redis.hasKey(GrassManualRefreshService.key(pending))).isFalse();
-	}
-
-	@Test
 	@DisplayName("성공하면 갱신 시각과 10분 뒤 시각을 KST ISO-8601로 주고 2주 캐시가 생긴다")
 	void successShape() {
 		long me = member();

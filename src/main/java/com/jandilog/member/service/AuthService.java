@@ -10,7 +10,6 @@ import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.common.security.JwtTokenService;
 import com.jandilog.common.security.JwtTokenService.IssuedToken;
 import com.jandilog.member.domain.Member;
-import com.jandilog.member.domain.MemberStatus;
 import com.jandilog.member.dto.AuthPayload;
 import com.jandilog.member.dto.MeResponse;
 import com.jandilog.member.repository.MemberRepository;
@@ -46,10 +45,6 @@ public class AuthService {
 		}
 		Member member = memberRepository.findById(authCode.memberId())
 				.orElseThrow(() -> new ApiException(ErrorCode.AUTH_CODE_INVALID));
-		// 코드 발급 뒤 거절된 경우까지 막는다. 토큰 미발급 (E-02)
-		if (member.getStatus() == MemberStatus.REJECTED) {
-			throw new ApiException(ErrorCode.ACCOUNT_REJECTED);
-		}
 		IssuedToken token = jwtTokenService.issue(member.getId());
 		return new AuthPayload(token.value(), (int) token.expiresInSeconds(), MeResponse.from(member));
 	}

@@ -61,33 +61,6 @@ class SecurityErrorResponderTest {
 	}
 
 	@Test
-	void 승인_대기_계정의_권한_거부는_403_E01이다() throws IOException {
-		SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated("p", "c",
-				AuthorityUtils.createAuthorityList("ROLE_PENDING")));
-		MockHttpServletResponse response = new MockHttpServletResponse();
-
-		responder.handle(new MockHttpServletRequest(), response, new AccessDeniedException("denied"));
-
-		assertThat(response.getStatus()).isEqualTo(403);
-		assertThat(response.getHeader("WWW-Authenticate")).isNull();
-		JsonNode error = firstError(response);
-		assertThat(error.path("extensions").path("code").asText()).isEqualTo("ACCOUNT_PENDING");
-		assertThat(error.path("extensions").path("classification").asText()).isEqualTo("FORBIDDEN");
-	}
-
-	@Test
-	void 거절된_계정의_권한_거부는_403_E02다() throws IOException {
-		SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated("p", "c",
-				AuthorityUtils.createAuthorityList("ROLE_REJECTED")));
-		MockHttpServletResponse response = new MockHttpServletResponse();
-
-		responder.handle(new MockHttpServletRequest(), response, new AccessDeniedException("denied"));
-
-		assertThat(response.getStatus()).isEqualTo(403);
-		assertThat(firstError(response).path("extensions").path("code").asText()).isEqualTo("ACCOUNT_REJECTED");
-	}
-
-	@Test
 	void 활성_회원의_권한_거부는_403_E09다() throws IOException {
 		SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated("p", "c",
 				AuthorityUtils.createAuthorityList("ROLE_MEMBER")));

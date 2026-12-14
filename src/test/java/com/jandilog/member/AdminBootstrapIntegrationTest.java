@@ -18,7 +18,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.TestPropertySource;
@@ -50,7 +49,8 @@ class AdminBootstrapIntegrationTest extends AuthIntegrationTest {
 	private static final LocalDateTime NOW_KST = LocalDateTime.of(2026, 3, 1, 10, 2, 3);
 	private static final LocalDateTime EARLIER = LocalDateTime.of(2026, 1, 2, 3, 4, 5);
 	private static final LocalDateTime APPROVED_EARLIER = LocalDateTime.of(2026, 1, 3, 4, 5, 6);
-	private static final String ADMIN_LIST = "{ adminMembers { totalCount } }";
+	// 관리자만 부를 수 있는 조회
+	private static final String ADMIN_LIST = "{ adminDashboardSummary { pendingExemptions } }";
 	private static final String EXCHANGE = """
 			mutation($code: String!) {
 			  exchangeAuthCode(code: $code) { accessToken me { id status role } }
@@ -153,10 +153,9 @@ class AdminBootstrapIntegrationTest extends AuthIntegrationTest {
 		assertThat(result.code()).isNotNull();
 	}
 
-	@ParameterizedTest
-	@CsvSource({"PENDING, MEMBER", "PENDING, ADMIN"})
-	void 목록의_기존_회원은_승인_대기_상태에서_활성_관리자로_승격된다(MemberStatus status, MemberRole role) {
-		long id = insertListed(status, role, null);
+	@Test
+	void 목록의_기존_일반_회원은_로그인하면_관리자로_승격된다() {
+		long id = insertListed(MemberStatus.ACTIVE, MemberRole.MEMBER, null);
 
 		LoginResult result = loginListed();
 
@@ -166,54 +165,6 @@ class AdminBootstrapIntegrationTest extends AuthIntegrationTest {
 		assertThat(members.countByGithubId(LISTED)).isEqualTo(1);
 		assertThat(result.error()).isNull();
 		assertThat(redis.opsForValue().get("authcode:" + result.code())).isEqualTo(Long.toString(id));
-	}
-
-	// Q-22 (2026-12-10): 목록에 있어도 가입 거절 계정은 승격하지 않고 로그인도 막는다
-	@ParameterizedTest
-	@CsvSource({"REJECTED, MEMBER", "REJECTED, ADMIN"})
-	void 목록의_거절_계정은_승격되지_않고_코드도_받지_못한다(MemberStatus status, MemberRole role) {
-		long id = insertListed(status, role, null);
-
-		LoginResult result = loginListed();
-
-		MemberRow row = members.find(id).orElseThrow();
-		assertThat(row.status()).isEqualTo(MemberStatus.REJECTED);
-		assertThat(row.role()).isEqualTo(role);
-		assertThat(row.approvedAt()).isNull();
-		assertThat(result.code()).isNull();
-		assertThat(result.error()).isEqualTo("rejected");
-		assertThat(adminLogs()).isEmpty();
-	}
-
-	@Test
-	void 목록의_거절_계정은_앱에서_로그인해도_승격되지_않는다() {
-		long id = insertListed(MemberStatus.REJECTED, MemberRole.MEMBER, null);
-
-		LoginResult result = driver.login(LISTED, "octocat", "홍길동", LoginClient.APP);
-
-		assertThat(members.find(id).orElseThrow().status()).isEqualTo(MemberStatus.REJECTED);
-		assertThat(result.code()).isNull();
-		assertThat(result.error()).isEqualTo("rejected");
-	}
-
-	@Test
-	void 목록의_거절_계정이_동시에_로그인해도_모두_막히고_상태가_그대로다() throws Exception {
-		int threads = 4;
-		ExecutorService pool = Executors.newFixedThreadPool(threads);
-		try {
-			long id = insertListed(MemberStatus.REJECTED, MemberRole.MEMBER, null);
-
-			for (LoginResult result : runConcurrently(pool, threads)) {
-				assertThat(result.code()).isNull();
-				assertThat(result.error()).isEqualTo("rejected");
-			}
-			MemberRow row = members.find(id).orElseThrow();
-			assertThat(row.status()).isEqualTo(MemberStatus.REJECTED);
-			assertThat(row.role()).isEqualTo(MemberRole.MEMBER);
-			assertThat(adminLogs()).isEmpty();
-		} finally {
-			pool.shutdownNow();
-		}
 	}
 
 	@Test
@@ -253,7 +204,7 @@ class AdminBootstrapIntegrationTest extends AuthIntegrationTest {
 
 	@Test
 	void 앱에서_로그인해도_승격되고_딥링크로_코드를_받는다() {
-		long id = insertListed(MemberStatus.PENDING, MemberRole.MEMBER, null);
+		long id = insertListed(MemberStatus.ACTIVE, MemberRole.MEMBER, null);
 
 		LoginResult result = driver.login(LISTED, "octocat", "홍길동", LoginClient.APP);
 
@@ -278,7 +229,7 @@ class AdminBootstrapIntegrationTest extends AuthIntegrationTest {
 	}
 
 	@ParameterizedTest
-	@CsvSource({"PENDING, MEMBER", "ACTIVE, MEMBER", "ACTIVE, ADMIN"})
+	@CsvSource({"ACTIVE, MEMBER", "ACTIVE, ADMIN"})
 	void 목록에_없는_기존_회원은_상태와_역할이_그대로다(MemberStatus status, MemberRole role) {
 		LocalDateTime approvedAt = status == MemberStatus.ACTIVE ? APPROVED_EARLIER : null;
 		long id = members.insert(status, role, members.uniqueLogin(), "원래 이름", EARLIER, approvedAt);
@@ -292,20 +243,6 @@ class AdminBootstrapIntegrationTest extends AuthIntegrationTest {
 		assertThat(row.approvedAt()).isEqualTo(approvedAt);
 		assertThat(row.githubLogin()).isEqualTo("renamed");
 		assertThat(adminLogs()).isEmpty();
-	}
-
-	@Test
-	void 목록에_없는_거절_계정은_승격되지_않고_코드도_받지_못한다() {
-		long id = members.rejected();
-		long githubId = members.find(id).orElseThrow().githubId();
-
-		LoginResult result = driver.login(githubId, "rejected-login", "거절 회원");
-
-		assertThat(result.code()).isNull();
-		assertThat(result.error()).isEqualTo("rejected");
-		MemberRow row = members.find(id).orElseThrow();
-		assertThat(row.status()).isEqualTo(MemberStatus.REJECTED);
-		assertThat(row.role()).isEqualTo(MemberRole.MEMBER);
 	}
 
 	@Test
@@ -346,21 +283,20 @@ class AdminBootstrapIntegrationTest extends AuthIntegrationTest {
 
 	// ----- 한 번만 반영 -----
 
-	@ParameterizedTest
-	@EnumSource(value = MemberStatus.class, names = {"PENDING"})
-	void 같은_계정이_동시에_로그인해도_승격은_한_번만_반영되고_모두_코드를_받는다(MemberStatus status) throws Exception {
+	@Test
+	void 같은_계정이_동시에_로그인해도_승격은_한_번만_반영되고_모두_코드를_받는다() throws Exception {
 		int threads = 4;
 		ExecutorService pool = Executors.newFixedThreadPool(threads);
 		try {
 			for (int round = 0; round < 5; round++) {
 				resetListed();
-				long id = insertListed(status, MemberRole.MEMBER, null);
+				long id = insertListed(MemberStatus.ACTIVE, MemberRole.MEMBER, null);
 				clearLogs();
 
 				List<LoginResult> results = runConcurrently(pool, threads);
 
 				for (LoginResult result : results) {
-					// 한 로그인이 먼저 승격해도 나머지가 옛 상태로 읽어 rejected를 받으면 안 된다
+					// 한 로그인이 먼저 승격해도 나머지가 실패하면 안 된다
 					assertThat(result.error()).as("round %d: %s", round, result.location()).isNull();
 					assertThat(result.code()).isNotNull();
 				}
@@ -428,20 +364,19 @@ class AdminBootstrapIntegrationTest extends AuthIntegrationTest {
 
 	// ----- 상태·역할은 DB 기준 -----
 
-	@ParameterizedTest
-	@CsvSource({"PENDING, ACCOUNT_PENDING"})
-	void 승격되면_같은_토큰으로_바로_관리자_기능을_부를_수_있다(MemberStatus status, ErrorCode before) {
-		long id = insertListed(status, MemberRole.MEMBER, null);
+	@Test
+	void 승격되면_같은_토큰으로_바로_관리자_기능을_부를_수_있다() {
+		long id = insertListed(MemberStatus.ACTIVE, MemberRole.MEMBER, null);
 		String token = bearerFor(id);
 		GraphQlResponse denied = graphQl.post(token, ADMIN_LIST);
-		assertThat(denied.errorCode()).isEqualTo(before.name());
+		assertThat(denied.errorCode()).isEqualTo(ErrorCode.FORBIDDEN.name());
 
 		LoginResult login = loginListed();
 		assertThat(login.error()).isNull();
 
 		GraphQlResponse allowed = graphQl.post(token, ADMIN_LIST);
 		assertThat(allowed.hasErrors()).as(allowed.rawBody()).isFalse();
-		assertThat(allowed.data().path("adminMembers").path("totalCount").isNumber()).isTrue();
+		assertThat(allowed.data().path("adminDashboardSummary").path("pendingExemptions").isNumber()).isTrue();
 		GraphQlResponse me = graphQl.post(token, "{ me { status role } }");
 		assertThat(me.data().path("me").path("status").asText()).isEqualTo("ACTIVE");
 		assertThat(me.data().path("me").path("role").asText()).isEqualTo("ADMIN");
@@ -449,7 +384,7 @@ class AdminBootstrapIntegrationTest extends AuthIntegrationTest {
 
 	// 로그인 뒤 받은 코드를 교환해 새로 발급한 토큰과 응답의 me에도 활성 관리자가 반영된다
 	@ParameterizedTest
-	@CsvSource({"NONE, MEMBER", "PENDING, MEMBER", "ACTIVE, MEMBER", "ACTIVE, ADMIN"})
+	@CsvSource({"NONE, MEMBER", "ACTIVE, MEMBER", "ACTIVE, ADMIN"})
 	void 로그인_뒤_코드를_교환한_새_토큰과_me에도_활성_관리자가_담긴다(String start, MemberRole role) {
 		if (!"NONE".equals(start)) {
 			MemberStatus status = MemberStatus.valueOf(start);
@@ -477,46 +412,36 @@ class AdminBootstrapIntegrationTest extends AuthIntegrationTest {
 	}
 
 	@Test
-	void 목록의_거절_계정은_로그인을_시도한_뒤에도_같은_토큰으로_관리자_기능을_부를_수_없다() {
-		long id = insertListed(MemberStatus.REJECTED, MemberRole.MEMBER, null);
-		String token = bearerFor(id);
-
-		LoginResult login = loginListed();
-
-		assertThat(login.error()).isEqualTo("rejected");
-		assertThat(graphQl.post(token, ADMIN_LIST).errorCode()).isEqualTo(ErrorCode.ACCOUNT_REJECTED.name());
-	}
-
-	@Test
-	void 승격된_관리자는_가입_승인_변경도_할_수_있다() {
-		long id = insertListed(MemberStatus.PENDING, MemberRole.MEMBER, null);
+	void 승격된_관리자는_다른_회원을_관리자로_지정할_수_있다() {
+		long id = insertListed(MemberStatus.ACTIVE, MemberRole.MEMBER, null);
 		String token = bearerFor(id);
 		loginListed();
-		long applicant = members.pending();
+		long other = members.active();
 
-		GraphQlResponse approve = graphQl.post(token, "mutation($id: ID!) { approveMember(memberId: $id) { id status } }",
-				Map.of("id", Long.toString(applicant)));
+		GraphQlResponse promote = graphQl.post(token,
+				"mutation($id: ID!) { promoteMemberToAdmin(memberId: $id) { id role } }",
+				Map.of("id", Long.toString(other)));
 
-		assertThat(approve.hasErrors()).as(approve.rawBody()).isFalse();
-		assertThat(members.find(applicant).orElseThrow().status()).isEqualTo(MemberStatus.ACTIVE);
+		assertThat(promote.hasErrors()).as(promote.rawBody()).isFalse();
+		assertThat(members.find(other).orElseThrow().role()).isEqualTo(MemberRole.ADMIN);
 	}
 
 	@Test
-	void 목록에_없는_승인_대기_회원은_로그인해도_관리자_기능을_부를_수_없다() {
-		long id = members.pending();
+	void 목록에_없는_일반_회원은_로그인해도_관리자_기능을_부를_수_없다() {
+		long id = members.active();
 		long githubId = members.find(id).orElseThrow().githubId();
 		String token = bearerFor(id);
 
 		driver.login(githubId, "outsider", "외부인");
 
-		assertThat(graphQl.post(token, ADMIN_LIST).errorCode()).isEqualTo(ErrorCode.ACCOUNT_PENDING.name());
+		assertThat(graphQl.post(token, ADMIN_LIST).errorCode()).isEqualTo(ErrorCode.FORBIDDEN.name());
 	}
 
 	// ----- 기록 -----
 
 	@Test
 	void admin_action_log에는_남기지_않는다() {
-		long id = insertListed(MemberStatus.PENDING, MemberRole.MEMBER, null);
+		long id = insertListed(MemberStatus.ACTIVE, MemberRole.MEMBER, null);
 		int before = totalActionLogs();
 
 		loginListed();
@@ -532,7 +457,7 @@ class AdminBootstrapIntegrationTest extends AuthIntegrationTest {
 
 	@Test
 	void 승격_로그에는_회원_번호만_남고_코드와_토큰은_없다() {
-		long id = insertListed(MemberStatus.PENDING, MemberRole.MEMBER, null);
+		long id = insertListed(MemberStatus.ACTIVE, MemberRole.MEMBER, null);
 
 		LoginResult result = loginListed();
 
@@ -569,7 +494,7 @@ class AdminBootstrapIntegrationTest extends AuthIntegrationTest {
 
 	@Test
 	void 목록의_기존_회원이_승격될_때도_프로필_사진을_저장한다() {
-		long id = insertListed(MemberStatus.PENDING, MemberRole.MEMBER, null);
+		long id = insertListed(MemberStatus.ACTIVE, MemberRole.MEMBER, null);
 		String avatar = "https://avatars.githubusercontent.com/u/7100000000001?v=4";
 
 		LoginResult result = driver.loginWithAvatar(LISTED, "octocat", "홍길동", avatar, LoginClient.WEB);

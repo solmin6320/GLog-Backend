@@ -35,7 +35,7 @@ class IntrospectionDisabledIntegrationTest extends AuthIntegrationTest {
 		assertThat(response.hasErrors()).isTrue();
 		assertThat(response.dataIsNull()).isTrue();
 		// 스키마 내용(타입·필드 이름)이 응답에 실리지 않는다
-		assertThat(response.rawBody()).doesNotContain("adminMembers", "approveMember", "exchangeAuthCode", "AuthPayload");
+		assertThat(response.rawBody()).doesNotContain("adminDashboardSummary", "promoteMemberToAdmin", "exchangeAuthCode", "AuthPayload");
 	}
 
 	@Test

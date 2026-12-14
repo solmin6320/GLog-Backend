@@ -334,21 +334,13 @@ class NoticeIntegrationTest extends NoticeIntegrationSupport {
 
 	private static Stream<Arguments> deniedByStatus() {
 		return operations().flatMap(operation -> Stream.of(
-				Arguments.of(operation, "ANONYMOUS", ErrorCode.UNAUTHENTICATED),
-				Arguments.of(operation, "PENDING", ErrorCode.ACCOUNT_PENDING),
-				Arguments.of(operation, "REJECTED", ErrorCode.ACCOUNT_REJECTED)));
+				Arguments.of(operation, "ANONYMOUS", ErrorCode.UNAUTHENTICATED)));
 	}
 
 	@ParameterizedTest(name = "{0} - {1}")
 	@MethodSource("deniedByStatus")
-	void 비로그인_승인_대기_거절_계정은_모든_공지_루트_필드가_거부된다(Operation operation, String kind, ErrorCode expected) {
-		String token = switch (kind) {
-			case "PENDING" -> bearerFor(pendingMember());
-			case "REJECTED" -> bearerFor(rejectedMember());
-			default -> null;
-		};
-
-		GraphQlResponse response = graphQl.post(token, operation.query());
+	void 비로그인은_모든_공지_루트_필드가_거부된다(Operation operation, String kind, ErrorCode expected) {
+		GraphQlResponse response = graphQl.post(null, operation.query());
 
 		assertThat(response.status()).isEqualTo(200);
 		assertThat(response.errorCode()).as(response.rawBody()).isEqualTo(expected.name());

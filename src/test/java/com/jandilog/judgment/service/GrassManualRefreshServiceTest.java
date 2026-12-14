@@ -90,8 +90,7 @@ class GrassManualRefreshServiceTest {
 		Member member = Member.createActive(1007L, LOGIN, "옥토캣", LocalDateTime.of(2026, 1, 1, 0, 0));
 		ReflectionTestUtils.setField(member, "id", MEMBER_ID);
 		when(memberRepository.findById(MEMBER_ID)).thenReturn(Optional.of(member));
-		Member pending = Member.createPending(1008L, "pending", "대기", LocalDateTime.of(2026, 1, 1, 0, 0));
-		when(memberRepository.findById(8L)).thenReturn(Optional.of(pending));
+		when(memberRepository.findById(8L)).thenReturn(Optional.empty());
 		freeze = new GrassMondayFreeze(clock, "0 0 7 * * MON");
 		useHourlyLimit(1500);
 	}
@@ -321,7 +320,7 @@ class GrassManualRefreshServiceTest {
 	}
 
 	@Test
-	void 활성이_아닌_회원은_간격_키도_잡지_않고_거부한다() {
+	void 없는_회원은_간격_키도_잡지_않고_거부한다() {
 		ApiException e = catchThrowableOfType(ApiException.class, () -> service.refreshMine(8L));
 
 		assertThat(e.getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN);

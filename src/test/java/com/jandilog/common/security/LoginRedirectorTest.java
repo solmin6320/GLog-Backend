@@ -54,10 +54,10 @@ class LoginRedirectorTest {
 		MockHttpServletResponse error = new MockHttpServletResponse();
 
 		defaultLink.sendCode(requestFrom(LoginClient.APP), code, "abc_DEF-123");
-		defaultLink.sendError(requestFrom(LoginClient.APP), error, "rejected");
+		defaultLink.sendError(requestFrom(LoginClient.APP), error, "failed");
 
 		assertThat(code.getHeader("Location")).isEqualTo("com.jandilog.app://auth?code=abc_DEF-123");
-		assertThat(error.getHeader("Location")).isEqualTo("com.jandilog.app://auth?error=rejected");
+		assertThat(error.getHeader("Location")).isEqualTo("com.jandilog.app://auth?error=failed");
 	}
 
 	@Test
@@ -74,10 +74,10 @@ class LoginRedirectorTest {
 		MockHttpServletResponse web = new MockHttpServletResponse();
 		MockHttpServletResponse app = new MockHttpServletResponse();
 
-		redirector.sendError(requestFrom(LoginClient.WEB), web, "rejected");
+		redirector.sendError(requestFrom(LoginClient.WEB), web, "failed");
 		redirector.sendError(requestFrom(LoginClient.APP), app, "cancelled");
 
-		assertThat(web.getHeader("Location")).isEqualTo("https://jandi.example.com/auth/callback?error=rejected");
+		assertThat(web.getHeader("Location")).isEqualTo("https://jandi.example.com/auth/callback?error=failed");
 		assertThat(app.getHeader("Location")).isEqualTo("jandilog://auth?error=cancelled");
 	}
 

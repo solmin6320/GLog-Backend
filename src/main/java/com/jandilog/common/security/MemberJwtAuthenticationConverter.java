@@ -14,15 +14,13 @@ import com.jandilog.member.domain.MemberRole;
 import com.jandilog.member.repository.MemberRepository;
 
 // 검증된 JWT의 sub(memberId)로 요청마다 회원을 읽어 권한을 정한다.
-// 상태·역할을 토큰에 넣지 않아서 승인·거절·권한 변경이 다음 요청부터 바로 반영된다 (E-01, E-02)
+// 상태·역할을 토큰에 넣지 않아서 권한 변경이 다음 요청부터 바로 반영된다
 @Component
 public class MemberJwtAuthenticationConverter implements Converter<Jwt, MemberAuthenticationToken> {
 
 	private static final List<GrantedAuthority> MEMBER = List.of(new SimpleGrantedAuthority(Authorities.MEMBER));
 	private static final List<GrantedAuthority> ADMIN = List.of(
 			new SimpleGrantedAuthority(Authorities.MEMBER), new SimpleGrantedAuthority(Authorities.ADMIN));
-	private static final List<GrantedAuthority> PENDING = List.of(new SimpleGrantedAuthority(Authorities.PENDING));
-	private static final List<GrantedAuthority> REJECTED = List.of(new SimpleGrantedAuthority(Authorities.REJECTED));
 
 	private final MemberRepository memberRepository;
 
@@ -39,12 +37,10 @@ public class MemberJwtAuthenticationConverter implements Converter<Jwt, MemberAu
 		return new MemberAuthenticationToken(principal, jwt, authoritiesOf(member));
 	}
 
-	// ACTIVE만 MEMBER를 받는다. 승인 대기·거절은 me만 가능 (PENDING/REJECTED 전용 권한)
+	// ACTIVE는 MEMBER를 받고 관리자는 ADMIN을 더 받는다
 	private List<GrantedAuthority> authoritiesOf(Member member) {
 		return switch (member.getStatus()) {
 			case ACTIVE -> member.getRole() == MemberRole.ADMIN ? ADMIN : MEMBER;
-			case PENDING -> PENDING;
-			case REJECTED -> REJECTED;
 		};
 	}
 

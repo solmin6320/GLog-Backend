@@ -27,7 +27,7 @@ public class LoginRedirector {
 		send(request, response, "code", code);
 	}
 
-	// error: cancelled(E-04) / rejected(E-02) / failed
+	// error: cancelled(E-04) / failed
 	public void sendError(HttpServletRequest request, HttpServletResponse response, String error) throws IOException {
 		send(request, response, "error", error);
 	}

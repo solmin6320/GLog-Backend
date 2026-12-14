@@ -226,26 +226,14 @@ class ProfileJudgmentHistoryBoundaryIntegrationTest extends AdminIntegrationTest
 	// ---- 접근 제어 ----
 
 	@Test
-	@DisplayName("비로그인 · 승인 대기 · 거절 계정은 프로필을 못 보고 승인되지 않은 회원의 이력과 팀별 경고는 새지 않는다")
-	void historyIsHiddenFromUnapprovedViewersAndAboutUnapprovedMembers() {
-		LocalDate thisWeek = thisWeek();
+	@DisplayName("비로그인은 프로필 이력을 못 보고 없는 회원의 이력과 팀별 경고는 없는 내용이다")
+	void historyIsHiddenFromAnonymousAndMissingMembers() {
 		long viewer = activeMember();
 		long active = memberInTeamWithPasses(1);
-		long pendingViewer = pendingMember();
-		long rejectedViewer = data.track(members.rejected());
 
 		assertThat(graphQl.post(null, HISTORY, variables(active, null)).errorCode()).isEqualTo("UNAUTHENTICATED");
-		assertThat(asMember(pendingViewer, HISTORY, variables(active, null)).errorCode())
-				.isEqualTo("ACCOUNT_PENDING");
-		assertThat(asMember(rejectedViewer, HISTORY, variables(active, null)).errorCode())
-				.isEqualTo("ACCOUNT_REJECTED");
 
-		// 승인 대기·거절 회원에게 이력이 있어도 없는 내용으로 본다
-		long pendingTarget = pendingMember();
-		long rejectedTarget = data.track(members.rejected());
-		data.pass(pendingTarget, thisWeek.minusWeeks(1));
-		data.pass(rejectedTarget, thisWeek.minusWeeks(1));
-		for (long target : List.of(pendingTarget, rejectedTarget, 999_999_999_999L)) {
+		for (long target : List.of(999_999_999_999L)) {
 			GraphQlResponse byHistory = asMember(viewer, HISTORY, variables(target, null));
 			assertThat(byHistory.errorCode()).as("이력 대상 " + target).isEqualTo("NOT_FOUND");
 			assertThat(byHistory.dataIsNull()).isTrue();

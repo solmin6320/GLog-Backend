@@ -398,19 +398,6 @@ class ChatChannelIntegrationTest extends ChatIntegrationTest {
 		assertGraphQlError(duplicate, ErrorCode.CHAT_CHANNEL_NAME_DUPLICATE);
 	}
 
-	@Test
-	void 승인_대기_계정은_채팅_필드를_부를_수_없다() {
-		long leader = member();
-		CreatedTeam team = chatTeam(leader);
-		long pending = pendingMember();
-
-		GraphQlResponse response = gql(pending, """
-				query($teamId: ID!) { teamChannels(teamId: $teamId) { id } }""",
-				Map.of("teamId", Long.toString(team.id())));
-
-		assertGraphQlError(response, ErrorCode.ACCOUNT_PENDING);
-	}
-
 	private void insertRepoLink(long teamId, long channelId, long createdBy, String repo) {
 		jdbc.update("""
 				insert into team_repo_link (team_id, channel_id, repo_full_name, webhook_secret, created_by, created_at)

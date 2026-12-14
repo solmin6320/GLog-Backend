@@ -77,7 +77,7 @@ class WeeklyActivityServiceTest {
 		service = new WeeklyActivityService(memberRepository, judgmentRepository, dayRepository, sourceRepository,
 				grassCacheService, mock(GrassAutoRefreshService.class), CLOCK);
 
-		member = Member.createPending(1000L, "octocat", "옥토캣", LocalDateTime.of(2026, 1, 1, 0, 0));
+		member = Member.createActive(1000L, "octocat", "옥토캣", LocalDateTime.of(2026, 1, 1, 0, 0));
 		ReflectionTestUtils.setField(member, "id", MEMBER_ID);
 		when(memberRepository.findById(MEMBER_ID)).thenReturn(Optional.of(member));
 	}

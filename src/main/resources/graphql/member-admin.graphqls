@@ -1,0 +1,16 @@
+# 관리자 지정 (2026-10-29 사용자 지시), 관리자 전용
+
+extend type Mutation {
+    "활성 일반 회원을 관리자로 지정한다. 이미 관리자인 회원은 CONFLICT. 관리자 행동 로그가 남는다"
+    promoteMemberToAdmin(memberId: ID!): AdminMember!
+}
+
+type AdminMember {
+    id: ID!
+    githubLogin: String!
+    nickname: String!
+    status: MemberStatus!
+    role: MemberRole!
+    "가입 시각 (KST, ISO-8601)"
+    createdAt: String!
+}

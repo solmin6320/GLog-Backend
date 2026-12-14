@@ -141,18 +141,6 @@ public abstract class TeamIntegrationTest extends AuthIntegrationTest {
 		return id;
 	}
 
-	protected synchronized long pendingMember() {
-		long id = members.pending();
-		memberIds.add(id);
-		return id;
-	}
-
-	protected synchronized long rejectedMember() {
-		long id = members.rejected();
-		memberIds.add(id);
-		return id;
-	}
-
 	protected synchronized long adminMember() {
 		long id = members.admin();
 		memberIds.add(id);

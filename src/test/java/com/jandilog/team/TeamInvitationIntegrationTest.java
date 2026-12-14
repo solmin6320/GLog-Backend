@@ -102,19 +102,6 @@ class TeamInvitationIntegrationTest extends TeamIntegrationTest {
 	}
 
 	@Test
-	void 승인_대기와_거절_계정은_가입한_회원이_아니므로_초대할_수_없다() {
-		long leader = member();
-		CreatedTeam team = newTeam(leader);
-		long pending = pendingMember();
-		long rejected = rejectedMember();
-
-		assertApiError(() -> invitationService.invite(leader, team.id(), loginOf(pending)), ErrorCode.INVITEE_NOT_FOUND);
-		assertApiError(() -> invitationService.invite(leader, team.id(), loginOf(rejected)), ErrorCode.INVITEE_NOT_FOUND);
-
-		assertThat(invitationCount(team.id())).isZero();
-	}
-
-	@Test
 	void 아이디_앞뒤의_빈_칸_글자는_지우고_찾는다() {
 		long leader = member();
 		CreatedTeam team = newTeam(leader);

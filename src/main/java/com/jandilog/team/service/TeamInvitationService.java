@@ -221,7 +221,7 @@ public class TeamInvitationService {
 		invitation.decline(LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS));
 	}
 
-	// 가입한 회원(승인 완료)만 초대할 수 있다. 승인 대기·거절 계정은 팀 기능을 쓸 수 없으니 없는 회원처럼 본다 (E-15)
+	// 가입한 활성 회원만 초대할 수 있다. 없는 아이디는 E-15
 	private Member findInvitee(String rawLogin) {
 		String login = InputRules.trimBlank(rawLogin);
 		if (login.startsWith("@")) {

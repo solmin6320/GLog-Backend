@@ -27,7 +27,7 @@ import com.jandilog.member.domain.MemberRole;
 import com.jandilog.member.domain.MemberStatus;
 import com.jandilog.member.repository.MemberRepository;
 
-// 권한은 토큰이 아니라 요청 시점의 DB 상태·역할로 정한다 (E-01, E-02, E-09)
+// 권한은 토큰이 아니라 요청 시점의 DB 상태·역할로 정한다 (E-09)
 @ExtendWith(MockitoExtension.class)
 class MemberJwtAuthenticationConverterTest {
 
@@ -42,7 +42,7 @@ class MemberJwtAuthenticationConverterTest {
 	}
 
 	private Member member(long id, MemberStatus status, MemberRole role) {
-		Member member = Member.createPending(1000 + id, "login" + id, "nick" + id, LocalDateTime.of(2026, 1, 1, 0, 0));
+		Member member = Member.createActive(1000 + id, "login" + id, "nick" + id, LocalDateTime.of(2026, 1, 1, 0, 0));
 		ReflectionTestUtils.setField(member, "id", id);
 		ReflectionTestUtils.setField(member, "status", status);
 		ReflectionTestUtils.setField(member, "role", role);
@@ -76,20 +76,8 @@ class MemberJwtAuthenticationConverterTest {
 	}
 
 	@Test
-	void 승인_대기는_PENDING만_받고_관리자_역할이어도_ADMIN을_받지_못한다() {
-		assertThat(authoritiesOf(MemberStatus.PENDING, MemberRole.MEMBER)).containsExactly("ROLE_PENDING");
-		assertThat(authoritiesOf(MemberStatus.PENDING, MemberRole.ADMIN)).containsExactly("ROLE_PENDING");
-	}
-
-	@Test
-	void 거절된_회원은_REJECTED만_받고_관리자_역할이어도_ADMIN을_받지_못한다() {
-		assertThat(authoritiesOf(MemberStatus.REJECTED, MemberRole.MEMBER)).containsExactly("ROLE_REJECTED");
-		assertThat(authoritiesOf(MemberStatus.REJECTED, MemberRole.ADMIN)).containsExactly("ROLE_REJECTED");
-	}
-
-	@Test
 	void 토큰에_status나_role_클레임이_있어도_DB_값을_따른다() {
-		when(memberRepository.findById(42L)).thenReturn(Optional.of(member(42L, MemberStatus.PENDING, MemberRole.MEMBER)));
+		when(memberRepository.findById(42L)).thenReturn(Optional.of(member(42L, MemberStatus.ACTIVE, MemberRole.MEMBER)));
 		Jwt forged = Jwt.withTokenValue("token")
 				.header("alg", "HS256")
 				.subject("42")
@@ -103,7 +91,7 @@ class MemberJwtAuthenticationConverterTest {
 		MemberAuthenticationToken authentication = converter.convert(forged);
 
 		assertThat(authentication.getAuthorities()).extracting(GrantedAuthority::getAuthority)
-				.containsExactly("ROLE_PENDING");
+				.containsExactly("ROLE_MEMBER");
 	}
 
 	@Test

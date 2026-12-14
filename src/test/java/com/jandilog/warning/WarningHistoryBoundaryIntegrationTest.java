@@ -141,14 +141,9 @@ class WarningHistoryBoundaryIntegrationTest extends AdminIntegrationTest {
 	// ---- 접근 제어 ----
 
 	@Test
-	@DisplayName("비로그인·승인 대기·거절 계정은 내 경고 이력을 못 읽고 관리자는 자기 이력을 읽는다")
-	void onlyApprovedMembersCanReadTheirHistory() {
-		long pending = pendingMember();
-		long rejected = data.track(members.rejected());
-
+	@DisplayName("비로그인은 내 경고 이력을 못 읽고 관리자는 자기 이력을 읽는다")
+	void onlyMembersCanReadTheirHistory() {
 		assertThat(graphQl.post(null, HISTORY, Map.of()).errorCode()).isEqualTo("UNAUTHENTICATED");
-		assertThat(asMember(pending, HISTORY, Map.of()).errorCode()).isEqualTo("ACCOUNT_PENDING");
-		assertThat(asMember(rejected, HISTORY, Map.of()).errorCode()).isEqualTo("ACCOUNT_REJECTED");
 
 		JsonNode admin = dataOf(asAdmin(HISTORY)).path("myWarningHistory");
 		assertThat(admin.path("onHold").asBoolean()).isFalse();

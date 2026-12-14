@@ -149,7 +149,7 @@ class PersonalExemptionIntegrationTest extends ExemptionIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("월요일이 아닌 주, 빈 사유, 200자 초과 사유, 잘못된 id는 거부하고 승인 대기·비로그인은 요청할 수 없다")
+	@DisplayName("월요일이 아닌 주, 빈 사유, 200자 초과 사유, 잘못된 id는 거부하고 비로그인은 요청할 수 없다")
 	void validatesRequestInput() {
 		long leader = activeMember();
 		long team = newTeam("입력팀", leader);
@@ -173,9 +173,6 @@ class PersonalExemptionIntegrationTest extends ExemptionIntegrationTest {
 		// 200자는 경계라 허용한다
 		assertThat(requestPersonal(leader, team, mate, WEEK, "가".repeat(200)).path("reason").asText()).hasSize(200);
 
-		long pending = pendingMember();
-		assertThat(asMember(pending, REQUEST_PERSONAL, requestVariables(team, mate, WEEK.plusWeeks(1), "대기"))
-				.errorCode()).isEqualTo("ACCOUNT_PENDING");
 		assertThat(graphQl.post(null, REQUEST_PERSONAL, requestVariables(team, mate, WEEK.plusWeeks(1), "비로그인"))
 				.errorCode()).isEqualTo("UNAUTHENTICATED");
 		assertThat(personalExemptionCount(mate)).isEqualTo(1);
@@ -447,7 +444,7 @@ class PersonalExemptionIntegrationTest extends ExemptionIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("승인·거절·관리자 목록·미리보기는 관리자만 부를 수 있고 일반 회원·승인 대기·비로그인은 아무것도 바꾸지 못한다")
+	@DisplayName("승인·거절·관리자 목록·미리보기는 관리자만 부를 수 있고 일반 회원·비로그인은 아무것도 바꾸지 못한다")
 	void onlyAdminHandlesRequests() {
 		long leader = activeMember();
 		long team = newTeam("권한팀", leader);
@@ -458,25 +455,22 @@ class PersonalExemptionIntegrationTest extends ExemptionIntegrationTest {
 		String before = snapshot(mate);
 
 		long plain = activeMember();
-		long pending = pendingMember();
-		for (String caller : List.of("member", "leader", "pending", "anonymous")) {
+		for (String caller : List.of("member", "leader", "anonymous")) {
 			String expected = switch (caller) {
 				case "member", "leader" -> "FORBIDDEN";
-				case "pending" -> "ACCOUNT_PENDING";
 				default -> "UNAUTHENTICATED";
 			};
-			assertThat(as(caller, plain, leader, pending, APPROVE, idVariables(request)).errorCode())
+			assertThat(as(caller, plain, leader, APPROVE, idVariables(request)).errorCode())
 					.as(caller + " 승인").isEqualTo(expected);
-			assertThat(as(caller, plain, leader, pending, REJECT, Map.of("id", Long.toString(request), "reason", "x"))
+			assertThat(as(caller, plain, leader, REJECT, Map.of("id", Long.toString(request), "reason", "x"))
 					.errorCode()).as(caller + " 거절").isEqualTo(expected);
-			assertThat(as(caller, plain, leader, pending, ADMIN_PERSONAL, Map.of()).errorCode())
+			assertThat(as(caller, plain, leader, ADMIN_PERSONAL, Map.of()).errorCode())
 					.as(caller + " 관리자 목록").isEqualTo(expected);
-			assertThat(as(caller, plain, leader, pending, PREVIEW_APPROVAL, idVariables(request)).errorCode())
+			assertThat(as(caller, plain, leader, PREVIEW_APPROVAL, idVariables(request)).errorCode())
 					.as(caller + " 미리보기").isEqualTo(expected);
 		}
-		// 내 요청 목록은 로그인한 승인 회원만
+		// 내 요청 목록은 로그인한 회원만
 		assertThat(graphQl.post(null, MY_PERSONAL, Map.of()).errorCode()).isEqualTo("UNAUTHENTICATED");
-		assertThat(asMember(pending, MY_PERSONAL, Map.of()).errorCode()).isEqualTo("ACCOUNT_PENDING");
 
 		assertThat(personalExemptionStatus(request)).isEqualTo("PENDING");
 		assertThat(judgmentStatus(history.judgment(0))).isEqualTo("FAIL");
@@ -526,12 +520,11 @@ class PersonalExemptionIntegrationTest extends ExemptionIntegrationTest {
 		assertThat(finalStatus).isEqualTo(winnerStatus);
 	}
 
-	private GraphQlResponse as(String caller, long plain, long leader, long pending, String query,
+	private GraphQlResponse as(String caller, long plain, long leader, String query,
 			Map<String, Object> variables) {
 		return switch (caller) {
 			case "member" -> asMember(plain, query, variables);
 			case "leader" -> asMember(leader, query, variables);
-			case "pending" -> asMember(pending, query, variables);
 			default -> graphQl.post(null, query, variables);
 		};
 	}

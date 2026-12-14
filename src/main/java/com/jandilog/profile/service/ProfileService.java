@@ -39,7 +39,7 @@ import com.jandilog.profile.repository.ProfileActivityRepository;
 import com.jandilog.team.query.TeamReadModel;
 import com.jandilog.warning.service.WarningRecalculationService;
 
-// 프로필 조회 (기능명세서 8장, PR-01). 본인 · 타인이 같은 모양이고 승인된 회원만 볼 수 있다.
+// 프로필 조회 (기능명세서 8장, PR-01). 본인 · 타인이 같은 모양이고 활성 회원만 볼 수 있다.
 // 잔디는 하루 한 번 갱신한 캐시를 그대로 보여준다 (기능명세서 5장). 본인 프로필에서 두 캐시가 모두 없을 때만
 // 판정용 2주 캐시를 GitHub에서 한 번 채운다 (2026-12-05 PM 결정 D-a·D-b). 이 클래스는 트랜잭션을 걸지 않는다(D-e).
 // GitHub 가입일부터의 전체 이력 캐시를 먼저 쓰고, 없으면 판정용 2주 캐시를 쓴다 (2026-10-31 사용자 지시)
@@ -78,7 +78,7 @@ public class ProfileService {
 		this.clock = clock;
 	}
 
-	// 없는 회원과 승인되지 않은 회원(승인 대기 · 거절)은 모두 없는 내용(E-53)으로 본다
+	// 없는 회원과 활성이 아닌 회원은 모두 없는 내용(E-53)으로 본다
 	public ProfileView view(long viewerId, String memberId) {
 		Member member = memberRepository.findById(InputRules.id(memberId))
 				.filter(found -> found.getStatus() == MemberStatus.ACTIVE)

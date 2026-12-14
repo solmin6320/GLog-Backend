@@ -12,7 +12,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import com.jandilog.common.exception.ErrorCode;
-import com.jandilog.member.domain.MemberStatus;
+import com.jandilog.member.domain.MemberRole;
 import com.jandilog.testsupport.auth.AuthIntegrationTest;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
 
@@ -23,13 +23,11 @@ class GraphQlLimitIntegrationTest extends AuthIntegrationTest {
 
 	private long memberId;
 	private long adminId;
-	private long pendingId;
 
 	@BeforeEach
 	void setUp() {
 		memberId = members.active();
 		adminId = members.admin();
-		pendingId = members.pending();
 	}
 
 	// probeTree { child { child ... id } }: 필드 depth개를 이어 붙인 쿼리
@@ -131,7 +129,7 @@ class GraphQlLimitIntegrationTest extends AuthIntegrationTest {
 
 	@Test
 	void 한도를_넘긴_요청은_관리자라도_막는다() {
-		assertLimitExceeded(graphQl.post(bearerFor(adminId), aliased(100, "adminMembers { totalCount }")));
+		assertLimitExceeded(graphQl.post(bearerFor(adminId), aliased(100, "adminDashboardSummary { pendingExemptions }")));
 	}
 
 	@Test
@@ -155,7 +153,7 @@ class GraphQlLimitIntegrationTest extends AuthIntegrationTest {
 	void 운영_쿼리_모양은_한도_안에_충분히_들어온다() {
 		assertExecuted(graphQl.post(bearerFor(adminId), """
 				{ me { id githubLogin nickname profileImageUrl status role }
-				  adminMembers(status: ALL) { totalCount nextCursor items { id githubLogin nickname status createdAt } } }
+				  adminDashboardSummary { judgedWeekStart failedMembers penaltyTargets pendingExemptions } }
 				"""));
 	}
 
@@ -164,14 +162,14 @@ class GraphQlLimitIntegrationTest extends AuthIntegrationTest {
 	@Test
 	void 한도를_넘긴_변경_요청은_하나도_실행되지_않는다() {
 		String mutation = "mutation($id: ID!) { " + IntStream.range(0, 40)
-				.mapToObj(i -> "a" + i + ": approveMember(memberId: $id) { id status }")
+				.mapToObj(i -> "a" + i + ": promoteMemberToAdmin(memberId: $id) { id role }")
 				.collect(Collectors.joining(" ")) + " }";
 
-		GraphQlResponse response = graphQl.post(bearerFor(adminId), mutation, Map.of("id", Long.toString(pendingId)));
+		GraphQlResponse response = graphQl.post(bearerFor(adminId), mutation, Map.of("id", Long.toString(memberId)));
 
 		assertMutationRejected(response);
-		assertThat(members.find(pendingId).orElseThrow().status()).isEqualTo(MemberStatus.PENDING);
-		assertThat(members.countActionLogs(pendingId)).isZero();
+		assertThat(members.find(memberId).orElseThrow().role()).isEqualTo(MemberRole.MEMBER);
+		assertThat(members.countActionLogs(memberId)).isZero();
 	}
 
 	@Test
@@ -193,10 +191,10 @@ class GraphQlLimitIntegrationTest extends AuthIntegrationTest {
 
 	@Test
 	void 한도_검사_뒤에도_가드가_그대로_동작한다() {
-		// 한도 안의 요청: 승인 대기 계정은 여전히 me만 가능
-		assertThat(graphQl.post(bearerFor(pendingId), aliased(5, "me { id }")).hasErrors()).isFalse();
-		GraphQlResponse denied = graphQl.post(bearerFor(pendingId), aliased(5, "probeOpen"));
-		assertThat(denied.errorCode()).isEqualTo(ErrorCode.ACCOUNT_PENDING.name());
+		// 한도 안의 요청: 비로그인은 여전히 막히고 회원은 통과한다
+		assertThat(graphQl.post(bearerFor(memberId), aliased(5, "probeOpen")).hasErrors()).isFalse();
+		GraphQlResponse denied = graphQl.post(null, aliased(5, "probeOpen"));
+		assertThat(denied.errorCode()).isEqualTo(ErrorCode.UNAUTHENTICATED.name());
 	}
 
 }

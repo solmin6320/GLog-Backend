@@ -2,6 +2,7 @@ package com.jandilog.common.exception;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.Arrays;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -12,7 +13,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
-// 권한 거부를 계정 상태별로 나눈다 (E-01 승인 대기, E-02 거절, E-03 비로그인, E-09 그 외)와 에러 문구 표
+// 권한 거부를 나눈다 (E-03 비로그인, E-09 그 외)와 에러 문구 표
 class ErrorCodeTest {
 
 	private static Authentication authenticated(String... authorities) {
@@ -41,13 +42,11 @@ class ErrorCodeTest {
 	}
 
 	@Test
-	void 승인_대기_계정은_E01이다() {
-		assertThat(ErrorCode.forAccessDenied(authenticated("ROLE_PENDING"))).isEqualTo(ErrorCode.ACCOUNT_PENDING);
-	}
-
-	@Test
-	void 거절된_계정은_E02다() {
-		assertThat(ErrorCode.forAccessDenied(authenticated("ROLE_REJECTED"))).isEqualTo(ErrorCode.ACCOUNT_REJECTED);
+	void 가입_승인제_폐지로_승인_대기와_거절_오류_코드가_없다() {
+		assertThat(Arrays.stream(ErrorCode.values()).map(Enum::name))
+				.doesNotContain("ACCOUNT_PENDING", "ACCOUNT_REJECTED");
+		assertThat(ErrorCode.forAccessDenied(authenticated("ROLE_PENDING"))).isEqualTo(ErrorCode.FORBIDDEN);
+		assertThat(ErrorCode.forAccessDenied(authenticated("ROLE_REJECTED"))).isEqualTo(ErrorCode.FORBIDDEN);
 	}
 
 	@Test
@@ -60,10 +59,6 @@ class ErrorCodeTest {
 	@Test
 	void 에러_종류별_HTTP_상태와_GraphQL_분류와_화면설계서_문구가_맞다() {
 		assertCode(ErrorCode.UNAUTHENTICATED, 401, ErrorType.UNAUTHORIZED, "로그인이 만료됐어요. 다시 로그인해 주세요.");
-		assertCode(ErrorCode.ACCOUNT_PENDING, 403, ErrorType.FORBIDDEN,
-				"가입 승인을 기다리는 중이에요. 승인되면 바로 이용할 수 있어요.");
-		assertCode(ErrorCode.ACCOUNT_REJECTED, 403, ErrorType.FORBIDDEN,
-				"가입이 승인되지 않았어요. 동아리 운영진에게 문의해 주세요.");
 		assertCode(ErrorCode.FORBIDDEN, 403, ErrorType.FORBIDDEN, "이 페이지에 들어올 권한이 없어요.");
 		assertCode(ErrorCode.AUTH_CODE_INVALID, 400, ErrorType.BAD_REQUEST,
 				"로그인 정보가 만료됐어요. 처음부터 다시 해주세요.");
