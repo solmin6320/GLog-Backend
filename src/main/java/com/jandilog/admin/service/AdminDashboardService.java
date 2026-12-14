@@ -30,7 +30,6 @@ import com.jandilog.judgment.domain.JudgmentWeek;
 import com.jandilog.judgment.domain.SkipReason;
 import com.jandilog.judgment.domain.WeeklyJudgment;
 import com.jandilog.member.domain.Member;
-import com.jandilog.member.domain.MemberStatus;
 import com.jandilog.member.dto.MemberBrief;
 import com.jandilog.member.repository.MemberRepository;
 import com.jandilog.warning.domain.WarningRecalcResult;
@@ -66,13 +65,14 @@ public class AdminDashboardService {
 		return JudgmentWeek.thisMonday(clock).minusWeeks(1);
 	}
 
-	// 승인 대기 / 이번 주 미달 / 벌칙 대상 / 면제 요청 대기 (AD-01 ⑤). 메뉴 배지와 같은 값이다
+	// 승인 대기 / 이번 주 미달 / 벌칙 대상 / 면제 요청 대기 (AD-01 ⑤). 메뉴 배지와 같은 값이다.
+	// 가입 승인제 폐지로 승인 대기 수는 항상 0이다. 필드 삭제는 프론트 확인 뒤 정한다
 	@Transactional(readOnly = true)
 	public AdminDashboardSummary summary() {
 		LocalDate week = judgedWeekStart();
 		return new AdminDashboardSummary(
 				week.toString(),
-				(int) memberRepository.countApproval(List.of(MemberStatus.PENDING), "%"),
+				0,
 				(int) judgmentQueryRepository.countByWeekAndStatus(week, JudgmentStatus.FAIL),
 				penaltyTargetService.findTargets().size(),
 				(int) exemptionRepository.countByStatus(PersonalExemptionStatus.PENDING));

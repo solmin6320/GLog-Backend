@@ -55,22 +55,15 @@ public class Member {
 	protected Member() {
 	}
 
-	// 승인 대기 회원. 운영 코드는 createActive 안에서만 쓴다. 폐지 예정(2026-12-12, 3단계에서 삭제)
-	public static Member createPending(long githubId, String githubLogin, String nickname, LocalDateTime now) {
+	// 첫 로그인: 승인 절차 없이 바로 쓰는 일반 활성 회원으로 만든다 (2026-10-29 사용자 지시)
+	public static Member createActive(long githubId, String githubLogin, String nickname, LocalDateTime now) {
 		Member member = new Member();
 		member.githubId = githubId;
 		member.githubLogin = githubLogin;
 		member.nickname = nickname;
-		member.status = MemberStatus.PENDING;
+		member.status = MemberStatus.ACTIVE;
 		member.role = MemberRole.MEMBER;
 		member.createdAt = now;
-		return member;
-	}
-
-	// 첫 로그인: 승인 절차 없이 바로 쓰는 일반 활성 회원으로 만든다 (2026-10-29 사용자 지시)
-	public static Member createActive(long githubId, String githubLogin, String nickname, LocalDateTime now) {
-		Member member = createPending(githubId, githubLogin, nickname, now);
-		member.status = MemberStatus.ACTIVE;
 		member.approvedAt = now;
 		return member;
 	}

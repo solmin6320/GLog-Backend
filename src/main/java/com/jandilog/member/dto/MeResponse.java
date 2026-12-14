@@ -4,7 +4,7 @@ import com.jandilog.member.domain.Member;
 import com.jandilog.member.domain.MemberRole;
 import com.jandilog.member.domain.MemberStatus;
 
-// GraphQL Me 타입. AU-03 승인 대기 화면이 status와 githubLogin을 쓴다
+// GraphQL Me 타입
 public record MeResponse(
 		Long id,
 		String githubLogin,

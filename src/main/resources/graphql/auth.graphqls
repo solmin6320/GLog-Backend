@@ -1,7 +1,7 @@
 # 로그인·회원 (기능명세서 1장). 다른 도메인 스키마는 `extend type Query`·`extend type Mutation`으로 잇는다
 
 type Query {
-    "내 계정 정보. 승인 대기·거절 계정도 호출할 수 있다"
+    "내 계정 정보"
     me: Me!
 }
 
@@ -11,9 +11,7 @@ type Mutation {
 }
 
 enum MemberStatus {
-    PENDING
     ACTIVE
-    REJECTED
 }
 
 enum MemberRole {

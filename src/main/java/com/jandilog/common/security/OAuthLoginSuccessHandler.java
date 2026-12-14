@@ -13,7 +13,6 @@ import org.springframework.security.web.authentication.AuthenticationSuccessHand
 import org.springframework.stereotype.Component;
 
 import com.jandilog.member.domain.Member;
-import com.jandilog.member.domain.MemberStatus;
 import com.jandilog.member.service.AuthCodeService;
 import com.jandilog.member.service.MemberService;
 
@@ -55,11 +54,6 @@ public class OAuthLoginSuccessHandler implements AuthenticationSuccessHandler {
 			String githubAvatarUrl = user.getAttribute("avatar_url") instanceof String avatarUrl ? avatarUrl : null;
 
 			Member member = loginWithRetry(githubId.longValue(), githubLogin, githubName, githubAvatarUrl);
-			if (member.getStatus() == MemberStatus.REJECTED) {
-				// 거절된 계정은 코드를 만들지 않는다 (E-02)
-				redirector.sendError(request, response, "rejected");
-				return;
-			}
 			// 로그인을 시작한 쪽의 code_challenge를 코드에 묶는다
 			String challenge = ClientAwareAuthorizationRequestRepository.codeChallengeOf(request);
 			redirector.sendCode(request, response, authCodeService.issue(member.getId(), challenge));

@@ -4,17 +4,11 @@ import org.springframework.graphql.execution.ErrorType;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 
-import com.jandilog.common.security.Authorities;
-
 // 사용자에게 보이는 문구는 화면설계서 5-4의 해요체 그대로. 내부 정보는 싣지 않는다 (E-52)
 public enum ErrorCode {
 
 	// E-03
 	UNAUTHENTICATED(ErrorType.UNAUTHORIZED, 401, "로그인이 만료됐어요. 다시 로그인해 주세요."),
-	// E-01
-	ACCOUNT_PENDING(ErrorType.FORBIDDEN, 403, "가입 승인을 기다리는 중이에요. 승인되면 바로 이용할 수 있어요."),
-	// E-02
-	ACCOUNT_REJECTED(ErrorType.FORBIDDEN, 403, "가입이 승인되지 않았어요. 동아리 운영진에게 문의해 주세요."),
 	// E-09
 	FORBIDDEN(ErrorType.FORBIDDEN, 403, "이 페이지에 들어올 권한이 없어요."),
 	// E-05, E-06
@@ -151,23 +145,13 @@ public enum ErrorCode {
 		return message;
 	}
 
-	// 권한 거부를 계정 상태별로 나눈다: 비로그인 / 승인 대기(E-01) / 거절(E-02) / 그 외(E-09)
+	// 권한 거부를 나눈다: 비로그인(E-03) / 그 외(E-09)
 	public static ErrorCode forAccessDenied(Authentication authentication) {
 		if (authentication == null || authentication instanceof AnonymousAuthenticationToken
 				|| !authentication.isAuthenticated()) {
 			return UNAUTHENTICATED;
 		}
-		if (hasAuthority(authentication, Authorities.PENDING)) {
-			return ACCOUNT_PENDING;
-		}
-		if (hasAuthority(authentication, Authorities.REJECTED)) {
-			return ACCOUNT_REJECTED;
-		}
 		return FORBIDDEN;
-	}
-
-	private static boolean hasAuthority(Authentication authentication, String authority) {
-		return authentication.getAuthorities().stream().anyMatch(a -> authority.equals(a.getAuthority()));
 	}
 
 }

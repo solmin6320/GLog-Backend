@@ -43,9 +43,7 @@ public class MemberService {
 	}
 
 	// GitHub 숫자 id로 회원을 찾아 login·nickname·프로필 사진을 갱신하고, 없으면 바로 쓰는 일반 활성 회원으로 만든다(가입 승인 없음).
-	// 이미 있는 승인 대기·거절 회원의 상태는 로그인으로 바꾸지 않는다.
-	// ADMIN_GITHUB_IDS에 있는 id는 새 회원이면 처음부터 활성 관리자, 기존 승인 대기·활성 회원이면 활성 관리자로 올린다.
-	// 가입 거절 회원은 목록에 있어도 올리지 않는다. 로그인은 호출하는 쪽이 거절 계정으로 막는다 (Q-22, 2026-12-10).
+	// ADMIN_GITHUB_IDS에 있는 id는 새 회원이면 처음부터 관리자, 기존 일반 회원이면 관리자로 올린다.
 	// 목록에서 빠져도 기존 관리자를 강등하지 않는다. admin_action_log에는 남기지 않고 로그에만 승격 사실을 남긴다
 	@Transactional
 	public Member loginWithGithub(long githubId, String githubLogin, String githubName, String githubAvatarUrl) {
@@ -70,23 +68,19 @@ public class MemberService {
 		member.syncGithubProfile(githubLogin, nickname, profileImageUrl);
 		// 커밋 뒤 아이디 불일치 보류 재판정 (Q-S06)
 		eventPublisher.publishEvent(new MemberLoggedInEvent(member.getId()));
-		if (member.getStatus() != MemberStatus.REJECTED) {
-			eventPublisher.publishEvent(new GrassHistoryFillRequestedEvent(member.getId(), githubId, githubLogin));
-		}
-		if (listedAdmin && member.getStatus() != MemberStatus.REJECTED
-				&& !(member.getStatus() == MemberStatus.ACTIVE && member.getRole() == MemberRole.ADMIN)) {
+		eventPublisher.publishEvent(new GrassHistoryFillRequestedEvent(member.getId(), githubId, githubLogin));
+		if (listedAdmin && !(member.getStatus() == MemberStatus.ACTIVE && member.getRole() == MemberRole.ADMIN)) {
 			return promoteToAdmin(member);
 		}
 		return member;
 	}
 
-	// 조건부 UPDATE라 동시에 로그인해도 한 번만 바뀐다. 이미 승인된 회원은 원래 승인 시각을 지킨다
+	// 조건부 UPDATE라 동시에 로그인해도 한 번만 바뀐다. 원래 승인 시각을 지킨다
 	private Member promoteToAdmin(Member member) {
 		long id = member.getId();
 		MemberStatus beforeStatus = member.getStatus();
 		MemberRole beforeRole = member.getRole();
-		LocalDateTime approvedAt = beforeStatus == MemberStatus.ACTIVE && member.getApprovedAt() != null
-				? member.getApprovedAt() : LocalDateTime.now(clock);
+		LocalDateTime approvedAt = member.getApprovedAt() != null ? member.getApprovedAt() : LocalDateTime.now(clock);
 		int changed = memberRepository.promoteToAdmin(id, MemberStatus.ACTIVE, MemberRole.ADMIN, approvedAt);
 		if (changed > 0) {
 			log.info("관리자 목록의 GitHub 계정을 관리자로 승격했어요 (memberId={}, 이전 상태={}, 이전 역할={})", id, beforeStatus,
