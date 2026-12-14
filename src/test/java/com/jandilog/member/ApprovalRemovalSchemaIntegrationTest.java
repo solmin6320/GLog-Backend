@@ -20,6 +20,7 @@ import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
 
 import graphql.schema.GraphQLEnumType;
 import graphql.schema.GraphQLEnumValueDefinition;
+import graphql.schema.GraphQLObjectType;
 import graphql.schema.GraphQLSchema;
 
 // 가입 승인제 폐지 3단계(2026-12-12): 승인 API와 승인 대기·거절 상태가 스키마와 DB에서 사라졌다
@@ -61,6 +62,11 @@ class ApprovalRemovalSchemaIntegrationTest extends AuthIntegrationTest {
 	}
 
 	@Test
+	void 지운_대시보드_승인_대기_수를_부르면_스키마_오류다() {
+		assertSchemaError(graphQl.post(adminToken, "{ adminDashboardSummary { pendingMembers } }"));
+	}
+
+	@Test
 	void 스키마에_승인_필드와_타입이_없고_회원_상태는_ACTIVE뿐이다() {
 		GraphQLSchema schema = graphQlSource.schema();
 
@@ -72,6 +78,9 @@ class ApprovalRemovalSchemaIntegrationTest extends AuthIntegrationTest {
 		assertThat(schema.getType("MemberApprovalFilter")).isNull();
 		assertThat(schema.getType("AdminMemberPage")).isNull();
 		assertThat(schema.getType("AdminMember")).isNotNull();
+		GraphQLObjectType summary = (GraphQLObjectType) schema.getType("AdminDashboardSummary");
+		assertThat(summary.getFieldDefinition("pendingMembers")).isNull();
+		assertThat(summary.getFieldDefinition("pendingExemptions")).isNotNull();
 		GraphQLEnumType status = (GraphQLEnumType) schema.getType("MemberStatus");
 		assertThat(status.getValues()).extracting(GraphQLEnumValueDefinition::getName).containsExactly("ACTIVE");
 	}

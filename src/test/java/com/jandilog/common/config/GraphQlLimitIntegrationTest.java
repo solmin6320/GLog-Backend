@@ -153,7 +153,7 @@ class GraphQlLimitIntegrationTest extends AuthIntegrationTest {
 	void 운영_쿼리_모양은_한도_안에_충분히_들어온다() {
 		assertExecuted(graphQl.post(bearerFor(adminId), """
 				{ me { id githubLogin nickname profileImageUrl status role }
-				  adminDashboardSummary { judgedWeekStart pendingMembers failedMembers penaltyTargets pendingExemptions } }
+				  adminDashboardSummary { judgedWeekStart failedMembers penaltyTargets pendingExemptions } }
 				"""));
 	}
 

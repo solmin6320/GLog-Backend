@@ -26,7 +26,7 @@ class AdminDashboardIntegrationTest extends AdminIntegrationTest {
 	private static final LocalDate WEEK = JudgmentWeek.mondayOf(LocalDate.of(2041, 3, 6));
 
 	private static final String SUMMARY = """
-			{ adminDashboardSummary { judgedWeekStart pendingMembers failedMembers penaltyTargets pendingExemptions } }
+			{ adminDashboardSummary { judgedWeekStart failedMembers penaltyTargets pendingExemptions } }
 			""";
 
 	private static final String JUDGMENTS = """
@@ -45,7 +45,7 @@ class AdminDashboardIntegrationTest extends AdminIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("요약은 이번 주 미달 · 벌칙 대상 · 면제 요청 대기 건수를 세고 승인 대기는 0이다")
+	@DisplayName("요약은 이번 주 미달 · 벌칙 대상 · 면제 요청 대기 건수를 센다")
 	void summaryCountsPendingWork() {
 		JsonNode before = dataOf(asAdmin(SUMMARY)).path("adminDashboardSummary");
 		assertThat(before.path("judgedWeekStart").asText()).isEqualTo(WEEK.toString());
@@ -69,8 +69,6 @@ class AdminDashboardIntegrationTest extends AdminIntegrationTest {
 		JsonNode after = dataOf(asAdmin(SUMMARY)).path("adminDashboardSummary");
 		assertThat(after.path("failedMembers").asInt()).isEqualTo(before.path("failedMembers").asInt() + 3);
 		assertThat(after.path("penaltyTargets").asInt()).isGreaterThanOrEqualTo(before.path("penaltyTargets").asInt() + 1);
-		// 가입 승인제 폐지로 승인 대기 수는 항상 0
-		assertThat(after.path("pendingMembers").asInt()).isZero();
 		assertThat(after.path("pendingExemptions").asInt()).isGreaterThanOrEqualTo(before.path("pendingExemptions").asInt() + 1);
 	}
 
