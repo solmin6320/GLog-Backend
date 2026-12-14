@@ -177,6 +177,23 @@ class AdminBootstrapIntegrationTest extends AuthIntegrationTest {
 		assertThat(result.error()).isNull();
 	}
 
+	// 기능명세서 9장 '회원 관리': 정지된 계정은 목록에 있어도 로그인으로 관리자가 되지 않는다
+	@Test
+	void 목록의_정지된_회원은_로그인해도_관리자로_올리지_않고_코드는_받는다() {
+		long id = insertListed(MemberStatus.SUSPENDED, MemberRole.MEMBER, APPROVED_EARLIER);
+
+		LoginResult result = loginListed();
+
+		MemberRow row = members.find(id).orElseThrow();
+		assertThat(row.status()).isEqualTo(MemberStatus.SUSPENDED);
+		assertThat(row.role()).isEqualTo(MemberRole.MEMBER);
+		assertThat(row.approvedAt()).isEqualTo(APPROVED_EARLIER);
+		assertThat(row.githubLogin()).isEqualTo("octocat");
+		assertThat(result.error()).isNull();
+		assertThat(redis.opsForValue().get("authcode:" + result.code())).isEqualTo(Long.toString(id));
+		assertThat(adminLogs()).singleElement().asString().contains("정지된 계정이라");
+	}
+
 	@Test
 	void 승인_시각이_비어_있던_활성_회원이_승격되면_지금_시각을_넣는다() {
 		long id = insertListed(MemberStatus.ACTIVE, MemberRole.MEMBER, null);

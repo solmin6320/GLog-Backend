@@ -17,11 +17,11 @@ import org.springframework.dao.DataIntegrityViolationException;
 import com.jandilog.judgment.domain.SkipReason;
 import com.jandilog.testsupport.auth.AuthIntegrationTest;
 
-// V7 마이그레이션 확인: weekly_judgment.skip_reason에 LOOKUP_EXPIRED(Q-15), team_invitation.invited_by(Q-20)
+// V7 마이그레이션 확인: weekly_judgment.skip_reason에 LOOKUP_EXPIRED(Q-15, 뒤에 V10의 SUSPENDED), team_invitation.invited_by(Q-20)
 class MigrationV7SchemaIntegrationTest extends AuthIntegrationTest {
 
 	private static final List<String> SKIP_REASONS = List.of("NO_TEAM", "FIRST_WEEK", "EXEMPTION_PERIOD",
-			"PERSONAL_EXEMPTION", "LOOKUP_EXPIRED");
+			"PERSONAL_EXEMPTION", "LOOKUP_EXPIRED", "SUSPENDED");
 
 	private List<String> checkValues(String table, String constraint) {
 		String check = jdbc.queryForObject("select pg_get_constraintdef(oid) from pg_constraint "

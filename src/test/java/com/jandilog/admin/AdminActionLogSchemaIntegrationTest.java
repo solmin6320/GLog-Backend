@@ -12,13 +12,13 @@ import org.junit.jupiter.api.Test;
 import com.jandilog.admin.domain.AdminActionType;
 import com.jandilog.testsupport.auth.AuthIntegrationTest;
 
-// admin_action_log.action 허용 값(CHECK)에 KICK_MEMBER·DELETE_TEAM(V4), PROMOTE_ADMIN(V5), 면제 다섯 값(V7, Q-14)을 끝에 붙인 마이그레이션 확인 (DB명세서 1-16)
+// admin_action_log.action 허용 값(CHECK)에 KICK_MEMBER·DELETE_TEAM(V4), PROMOTE_ADMIN(V5), 면제 다섯 값(V7, Q-14), 이용 정지·해제(V10)를 끝에 붙인 마이그레이션 확인 (DB명세서 1-16)
 class AdminActionLogSchemaIntegrationTest extends AuthIntegrationTest {
 
 	private static final List<String> EXPECTED = List.of("REJECT_MEMBER", "DELETE_POST", "DELETE_COMMENT",
 			"FULFILL_PENALTY", "CORRECT_JUDGMENT", "RESTORE_WARNING", "KICK_MEMBER", "DELETE_TEAM", "PROMOTE_ADMIN",
 			"APPROVE_PERSONAL_EXEMPTION", "REJECT_PERSONAL_EXEMPTION", "CREATE_EXEMPTION_PERIOD", "UPDATE_EXEMPTION_PERIOD",
-			"DELETE_EXEMPTION_PERIOD");
+			"DELETE_EXEMPTION_PERIOD", "SUSPEND_MEMBER", "UNSUSPEND_MEMBER");
 
 	private String actionCheck() {
 		return jdbc.queryForObject("select pg_get_constraintdef(oid) from pg_constraint "
