@@ -21,7 +21,6 @@ import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 
-import org.bson.Document;
 import org.bson.types.ObjectId;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -692,22 +691,67 @@ class PostServiceTest {
 
 	// ----- 인기 태그 -----
 
+	private static PostRepository.TagUsage usage(String tag, int total, int recent) {
+		return new PostRepository.TagUsage(tag, total, recent);
+	}
+
 	@Test
-	void 인기_태그는_상위_10개를_태그와_글_수로_바꿔_돌려준다() {
-		when(postRepository.popularTags(isNull(), eq(10))).thenReturn(List.of(new Document("_id", "redis").append("count", 5),
-				new Document("_id", "spring").append("count", 3)));
+	void 인기_태그는_최근_30일_상위를_먼저_두고_전체_기간_순으로_겹치지_않게_채운다() {
+		// 2026-12-14 10:00 KST: 최근 30일은 2026-11-15 00:00 KST부터
+		clock.fixAt(Instant.parse("2026-12-14T01:00:00Z"));
+		Instant since = Instant.parse("2026-11-14T15:00:00Z");
+		when(postRepository.popularTags(isNull(), eq(since), eq(10))).thenReturn(new PostRepository.PopularTagRows(
+				List.of(usage("redis", 5, 2), usage("spring", 9, 1)),
+				List.of(usage("spring", 9, 1), usage("java", 7, 0), usage("redis", 5, 2), usage("docker", 3, 0))));
 
 		List<TagCount> tags = service.popularTags(null);
 
-		assertThat(tags).containsExactly(new TagCount("redis", 5), new TagCount("spring", 3));
+		// count는 전체 기간 글 수
+		assertThat(tags).containsExactly(new TagCount("redis", 5), new TagCount("spring", 9), new TagCount("java", 7),
+				new TagCount("docker", 3));
+	}
+
+	@Test
+	void 최근_30일_태그가_10개면_전체_기간으로_채우지_않는다() {
+		clock.fixAt(Instant.parse("2026-12-14T01:00:00Z"));
+		List<PostRepository.TagUsage> recent = new ArrayList<>();
+		for (int i = 0; i < 10; i++) {
+			recent.add(usage("t" + i, 1, 1));
+		}
+		when(postRepository.popularTags(isNull(), any(Instant.class), eq(10))).thenReturn(
+				new PostRepository.PopularTagRows(recent, List.of(usage("old", 100, 0), usage("t0", 1, 1))));
+
+		List<TagCount> tags = service.popularTags(null);
+
+		assertThat(tags).hasSize(10).extracting(TagCount::tag).doesNotContain("old").first().isEqualTo("t0");
+	}
+
+	@Test
+	void 최근_30일은_오늘을_포함해_KST_0시부터_센다() {
+		when(postRepository.popularTags(isNull(), any(Instant.class), eq(10)))
+				.thenReturn(new PostRepository.PopularTagRows(List.of(), List.of()));
+		ArgumentCaptor<Instant> since = ArgumentCaptor.forClass(Instant.class);
+
+		// 2026-12-14 00:00:00 KST: 오늘은 12-14, 시작은 11-15 00:00 KST
+		clock.fixAt(Instant.parse("2026-12-13T15:00:00Z"));
+		service.popularTags(null);
+		// 2026-12-13 23:59:59 KST: 오늘은 12-13, 시작은 11-14 00:00 KST
+		clock.fixAt(Instant.parse("2026-12-13T14:59:59Z"));
+		service.popularTags(null);
+
+		verify(postRepository, org.mockito.Mockito.times(2)).popularTags(isNull(), since.capture(), eq(10));
+		assertThat(since.getAllValues()).containsExactly(Instant.parse("2026-11-14T15:00:00Z"),
+				Instant.parse("2026-11-13T15:00:00Z"));
 	}
 
 	@Test
 	void 인기_태그는_종류를_넘기면_그_종류만_센다() {
-		when(postRepository.popularTags(PostType.DEVLOG, 10)).thenReturn(List.of());
+		clock.fixAt(Instant.parse("2026-12-14T01:00:00Z"));
+		when(postRepository.popularTags(eq(PostType.DEVLOG), any(Instant.class), eq(10)))
+				.thenReturn(new PostRepository.PopularTagRows(List.of(), List.of()));
 
 		assertThat(service.popularTags(PostType.DEVLOG)).isEmpty();
-		verify(postRepository).popularTags(PostType.DEVLOG, 10);
+		verify(postRepository).popularTags(PostType.DEVLOG, Instant.parse("2026-11-14T15:00:00Z"), 10);
 	}
 
 	// ----- 커서 -----
