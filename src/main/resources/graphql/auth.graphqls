@@ -5,6 +5,10 @@ type Query {
     me: Me!
 }
 
+"""
+공통 오류 RATE_LIMITED(회원별 쓰기 빈도 제한, 429): extensions.retryAfterSeconds에 다시 시도할 수 있을 때까지 남은 초를 싣는다.
+1분 제한에 걸리면 1~60, 하루(KST) 제한에 걸리면 다음 KST 자정까지 남은 초(1~86400)
+"""
 type Mutation {
     "GitHub 로그인 뒤 받은 일회용 코드를 액세스 토큰으로 바꾼다. 코드는 한 번만 쓸 수 있다. codeVerifier는 로그인 시작 때 보낸 code_challenge의 원래 값"
     exchangeAuthCode(code: String!, codeVerifier: String): AuthPayload!
