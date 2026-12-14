@@ -50,6 +50,7 @@ class ActivityLogIntegrationTest extends AdminIntegrationTest {
 			""";
 
 	private final List<Long> touched = new ArrayList<>();
+	private final List<String> extraKeys = new ArrayList<>();
 
 	@BeforeEach
 	void fixClock() {
@@ -60,6 +61,9 @@ class ActivityLogIntegrationTest extends AdminIntegrationTest {
 	void removeGrassKeys() {
 		touched.forEach(id -> redis.delete(List.of(GrassCacheService.key(id, TODAY),
 				GrassCacheService.key(id, TODAY.minusDays(1)), GrassHistoryCacheService.key(id))));
+		if (!extraKeys.isEmpty()) {
+			redis.delete(extraKeys);
+		}
 	}
 
 	private long member() {
@@ -162,24 +166,29 @@ class ActivityLogIntegrationTest extends AdminIntegrationTest {
 	@Test
 	@DisplayName("기여는 2주 캐시와 전체 이력 캐시를 합치고 같은 날은 더 최근 값이며 오늘 뒤와 캐시 밖은 null이다")
 	void mergesGrassCaches() {
+		// 2045-03-22 수요일. 2주 캐시는 03-13부터라 03-01~03-12는 전체 이력에서만 온다
+		LocalDate today = LocalDate.of(2045, 3, 22);
+		clock.fixAt(today.atTime(12, 0).atZone(KST).toInstant());
 		long me = member();
 		long viewer = member();
-		LocalDate lastMonday = GrassCacheService.defaultFrom(TODAY);
-		seed(GrassCacheService.key(me, TODAY), me, lastMonday, TODAY, 2, Map.of(), TODAY.atTime(11, 0));
-		seed(GrassHistoryCacheService.key(me), me, LocalDate.of(2045, 3, 2), TODAY, 5, Map.of(), TODAY.atTime(6, 0));
+		LocalDate lastMonday = GrassCacheService.defaultFrom(today);
+		extraKeys.add(GrassCacheService.key(me, today));
+		seed(GrassCacheService.key(me, today), me, lastMonday, today, 2, Map.of(), today.atTime(11, 0));
+		seed(GrassHistoryCacheService.key(me), me, LocalDate.of(2045, 3, 2), today, 5, Map.of(), today.atTime(6, 0));
 
 		JsonNode month = of(viewer, me, "THIS_MONTH");
 
+		assertThat(lastMonday).isEqualTo(LocalDate.of(2045, 3, 13));
 		assertThat(day(month, LocalDate.of(2045, 3, 1)).path("contributionCount").isNull()).isTrue();
 		assertThat(day(month, LocalDate.of(2045, 3, 2)).path("contributionCount").asInt()).isEqualTo(5);
 		assertThat(day(month, lastMonday.minusDays(1)).path("contributionCount").asInt()).isEqualTo(5);
 		assertThat(day(month, lastMonday).path("contributionCount").asInt()).isEqualTo(2);
-		assertThat(day(month, TODAY).path("contributionCount").asInt()).isEqualTo(2);
-		assertThat(day(month, TODAY.plusDays(1)).path("contributionCount").isNull()).isTrue();
+		assertThat(day(month, today).path("contributionCount").asInt()).isEqualTo(2);
+		assertThat(day(month, today.plusDays(1)).path("contributionCount").isNull()).isTrue();
 		assertThat(day(month, LocalDate.of(2045, 3, 31)).path("contributionCount").isNull()).isTrue();
 		assertThat(month.path("grassStatus").asText()).isEqualTo("OK");
 		assertThat(month.path("contributionsHidden").asBoolean()).isFalse();
-		assertThat(month.path("grassFetchedAt").asText()).isEqualTo("2045-03-08T11:00:00");
+		assertThat(month.path("grassFetchedAt").asText()).isEqualTo("2045-03-22T11:00:00");
 		assertThat(grassClient.calls()).isZero();
 	}
 
