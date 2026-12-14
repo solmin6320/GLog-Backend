@@ -64,6 +64,7 @@ class WeeklyActivityServiceTest {
 	private JudgmentDayRepository dayRepository;
 	private JudgmentSourceRepository sourceRepository;
 	private GrassCacheService grassCacheService;
+	private GrassHistoryCacheService historyCacheService;
 	private WeeklyActivityService service;
 	private Member member;
 
@@ -74,8 +75,9 @@ class WeeklyActivityServiceTest {
 		dayRepository = mock(JudgmentDayRepository.class);
 		sourceRepository = mock(JudgmentSourceRepository.class);
 		grassCacheService = mock(GrassCacheService.class);
+		historyCacheService = mock(GrassHistoryCacheService.class);
 		service = new WeeklyActivityService(memberRepository, judgmentRepository, dayRepository, sourceRepository,
-				grassCacheService, mock(GrassAutoRefreshService.class), CLOCK);
+				grassCacheService, historyCacheService, mock(GrassAutoRefreshService.class), CLOCK);
 
 		member = Member.createActive(1000L, "octocat", "옥토캣", LocalDateTime.of(2026, 1, 1, 0, 0));
 		ReflectionTestUtils.setField(member, "id", MEMBER_ID);
