@@ -12,6 +12,8 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -52,6 +54,8 @@ public class NotificationService {
 	static final int PREVIEW_MAX_LENGTH = 100;
 	// 지운 메시지·채널의 알림 preview (2026-12-12 사용자 결정, A-03)
 	public static final String DELETED_PREVIEW = "삭제된 메시지예요";
+	// 팀장이 됐어요 알림 문구 (기능명세서 2장, 2026-12-14)
+	public static final String TEAM_LEADER_ASSIGNED_PREVIEW = "팀장이 됐어요";
 	// 한 번에 읽음 처리할 수 있는 알림 수
 	static final int MARK_READ_MAX_IDS = 100;
 
@@ -104,6 +108,23 @@ public class NotificationService {
 		return saved;
 	}
 
+	// 팀장이 된 회원에게 알림 하나를 만든다. 그사이 그 팀을 나갔거나 팀이 지워졌으면 만들지 않는다
+	public Optional<Notification> createTeamLeaderAssigned(long teamId, long memberId) {
+		if (!teamMemberRepository.existsByTeamIdAndMemberIdAndLeftAtIsNull(teamId, memberId)) {
+			return Optional.empty();
+		}
+		return Optional.of(mongo.insert(
+				Notification.teamLeaderAssigned(memberId, teamId, TEAM_LEADER_ASSIGNED_PREVIEW, clock.instant())));
+	}
+
+	// 알림 하나를 받는 사람에게 보낼 모양으로
+	public NotificationPush toPush(Notification n) {
+		String teamName = teamNames(Set.of(n.getTeamId())).get(n.getTeamId());
+		String channelName = n.getChannelId() == null ? null
+				: channelNames(Set.of(n.getChannelId())).get(n.getChannelId());
+		return new NotificationPush(toResponse(n, teamName, channelName), unreadCount(n.getMemberId()));
+	}
+
 	private Set<Long> currentMembers(long teamId) {
 		return teamMemberRepository.findByTeamIdAndLeftAtIsNullOrderByJoinedAtAscIdAsc(teamId).stream()
 				.map(TeamMember::getMemberId).collect(Collectors.toSet());
@@ -124,11 +145,12 @@ public class NotificationService {
 		List<Notification> visible = slice.rows().stream().filter(n -> myTeams.contains(n.getTeamId())).toList();
 		Map<Long, String> teamNames = teamNames(
 				visible.stream().map(Notification::getTeamId).collect(Collectors.toSet()));
-		Map<Long, String> channelNames = channelNames(
-				visible.stream().map(Notification::getChannelId).collect(Collectors.toSet()));
+		Map<Long, String> channelNames = channelNames(visible.stream().map(Notification::getChannelId)
+				.filter(Objects::nonNull).collect(Collectors.toSet()));
 		List<NotificationResponse> items = slice.rows().stream()
 				.map(n -> myTeams.contains(n.getTeamId())
-						? toResponse(n, teamNames.get(n.getTeamId()), channelNames.get(n.getChannelId()))
+						? toResponse(n, teamNames.get(n.getTeamId()),
+								n.getChannelId() == null ? null : channelNames.get(n.getChannelId()))
 						: hidden(n))
 				.toList();
 		return new CursorPage<>(items, slice.nextCursor());

@@ -32,7 +32,7 @@ public class TeamRepoLinkService {
 
 	static final int SECRET_BYTES = 32;
 	// 팀당 레포 연결 상한 (2026-12-13 사용자 결정, P-07)
-	static final int LINK_LIMIT = 20;
+	public static final int LINK_LIMIT = 20;
 
 	private final TeamRepoLinkRepository linkRepository;
 	private final ChatChannelRepository channelRepository;

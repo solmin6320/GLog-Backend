@@ -94,18 +94,18 @@ class TeamLeaveTransferIntegrationTest extends TeamIntegrationTest {
 		assertApiError(() -> leaveService.leave(leader, 987_654_321L), ErrorCode.NOT_FOUND);
 	}
 
-	// ----- 팀장은 나갈 수 없다 (E-19, E-20) -----
+	// ----- 팀장 나가기 (E-20). 팀원이 남아 있으면 자동으로 넘긴다: TeamLeaderLeaveIntegrationTest -----
 
 	@Test
-	void 팀장은_팀원이_남아_있으면_위임_없이_나갈_수_없다() {
+	void 팀장은_팀원이_남아_있으면_위임_없이도_나가고_팀장이_넘어간다() {
 		long leader = member();
 		CreatedTeam team = newTeam(leader);
-		joinedMember(team);
+		long teammate = joinedMember(team);
 
-		assertApiError(() -> leaveService.leave(leader, team.id()), ErrorCode.LEADER_MUST_TRANSFER);
+		leaveService.leave(leader, team.id());
 
-		assertThat(isActiveMember(team.id(), leader)).isTrue();
-		assertThat(teamService.get(leader, team.id()).isLeader()).isTrue();
+		assertThat(isActiveMember(team.id(), leader)).isFalse();
+		assertThat(teamService.get(teammate, team.id()).isLeader()).isTrue();
 		assertThat(teamRow(team.id()).get("deleted_at")).isNull();
 	}
 
@@ -284,7 +284,6 @@ class TeamLeaveTransferIntegrationTest extends TeamIntegrationTest {
 		long successor = joinedMember(team);
 		String teamId = Long.toString(team.id());
 
-		assertGraphQlError(gql(leader, TeamGql.LEAVE, Map.of("teamId", teamId)), ErrorCode.LEADER_MUST_TRANSFER);
 		GraphQlResponse transferred = gql(leader, TeamGql.TRANSFER,
 				Map.of("teamId", teamId, "newLeaderId", Long.toString(successor)));
 		assertGraphQlOk(transferred);
@@ -308,17 +307,6 @@ class TeamLeaveTransferIntegrationTest extends TeamIntegrationTest {
 
 		assertGraphQlError(response, ErrorCode.LEADER_LAST_MEMBER);
 		assertThat(response.errorMessage()).isEqualTo("혼자 있는 팀이에요. 나가면 팀이 삭제돼요. 삭제할까요?");
-	}
-
-	@Test
-	void 팀장이_나갈_수_없다는_안내_문구는_위임을_먼저_하라고_알려준다() {
-		long leader = member();
-		CreatedTeam team = newTeam(leader);
-		joinedMember(team);
-
-		GraphQlResponse response = gql(leader, TeamGql.LEAVE, Map.of("teamId", Long.toString(team.id())));
-
-		assertThat(response.errorMessage()).isEqualTo("팀장은 다른 팀원에게 팀장을 넘긴 뒤에 나갈 수 있어요.");
 	}
 
 }

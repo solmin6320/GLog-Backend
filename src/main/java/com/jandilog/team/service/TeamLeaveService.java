@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.context.ApplicationEventPublisher;
@@ -70,14 +71,17 @@ public class TeamLeaveService {
 		this.clock = clock;
 	}
 
-	// 자진 탈퇴: 경고는 그대로 둔다. 내가 보낸 대기 중 초대는 닫는다. 팀장은 나갈 수 없다 — 넘길 팀원이 있으면 E-19, 혼자면 팀 삭제만 가능(E-20)
+	// 자진 탈퇴: 경고는 그대로 둔다. 내가 보낸 대기 중 초대는 닫는다.
+	// 팀장이면 가장 먼저 들어온 ACTIVE 팀원에게 같은 트랜잭션에서 팀장을 넘기고 나간다. 넘길 사람이 없으면 팀 삭제만 가능(E-20).
+	// 팀 행 잠금 뒤에 넘겨받을 사람을 고르므로 겹친 탈퇴·추방·위임이 팀장 없는 팀이나 떠난 팀장을 남기지 않는다 (2026-12-14)
 	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public void leave(long memberId, long teamId) {
 		Team team = access.requireAliveForUpdate(teamId);
 		TeamMember membership = access.requireMembership(teamId, memberId);
 		if (team.isLeader(memberId)) {
-			boolean alone = teamMemberRepository.countByTeamIdAndLeftAtIsNull(teamId) <= 1;
-			throw new ApiException(alone ? ErrorCode.LEADER_LAST_MEMBER : ErrorCode.LEADER_MUST_TRANSFER);
+			Long successor = nextLeaderId(teamId)
+					.orElseThrow(() -> new ApiException(ErrorCode.LEADER_LAST_MEMBER));
+			assignLeader(team, successor);
 		}
 		membership.leave(now(), TeamLeaveType.SELF);
 		// 내가 이 팀으로 보낸 대기 중 초대는 닫는다 (2026-12-14)
@@ -96,8 +100,7 @@ public class TeamLeaveService {
 		if (!teamMemberRepository.existsByTeamIdAndMemberIdAndLeftAtIsNull(teamId, newLeaderId)) {
 			throw new ApiException(ErrorCode.TEAM_MEMBER_NOT_FOUND);
 		}
-		team.changeLeader(newLeaderId);
-		teamRepository.saveAndFlush(team);
+		assignLeader(team, newLeaderId);
 		TeamResponse response = teamService.response(team, actorId, access.requireJoinedAtOrAdmin(teamId, actorId));
 		if (asAdmin) {
 			access.logAdminUse("팀장 위임", actorId, teamId, newLeaderId);
@@ -175,6 +178,18 @@ public class TeamLeaveService {
 		if (asAdmin) {
 			access.logAdminUse("팀 삭제", actorId, teamId, null);
 		}
+	}
+
+	// 직접 위임과 자동 넘김이 함께 쓰는 팀장 변경. 잠근 팀 행에서만 부른다
+	private void assignLeader(Team team, long newLeaderId) {
+		team.changeLeader(newLeaderId);
+		teamRepository.saveAndFlush(team);
+		events.publishEvent(new TeamLeaderAssignedEvent(team.getId(), newLeaderId));
+	}
+
+	private Optional<Long> nextLeaderId(long teamId) {
+		return teamMemberRepository.findNextLeaderRows(List.of(teamId)).stream()
+				.map(row -> ((Number) row[1]).longValue()).findFirst();
 	}
 
 	// 되돌릴 수 없는 관리자 행동 기록 (기능명세서 9장, DB명세서 1-16). 사유는 받지 않는다

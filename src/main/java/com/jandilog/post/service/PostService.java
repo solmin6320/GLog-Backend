@@ -5,7 +5,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.bson.types.ObjectId;
@@ -19,6 +21,7 @@ import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.common.pagination.CursorCodec;
 import com.jandilog.common.pagination.PageSlice;
+import com.jandilog.common.time.TimeZones;
 import com.jandilog.post.domain.Post;
 import com.jandilog.post.domain.PostSections;
 import com.jandilog.post.domain.PostType;
@@ -40,6 +43,8 @@ public class PostService {
 
 	static final int PAGE_SIZE = CursorCodec.PAGE_SIZE;
 	private static final int POPULAR_TAG_LIMIT = 10;
+	// 태그 줄의 '최근' 기간: 오늘 포함 30일
+	private static final int POPULAR_TAG_RECENT_DAYS = 30;
 
 	private static final Logger log = LoggerFactory.getLogger(PostService.class);
 
@@ -189,11 +194,23 @@ public class PostService {
 		return (int) postRepository.count(condition);
 	}
 
-	// 태그 필터에 보여줄 많이 쓰인 태그 상위 10개 (BD-01 ④)
+	// 태그 줄: 최근 30일(오늘 포함, KST 0시 기준, 최초 작성 시각) 글에서 많이 쓴 상위 10개, 모자라면 전체 기간에서 많이 쓴 순으로
+	// 겹치지 않게 채운다. 같은 수는 이름순. count는 전체 기간에서 그 태그를 단 글 수 (기능명세서 3장, 2026-12-14)
 	public List<TagCount> popularTags(PostType type) {
-		return postRepository.popularTags(type, POPULAR_TAG_LIMIT).stream()
-				.map(row -> new TagCount(row.getString("_id"), row.getInteger("count")))
-				.toList();
+		Instant since = LocalDate.now(clock.withZone(TimeZones.KST)).minusDays(POPULAR_TAG_RECENT_DAYS - 1)
+				.atStartOfDay(TimeZones.KST).toInstant();
+		PostRepository.PopularTagRows rows = postRepository.popularTags(type, since, POPULAR_TAG_LIMIT);
+		Map<String, TagCount> picked = new LinkedHashMap<>();
+		for (PostRepository.TagUsage usage : rows.recent()) {
+			picked.putIfAbsent(usage.tag(), new TagCount(usage.tag(), usage.total()));
+		}
+		for (PostRepository.TagUsage usage : rows.all()) {
+			if (picked.size() >= POPULAR_TAG_LIMIT) {
+				break;
+			}
+			picked.putIfAbsent(usage.tag(), new TagCount(usage.tag(), usage.total()));
+		}
+		return List.copyOf(picked.values());
 	}
 
 	// 지금 삭제되지 않은 글인가. 댓글 저장 뒤 글 삭제와 겹쳤는지 다시 볼 때 쓴다

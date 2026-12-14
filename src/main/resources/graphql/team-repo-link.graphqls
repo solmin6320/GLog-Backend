@@ -2,6 +2,11 @@
 # 없는/삭제된 팀·연결·다른 팀의 채널은 NOT_FOUND. 레포 관리자가 webhookUrl·webhookSecret으로 레포 설정에 웹훅을 추가한다
 # (Content type application/json, 이벤트 Issues·Issue comments)
 
+extend type Team {
+    "팀당 레포 연결 상한(지금 20). 넘으면 linkTeamRepo가 TEAM_REPO_LIMIT_EXCEEDED. 팀을 볼 수 있는 사람 누구에게나 같은 값"
+    repoLinkLimit: Int!
+}
+
 extend type Query {
     "팀의 레포 연결 목록. 연결한 순서"
     teamRepoLinks(teamId: ID!): [TeamRepoLink!]!

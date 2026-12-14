@@ -237,4 +237,112 @@ class TeamConcurrencyIntegrationTest extends TeamIntegrationTest {
 		}
 	}
 
+	// ----- 팀장 나가기 자동 넘김 (2026-12-14) -----
+
+	// 팀장이 지금 소속 팀원이고, 원래 팀장은 아니다
+	private void assertLeaderIsActiveMember(long teamId, long formerLeader) {
+		long leaderId = ((Number) teamRow(teamId).get("leader_id")).longValue();
+		assertThat(leaderId).isNotEqualTo(formerLeader);
+		assertThat(isActiveMember(teamId, leaderId)).as("팀장은 지금 소속 팀원").isTrue();
+		assertThat(isActiveMember(teamId, formerLeader)).isFalse();
+	}
+
+	@Test
+	void 팀장_나가기와_첫_후보의_나가기가_겹쳐도_남은_팀원이_팀장이다() throws Exception {
+		for (int round = 0; round < ROUNDS; round++) {
+			long leader = member();
+			CreatedTeam team = newTeam(leader);
+			long first = joinedMember(team);
+			long second = joinedMember(team);
+
+			List<String> results = race(List.of(() -> leaveService.leave(leader, team.id()),
+					() -> leaveService.leave(first, team.id())));
+
+			assertNoUnexpected(results);
+			// 어느 순서로 돌든 둘 다 나가고, 넘겨받은 첫 후보도 나가면 다음 사람에게 다시 넘어간다
+			assertThat(results).containsOnly(OK);
+			assertLeaderIsActiveMember(team.id(), leader);
+			assertThat(((Number) teamRow(team.id()).get("leader_id")).longValue()).isEqualTo(second);
+			assertThat(activeMemberCount(team.id())).isEqualTo(1);
+		}
+	}
+
+	@Test
+	void 같은_팀장이_동시에_두_번_나가도_한_번만_넘긴다() throws Exception {
+		for (int round = 0; round < ROUNDS; round++) {
+			long leader = member();
+			CreatedTeam team = newTeam(leader);
+			long first = joinedMember(team);
+			long second = joinedMember(team);
+
+			List<String> results = race(List.of(() -> leaveService.leave(leader, team.id()),
+					() -> leaveService.leave(leader, team.id())));
+
+			assertNoUnexpected(results);
+			assertThat(results).containsExactlyInAnyOrder(OK, ErrorCode.FORBIDDEN.name());
+			assertLeaderIsActiveMember(team.id(), leader);
+			assertThat(((Number) teamRow(team.id()).get("leader_id")).longValue()).isEqualTo(first);
+			assertThat(isActiveMember(team.id(), second)).isTrue();
+		}
+	}
+
+	@Test
+	void 팀장_나가기와_첫_후보_추방이_겹쳐도_팀장이_없는_팀이_생기지_않는다() throws Exception {
+		for (int round = 0; round < ROUNDS; round++) {
+			long leader = member();
+			CreatedTeam team = newTeam(leader);
+			long first = joinedMember(team);
+			joinedMember(team);
+
+			List<String> results = race(List.of(() -> leaveService.leave(leader, team.id()),
+					() -> leaveService.kick(leader, team.id(), first)));
+
+			assertNoUnexpected(results);
+			// 나가기가 먼저면 추방은 팀장이 아니라 거절, 추방이 먼저면 다음 후보에게 넘어간다
+			assertThat(results.get(0)).isEqualTo(OK);
+			assertThat(results.get(1)).isIn(OK, ErrorCode.FORBIDDEN.name());
+			assertLeaderIsActiveMember(team.id(), leader);
+		}
+	}
+
+	@Test
+	void 팀장_나가기와_관리자의_후보_추방이_겹쳐도_팀장은_지금_팀원이다() throws Exception {
+		for (int round = 0; round < ROUNDS; round++) {
+			long leader = member();
+			CreatedTeam team = newTeam(leader);
+			long first = joinedMember(team);
+			joinedMember(team);
+			long admin = adminMember();
+
+			List<String> results = race(List.of(() -> leaveService.leave(leader, team.id()),
+					() -> leaveService.kick(admin, team.id(), first)));
+
+			assertNoUnexpected(results);
+			// 나가기가 먼저면 첫 후보가 팀장이라 추방할 수 없다
+			assertThat(results.get(0)).isEqualTo(OK);
+			assertThat(results.get(1)).isIn(OK, ErrorCode.INVALID_INPUT.name());
+			assertLeaderIsActiveMember(team.id(), leader);
+		}
+	}
+
+	@Test
+	void 팀장_나가기와_관리자_위임이_겹쳐도_팀장은_하나이고_지금_팀원이다() throws Exception {
+		for (int round = 0; round < ROUNDS; round++) {
+			long leader = member();
+			CreatedTeam team = newTeam(leader);
+			joinedMember(team);
+			long second = joinedMember(team);
+			long admin = adminMember();
+
+			List<String> results = race(List.of(() -> leaveService.leave(leader, team.id()),
+					() -> leaveService.transferLeadership(admin, team.id(), second)));
+
+			assertNoUnexpected(results);
+			assertThat(results.get(0)).isEqualTo(OK);
+			// 위임이 나가기 뒤에 와도 새 팀장에게서 second로 넘어가 성립한다
+			assertThat(results.get(1)).isIn(OK, ErrorCode.INVALID_INPUT.name());
+			assertLeaderIsActiveMember(team.id(), leader);
+		}
+	}
+
 }

@@ -10,7 +10,11 @@ extend type Query {
     posts(type: PostType!, tag: String, q: String, "이전 페이지의 nextCursor" after: String): PostPage!
     "글 상세. 없으면 NOT_FOUND, 삭제된 글은 POST_DELETED"
     post(id: ID!): Post!
-    "태그 필터에 보여줄 많이 쓰인 태그 상위 10개. type을 생략하면 두 종류 전체"
+    """
+    태그 줄에 보여줄 태그 10개. type을 생략하면 두 종류 전체. 삭제된 글은 세지 않는다.
+    최근 30일(오늘 포함, KST 0시 기준, 최초 작성 시각) 글에서 많이 쓴 순으로 먼저 고르고,
+    10개가 안 되면 전체 기간에서 많이 쓴 순으로 겹치지 않게 채운다. 쓴 수가 같으면 태그 이름 오름차순
+    """
     popularTags(type: PostType): [TagCount!]!
 }
 
@@ -104,6 +108,7 @@ type PostPage {
 
 type TagCount {
     tag: String!
+    "전체 기간에서 이 태그를 단 글 수(삭제된 글 제외, type을 주면 그 종류만). 순서는 최근 30일 수로 먼저 정해서 이 값의 순서와 다를 수 있다"
     count: Int!
 }
 

@@ -10,7 +10,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
-import org.bson.Document;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -320,63 +319,86 @@ class PostListIntegrationTest extends BoardIntegrationTest {
 
 	// ----- 인기 태그 -----
 
-	// 이 테스트가 만든 태그만 골라 "태그=글 수" 순서로 돌려준다
-	private List<String> myPopular(List<Document> rows) {
-		List<String> mine = new ArrayList<>();
-		for (Document row : rows) {
-			String tag = row.getString("_id");
-			if (tag.startsWith("p" + members.tag())) {
-				mine.add(tag.substring(("p" + members.tag()).length()) + "=" + row.getInteger("count"));
+	// 최근 30일 시작 시각: 2029-12-03 00:00 KST. 다른 테스트 글이 없는 먼 미래로 잡는다
+	private static final Instant TAG_SINCE = Instant.parse("2029-12-02T15:00:00Z");
+	// 오늘 2030-01-01 12:00 KST면 최근 30일은 TAG_SINCE부터
+	private static final Instant TAG_TODAY = Instant.parse("2030-01-01T03:00:00Z");
+
+	// 이 테스트가 만든 태그만 골라 "태그=전체/최근" 순서로 돌려준다
+	private List<String> mine(List<PostRepository.TagUsage> rows) {
+		String p = "p" + members.tag();
+		List<String> result = new ArrayList<>();
+		for (PostRepository.TagUsage row : rows) {
+			if (row.tag().startsWith(p)) {
+				result.add(row.tag().substring(p.length()) + "=" + row.total() + "/" + row.recent());
 			}
 		}
-		return mine;
+		return result;
 	}
 
+	private String postAt(Instant at, String type, String... tags) {
+		clock.fixAt(at);
+		Map<String, Object> input = DEV.equals(type) ? devlog("일지", "한 일", "배운 점") : recordPost("글");
+		input.put("tags", new ArrayList<>(List.of(tags)));
+		return newPost(writer, input);
+	}
+
+	// a: 최근 2(TS 1, DEV 1) + 옛 글 1, b: 최근 TS 2, c: 최근 DEV 1, o: 경계 1초 전 TS 1, d: 최근이지만 삭제
 	private void createPopularFixture() {
 		String p = "p" + members.tag();
-		createPosts(1, TS, p + "a", p + "b", p + "c");
-		createPosts(1, TS, p + "a", p + "b");
-		createPosts(1, TS, p + "a");
-		createPosts(1, DEV, p + "b", p + "e");
-		// 삭제된 글의 태그는 세지 않는다
-		List<String> deleted = createPosts(1, TS, p + "d");
-		ok(gql(bearerFor(writer), DELETE_POST, vars("id", deleted.get(0))));
+		postAt(TAG_SINCE.minusSeconds(10 * 86_400), DEV, p + "a");
+		postAt(TAG_SINCE.minusSeconds(1), TS, p + "o");
+		postAt(TAG_SINCE, TS, p + "a", p + "b");
+		postAt(TAG_SINCE.plusSeconds(1), TS, p + "b");
+		postAt(TAG_SINCE.plusSeconds(2), DEV, p + "a", p + "c");
+		String deleted = postAt(TAG_SINCE.plusSeconds(3), TS, p + "d");
+		ok(gql(bearerFor(writer), DELETE_POST, vars("id", deleted)));
 	}
 
 	@Test
-	void 인기_태그는_삭제된_글을_빼고_글_수가_많은_순서에_같으면_이름순이다() {
+	void 인기_태그_집계는_최근_경계를_포함하고_삭제된_글을_빼며_같은_수는_이름순이다() {
 		createPopularFixture();
 
-		List<String> all = myPopular(postRepository.popularTags(null, 10_000));
-		List<String> troubleshooting = myPopular(postRepository.popularTags(PostType.TROUBLESHOOTING, 10_000));
-		List<String> devlog = myPopular(postRepository.popularTags(PostType.DEVLOG, 10_000));
+		PostRepository.PopularTagRows all = postRepository.popularTags(null, TAG_SINCE, 10_000);
+		PostRepository.PopularTagRows troubleshooting = postRepository.popularTags(PostType.TROUBLESHOOTING, TAG_SINCE,
+				10_000);
+		PostRepository.PopularTagRows devlog = postRepository.popularTags(PostType.DEVLOG, TAG_SINCE, 10_000);
 
-		assertThat(all).containsExactly("a=3", "b=3", "c=1", "e=1");
-		assertThat(troubleshooting).containsExactly("a=3", "b=2", "c=1");
-		assertThat(devlog).containsExactly("b=1", "e=1");
+		// 최근: 경계 시각 글은 들어가고 1초 전 글(o)은 빠진다
+		assertThat(mine(all.recent())).containsExactly("a=3/2", "b=2/2", "c=1/1");
+		assertThat(mine(all.all())).containsExactly("a=3/2", "b=2/2", "c=1/1", "o=1/0");
+		assertThat(mine(troubleshooting.recent())).containsExactly("b=2/2", "a=1/1");
+		assertThat(mine(troubleshooting.all())).containsExactly("b=2/2", "a=1/1", "o=1/0");
+		assertThat(mine(devlog.recent())).containsExactly("a=2/1", "c=1/1");
+		assertThat(mine(devlog.all())).containsExactly("a=2/1", "c=1/1");
 	}
 
 	@Test
-	void 인기_태그는_상위_10개까지만_글_수_내림차순_이름_오름차순으로_돌려준다() {
+	void 인기_태그는_최근_30일_많이_쓴_순으로_먼저_오고_count는_전체_기간_글_수다() {
 		createPopularFixture();
+		clock.fixAt(TAG_TODAY);
+		String p = "p" + members.tag();
 		String query = "query($type: PostType) { popularTags(type: $type) { tag count } }";
 
-		for (String type : new String[] {null, TS, DEV}) {
-			JsonNode tags = ok(gql(bearerFor(reader), query, vars("type", type))).data().path("popularTags");
+		JsonNode all = ok(gql(bearerFor(reader), query, vars("type", null))).data().path("popularTags");
+		JsonNode troubleshooting = ok(gql(bearerFor(reader), query, vars("type", TS))).data().path("popularTags");
 
+		assertThat(firstTags(all, 3)).containsExactly(p + "a=3", p + "b=2", p + "c=1");
+		assertThat(firstTags(troubleshooting, 2)).containsExactly(p + "b=2", p + "a=1");
+		for (JsonNode tags : List.of(all, troubleshooting)) {
 			assertThat(tags.size()).isLessThanOrEqualTo(10);
-			for (int i = 0; i < tags.size(); i++) {
-				assertThat(tags.get(i).path("count").asInt()).isPositive();
-				if (i > 0) {
-					int previousCount = tags.get(i - 1).path("count").asInt();
-					int count = tags.get(i).path("count").asInt();
-					assertThat(previousCount).isGreaterThanOrEqualTo(count);
-					if (previousCount == count) {
-						assertThat(tags.get(i - 1).path("tag").asText()).isLessThan(tags.get(i).path("tag").asText());
-					}
-				}
-			}
+			List<String> names = new ArrayList<>();
+			tags.forEach(t -> names.add(t.path("tag").asText()));
+			assertThat(names).doesNotHaveDuplicates().doesNotContain(p + "d");
 		}
+	}
+
+	private static List<String> firstTags(JsonNode tags, int n) {
+		List<String> result = new ArrayList<>();
+		for (int i = 0; i < Math.min(n, tags.size()); i++) {
+			result.add(tags.get(i).path("tag").asText() + "=" + tags.get(i).path("count").asInt());
+		}
+		return result;
 	}
 
 }

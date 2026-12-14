@@ -6,7 +6,8 @@ import org.bson.types.ObjectId;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
 
-// MongoDB notifications 문서 (DB명세서 3-4). createdAt 기준 30일 뒤 TTL 인덱스로 지워진다
+// MongoDB notifications 문서 (DB명세서 3-4). createdAt 기준 30일 뒤 TTL 인덱스로 지워진다.
+// 팀장이 됐어요(TEAM_LEADER_ASSIGNED)는 채널·메시지 없이 팀만 담는다 (2026-12-14)
 @Document("notifications")
 public class Notification {
 
@@ -19,7 +20,7 @@ public class Notification {
 
 	private long teamId;
 
-	private long channelId;
+	private Long channelId;
 
 	private ObjectId messageId;
 
@@ -36,7 +37,7 @@ public class Notification {
 	protected Notification() {
 	}
 
-	public static Notification create(long memberId, NotificationType type, long teamId, long channelId,
+	public static Notification create(long memberId, NotificationType type, long teamId, Long channelId,
 			ObjectId messageId, ObjectId parentId, Long actorId, String preview, Instant now) {
 		Notification notification = new Notification();
 		notification.id = new ObjectId();
@@ -50,6 +51,11 @@ public class Notification {
 		notification.preview = preview;
 		notification.createdAt = now;
 		return notification;
+	}
+
+	// 팀장이 된 회원에게 보내는 알림. preview에 문구를 담는다
+	public static Notification teamLeaderAssigned(long memberId, long teamId, String preview, Instant now) {
+		return create(memberId, NotificationType.TEAM_LEADER_ASSIGNED, teamId, null, null, null, null, preview, now);
 	}
 
 	public ObjectId getId() {
@@ -68,7 +74,7 @@ public class Notification {
 		return teamId;
 	}
 
-	public long getChannelId() {
+	public Long getChannelId() {
 		return channelId;
 	}
 

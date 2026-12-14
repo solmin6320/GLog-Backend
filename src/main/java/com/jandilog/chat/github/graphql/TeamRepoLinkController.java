@@ -5,6 +5,7 @@ import java.util.List;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
+import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
@@ -57,6 +58,12 @@ public class TeamRepoLinkController {
 	public boolean unlinkTeamRepo(@AuthenticationPrincipal AuthenticatedMember member, @Argument String linkId) {
 		linkService.unlink(member.id(), InputRules.id(linkId));
 		return true;
+	}
+
+	// 팀당 레포 연결 상한. 팀을 볼 수 있는 사람 누구에게나 같은 값
+	@SchemaMapping(typeName = "Team", field = "repoLinkLimit")
+	public int repoLinkLimit() {
+		return TeamRepoLinkService.LINK_LIMIT;
 	}
 
 }

@@ -1,8 +1,10 @@
 package com.jandilog.team.graphql;
 
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.graphql.data.method.annotation.Argument;
+import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -17,6 +19,7 @@ import com.jandilog.team.dto.CreateTeamPayload;
 import com.jandilog.team.dto.ReceivedInvitationResponse;
 import com.jandilog.team.dto.SentInvitationResponse;
 import com.jandilog.team.dto.TeamMemberResponse;
+import com.jandilog.team.dto.TeamPersonResponse;
 import com.jandilog.team.dto.TeamResponse;
 import com.jandilog.team.dto.UpdateTeamInput;
 import com.jandilog.team.service.AcceptInvitationResult;
@@ -167,6 +170,12 @@ public class TeamController {
 	public boolean deleteTeam(@AuthenticationPrincipal AuthenticatedMember member, @Argument String teamId) {
 		leaveService.delete(member.id(), TeamAccessService.parseTeamId(teamId));
 		return true;
+	}
+
+	// 팀장이 나가면 넘겨받을 사람. 팀장·시스템 관리자에게만 보이고, 목록에서도 쿼리 고정 횟수로 채운다
+	@BatchMapping(typeName = "Team", field = "nextLeader")
+	public Map<TeamResponse, TeamPersonResponse> nextLeader(List<TeamResponse> teams) {
+		return teamService.nextLeaders(teams);
 	}
 
 }
