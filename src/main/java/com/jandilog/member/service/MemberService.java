@@ -69,22 +69,25 @@ public class MemberService {
 		// 커밋 뒤 아이디 불일치 보류 재판정 (Q-S06)
 		eventPublisher.publishEvent(new MemberLoggedInEvent(member.getId()));
 		eventPublisher.publishEvent(new GrassHistoryFillRequestedEvent(member.getId(), githubId, githubLogin));
-		if (listedAdmin && !(member.getStatus() == MemberStatus.ACTIVE && member.getRole() == MemberRole.ADMIN)) {
+		if (listedAdmin && member.getRole() != MemberRole.ADMIN) {
+			// 정지된 계정은 목록에 있어도 올리지 않는다 (기능명세서 9장 '회원 관리')
+			if (member.getStatus() != MemberStatus.ACTIVE) {
+				log.info("관리자 목록의 GitHub 계정이지만 정지된 계정이라 관리자로 올리지 않았어요 (memberId={})", member.getId());
+				return member;
+			}
 			return promoteToAdmin(member);
 		}
 		return member;
 	}
 
-	// 조건부 UPDATE라 동시에 로그인해도 한 번만 바뀐다. 원래 승인 시각을 지킨다
+	// 조건부 UPDATE라 동시에 로그인해도 한 번만 바뀐다. 원래 승인 시각을 지키고, 그 사이 정지됐으면 바꾸지 않는다
 	private Member promoteToAdmin(Member member) {
 		long id = member.getId();
-		MemberStatus beforeStatus = member.getStatus();
 		MemberRole beforeRole = member.getRole();
 		LocalDateTime approvedAt = member.getApprovedAt() != null ? member.getApprovedAt() : LocalDateTime.now(clock);
 		int changed = memberRepository.promoteToAdmin(id, MemberStatus.ACTIVE, MemberRole.ADMIN, approvedAt);
 		if (changed > 0) {
-			log.info("관리자 목록의 GitHub 계정을 관리자로 승격했어요 (memberId={}, 이전 상태={}, 이전 역할={})", id, beforeStatus,
-					beforeRole);
+			log.info("관리자 목록의 GitHub 계정을 관리자로 승격했어요 (memberId={}, 이전 역할={})", id, beforeRole);
 		}
 		// 다른 로그인이 먼저 올린 경우도 최신 값을 읽도록 잠금 읽기로 다시 읽는다
 		return memberRepository.findByIdForShare(id).orElseThrow();

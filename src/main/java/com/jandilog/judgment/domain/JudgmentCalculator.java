@@ -9,7 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 // 주간 판정 계산 (기능명세서 5장, DB명세서 1-6, FC-02). Spring·DB 의존 없이 입력과 Clock만 쓴다.
-// 순서: 소속 0개(NO_TEAM) → 첫 참가 주(FIRST_WEEK) → 면제 기간 → 개인 면제 → 잔디 확보(실패면 HOLD) → 인증일·기록글 판정
+// 순서: 소속 0개(NO_TEAM) → 이용 정지(SUSPENDED) → 첫 참가 주(FIRST_WEEK) → 면제 기간 → 개인 면제 → 잔디 확보(실패면 HOLD) → 인증일·기록글 판정
 public final class JudgmentCalculator {
 
 	public static final int REQUIRED_VERIFIED_DAYS = 3;
@@ -76,6 +76,9 @@ public final class JudgmentCalculator {
 	public static SkipReason skipReason(JudgmentInput input) {
 		if (input.teamIdsInWeek().isEmpty()) {
 			return SkipReason.NO_TEAM;
+		}
+		if (input.suspendedInWeek()) {
+			return SkipReason.SUSPENDED;
 		}
 		if (isFirstTeamWeek(input.firstTeamJoinedAt(), input.weekStart())) {
 			return SkipReason.FIRST_WEEK;

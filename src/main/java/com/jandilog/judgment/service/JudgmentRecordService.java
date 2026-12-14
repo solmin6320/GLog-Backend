@@ -160,8 +160,11 @@ public class JudgmentRecordService {
 		return true;
 	}
 
-	// 그 주에 등록된 면제. 겹치면 면제 기간을 앞에 둔다(JudgmentCalculator와 같은 순서). 없으면 null
+	// 그 주의 제외(이용 정지)·등록된 면제. 겹치면 정지 → 면제 기간 → 개인 면제(JudgmentCalculator와 같은 순서). 없으면 null
 	private SkipReason registeredExemption(long memberId, LocalDate weekStart) {
+		if (sourceRepository.wasSuspendedDuringWeek(memberId, weekStart)) {
+			return SkipReason.SUSPENDED;
+		}
 		if (sourceRepository.isExemptionPeriod(weekStart)) {
 			return SkipReason.EXEMPTION_PERIOD;
 		}

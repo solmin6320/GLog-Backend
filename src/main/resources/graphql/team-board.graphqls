@@ -95,6 +95,6 @@ type TeamWeekSummary {
     failCount: Int!
     "아직 못 채웠지만 주가 진행 중인 인원"
     notYetCount: Int!
-    "판정 제외·면제 인원 (첫 참가 주·면제 주). 현황판 status가 EXCLUDED인 팀원 수와 같다"
+    "판정 제외·면제 인원 (첫 참가 주·면제 주·이용 정지 주). 현황판 status가 EXCLUDED인 팀원 수와 같다"
     excludedCount: Int!
 }

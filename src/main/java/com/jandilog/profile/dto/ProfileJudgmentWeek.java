@@ -7,7 +7,7 @@ import com.jandilog.judgment.dto.WeeklyActivityResponse;
 
 // 프로필 판정 이력 한 행 (PR-01 ⑩). 통과·미달 주만 인증일·기록글을 보이고 면제·제외·보류 주는 null이다 (AC-01 ⑤ "—").
 // 팀 이름은 싣지 않는다. skipReason은 제외 주의 사유(FIRST_WEEK)만 싣고 면제 주는 전체·개인 면제를 나누지 않아 null이다
-// (2026-12-05 PM 결정 D-g, 남의 프로필에서 개인 면제가 드러나지 않게). onHold는 보류(HOLD) 주만 true이고 보류 사유는 싣지 않는다
+// (2026-12-05 PM 결정 D-g, 남의 프로필에서 개인 면제가 드러나지 않게). 같은 이유로 이용 정지 제외 주도 사유 없이 제외로만 보인다. onHold는 보류(HOLD) 주만 true이고 보류 사유는 싣지 않는다
 public record ProfileJudgmentWeek(
 		String weekStart,
 		String weekEnd,
@@ -23,7 +23,8 @@ public record ProfileJudgmentWeek(
 		boolean numbered = result == ProfileJudgmentResult.PASS || result == ProfileJudgmentResult.FAIL;
 		return new ProfileJudgmentWeek(judgment.getWeekStart().toString(), judgment.getWeekStart().plusDays(6).toString(),
 				result, numbered ? judgment.getVerifiedDays() : null, numbered ? judgment.getRecordCount() : null,
-				judgment.getStatus() == JudgmentStatus.EXCLUDED ? judgment.getSkipReason() : null,
+				judgment.getStatus() == JudgmentStatus.EXCLUDED && judgment.getSkipReason() != SkipReason.SUSPENDED
+						? judgment.getSkipReason() : null,
 				judgment.getStatus() == JudgmentStatus.HOLD);
 	}
 

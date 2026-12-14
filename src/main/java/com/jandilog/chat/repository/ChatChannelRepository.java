@@ -20,18 +20,20 @@ public interface ChatChannelRepository extends JpaRepository<ChatChannel, Long> 
 
 	long countByTeamId(long teamId);
 
-	// 채널이 있고, 그 팀이 삭제되지 않았고, 회원이 지금 그 팀의 팀원인가 (웹소켓 구독 검사, 쿼리 한 번)
+	// 채널이 있고, 그 팀이 삭제되지 않았고, 회원이 ACTIVE이고 지금 그 팀의 팀원인가 (웹소켓 구독 검사, 쿼리 한 번)
 	@Query("""
-			select count(c) > 0 from ChatChannel c, Team t, TeamMember tm
+			select count(c) > 0 from ChatChannel c, Team t, TeamMember tm, Member m
 			where c.id = :channelId and t.id = c.teamId and t.deletedAt is null
-			and tm.teamId = t.id and tm.memberId = :memberId and tm.leftAt is null""")
+			and tm.teamId = t.id and tm.memberId = :memberId and tm.leftAt is null
+			and m.id = tm.memberId and m.status = com.jandilog.member.domain.MemberStatus.ACTIVE""")
 	boolean isCurrentMemberOfChannel(@Param("channelId") long channelId, @Param("memberId") long memberId);
 
-	// 팀이 삭제되지 않았고 회원이 지금 그 팀의 팀원인가 (웹소켓 구독 검사, 쿼리 한 번)
+	// 팀이 삭제되지 않았고 회원이 ACTIVE이고 지금 그 팀의 팀원인가 (웹소켓 구독 검사, 쿼리 한 번)
 	@Query("""
-			select count(t) > 0 from Team t, TeamMember tm
+			select count(t) > 0 from Team t, TeamMember tm, Member m
 			where t.id = :teamId and t.deletedAt is null
-			and tm.teamId = t.id and tm.memberId = :memberId and tm.leftAt is null""")
+			and tm.teamId = t.id and tm.memberId = :memberId and tm.leftAt is null
+			and m.id = tm.memberId and m.status = com.jandilog.member.domain.MemberStatus.ACTIVE""")
 	boolean isCurrentMemberOfTeam(@Param("teamId") long teamId, @Param("memberId") long memberId);
 
 }

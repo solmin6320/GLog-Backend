@@ -74,6 +74,17 @@ public interface TeamMemberRepository extends JpaRepository<TeamMember, Long> {
 			""")
 	List<Object[]> findNextLeaderRows(@Param("teamIds") Collection<Long> teamIds);
 
+	// 한 팀의 팀장 후보 전부, findNextLeaderRows와 같은 순서. 앞 사람이 그 사이 정지됐으면 다음 사람을 본다
+	@Query(nativeQuery = true, value = """
+			select tm.member_id
+			from team_member tm
+			join team t on t.id = tm.team_id
+			join member m on m.id = tm.member_id
+			where tm.team_id = :teamId and tm.left_at is null and tm.member_id <> t.leader_id and m.status = 'ACTIVE'
+			order by tm.joined_at, tm.member_id
+			""")
+	List<Long> findLeaderCandidates(@Param("teamId") long teamId);
+
 	// 한 회원의 여러 팀 소속 이력(나간 행 포함)
 	List<TeamMember> findByMemberIdAndTeamIdIn(long memberId, Collection<Long> teamIds);
 
