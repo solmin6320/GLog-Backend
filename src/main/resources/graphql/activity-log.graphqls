@@ -1,0 +1,49 @@
+# 활동 내역 그래프 (기능명세서 8장, 2026-12-14 사용자 결정). 홈과 프로필(남의 프로필 포함)의 [일주일] / [한 달]
+
+extend type Query {
+    """
+    내 활동 내역. 기여 수는 2주 캐시와 프로필용 전체 이력 캐시를 합쳐 쓴다(같은 날이 둘 다 있으면 더 최근에 받은 값).
+    전체 이력 캐시가 없으면 내 프로필 잔디처럼 지난 주 월요일~오늘을 GitHub에서 한 번 불러 채운다(실패하면 10분 동안 다시 부르지 않음).
+    캐시가 1시간보다 오래됐으면 뒤에서 다시 불러오고 이번 응답은 기다리지 않는다
+    """
+    myActivityLog(period: ActivityPeriod!): ActivityLog!
+    "그 회원의 활동 내역 (남의 프로필용). 캐시만 읽고 GitHub를 부르지 않는다. 없거나 활성이 아닌 회원은 NOT_FOUND"
+    memberActivityLog(memberId: ID!, period: ActivityPeriod!): ActivityLog!
+}
+
+"활동 내역 기간. 경계는 서버가 KST로 정한다"
+enum ActivityPeriod {
+    "이번 주 월~일"
+    THIS_WEEK
+    "이번 달 1일~말일"
+    THIS_MONTH
+}
+
+type ActivityLog {
+    period: ActivityPeriod!
+    "기간 첫 날 (yyyy-MM-dd)"
+    from: String!
+    "기간 마지막 날 (yyyy-MM-dd). 오늘보다 뒤일 수 있다"
+    to: String!
+    "서버 기준 오늘 (KST, yyyy-MM-dd)"
+    today: String!
+    "from~to 하루씩, 날짜 오름차순"
+    days: [ActivityLogDay!]!
+    "잔디 상태. 프로필 grassStatus와 같은 값이다"
+    grassStatus: ProfileGrassStatus!
+    "기여 합이 0인데 이번 주 기록글이 있다 (E-39, 주간 활동 배너 CONTRIBUTIONS_HIDDEN과 같은 기준). grassStatus의 우선순위와 상관없이 이 조건만 본다"
+    contributionsHidden: Boolean!
+    "잔디 갱신 기준 시각 (KST, ISO-8601). 합친 캐시 중 가장 최근에 받은 시각이고 캐시가 없으면 null"
+    grassFetchedAt: String
+}
+
+type ActivityLogDay {
+    "yyyy-MM-dd (KST)"
+    date: String!
+    "GitHub 기여 수. 오늘 뒤의 날과 잔디 캐시에 없는 날은 null"
+    contributionCount: Int
+    "기록글 수 (필수 항목을 채운 글, 최초 저장일 기준, 지운 글 제외)"
+    recordCount: Int!
+    "댓글 수 (작성 시각 기준, 지운 댓글과 지운 글에 달렸던 댓글 제외)"
+    commentCount: Int!
+}

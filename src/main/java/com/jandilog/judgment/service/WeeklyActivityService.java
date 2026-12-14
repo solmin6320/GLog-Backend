@@ -5,7 +5,6 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -41,6 +40,7 @@ import com.jandilog.member.repository.MemberRepository;
 // 오래된 캐시의 자동 갱신은 GrassAutoRefreshService가 뒤에서 한다.
 // 캐시가 없을 때의 채움은 리졸버가 이 트랜잭션 밖에서 먼저 한다(GrassViewFillService).
 // 기록글 수는 실시간(post_index), 인증일·잔디는 새벽 갱신 시점 값이다 (화면설계서 5-2-6).
+// 2주 캐시가 덮지 못하는 지난 주는 전체 이력 캐시로 채운다 (2026-12-14 사용자 결정).
 // 판정이 끝난 주는 판정 시점에 저장한 judgment_day를 보여준다
 @Service
 public class WeeklyActivityService {
@@ -54,17 +54,20 @@ public class WeeklyActivityService {
 	private final JudgmentDayRepository dayRepository;
 	private final JudgmentSourceRepository sourceRepository;
 	private final GrassCacheService grassCacheService;
+	private final GrassHistoryCacheService historyCacheService;
 	private final GrassAutoRefreshService autoRefreshService;
 	private final Clock clock;
 
 	public WeeklyActivityService(MemberRepository memberRepository, WeeklyJudgmentRepository judgmentRepository,
 			JudgmentDayRepository dayRepository, JudgmentSourceRepository sourceRepository,
-			GrassCacheService grassCacheService, GrassAutoRefreshService autoRefreshService, Clock clock) {
+			GrassCacheService grassCacheService, GrassHistoryCacheService historyCacheService,
+			GrassAutoRefreshService autoRefreshService, Clock clock) {
 		this.memberRepository = memberRepository;
 		this.judgmentRepository = judgmentRepository;
 		this.dayRepository = dayRepository;
 		this.sourceRepository = sourceRepository;
 		this.grassCacheService = grassCacheService;
+		this.historyCacheService = historyCacheService;
 		this.autoRefreshService = autoRefreshService;
 		this.clock = clock;
 	}
@@ -114,48 +117,58 @@ public class WeeklyActivityService {
 	private WeeklyActivityResponse liveWeek(Week week) {
 		Map<LocalDate, Integer> posts = sourceRepository.countRecordPostsByDay(week.memberId(), week.weekStart(),
 				week.weekEnd());
-		GrassSnapshot snapshot = grassOfWeek(week);
-		WeekTally tally = tally(week.weekStart(), posts, snapshot);
+		WeekGrass grass = grassOfWeek(week);
+		MergedGrass merged = grass == null ? null : grass.merged();
+		WeekTally tally = tally(week.weekStart(), posts, merged);
 
 		// 잔디를 못 불러왔으면 인증일을 알 수 없다 (E-32)
-		Integer verifiedDays = snapshot == null ? null : tally.verified();
+		Integer verifiedDays = merged == null ? null : tally.verified();
 		Boolean passExpected = week.currentWeek() && verifiedDays != null
 				? verifiedDays >= JudgmentCalculator.REQUIRED_VERIFIED_DAYS
 						&& tally.recordCount() >= JudgmentCalculator.REQUIRED_RECORD_COUNT
 				: null;
 		ActivityBanner banner = week.currentWeek()
-				? banner(week.member(), week.weekStart(), snapshot, tally.recordCount())
+				? banner(week.member(), week.weekStart(), grass == null ? null : grass.recent(), tally.recordCount())
 				: null;
 
 		return new WeeklyActivityResponse(week.weekStart().toString(), week.weekEnd().toString(), week.currentWeek(),
 				week.inTeam(), tally.days(), verifiedDays, tally.recordCount(),
 				JudgmentCalculator.REQUIRED_VERIFIED_DAYS, JudgmentCalculator.REQUIRED_RECORD_COUNT, passExpected,
-				snapshot != null,
-				snapshot == null ? null : DateTimeFormatter.ISO_LOCAL_DATE_TIME.format(snapshot.fetchedAt()), banner,
+				merged != null,
+				merged == null ? null : DateTimeFormatter.ISO_LOCAL_DATE_TIME.format(merged.fetchedAt()), banner,
 				week.judgment() == null ? null : WeekJudgmentResponse.from(week.judgment()));
 	}
 
-	// 캐시는 지난 주 월요일부터만 덮는다. 그보다 오래된 주는 잔디를 알 수 없는 것으로 본다 (0칸으로 오해하지 않게)
-	// 읽은 캐시가 1시간보다 오래됐으면 뒤에서 갱신을 맡긴다(응답은 지금 캐시)
-	private GrassSnapshot grassOfWeek(Week week) {
+	// 2주 캐시는 지난 주 월요일부터 덮는다. 이번 주와 2주 캐시가 덮는 주는 2주 캐시만 쓴다.
+	// 덮지 못하는 지난 주는 전체 이력 캐시와 합쳐 7일이 모두 있을 때만 쓰고, 아니면 알 수 없는 것으로 본다 (0칸으로 오해하지 않게).
+	// 읽은 2주 캐시가 1시간보다 오래됐으면 뒤에서 갱신을 맡긴다(응답은 지금 캐시)
+	private WeekGrass grassOfWeek(Week week) {
 		Optional<GrassSnapshot> latest = grassCacheService.findLatest(week.memberId());
 		autoRefreshService.offer(week.memberId(), latest);
-		return latest.filter(s -> !s.from().isAfter(week.weekStart())).orElse(null);
+		Optional<GrassSnapshot> covering = latest.filter(s -> !s.from().isAfter(week.weekStart()));
+		if (covering.isPresent() || week.currentWeek()) {
+			return MergedGrass.of(covering, Optional.empty())
+					.map(merged -> new WeekGrass(covering.get(), merged))
+					.orElse(null);
+		}
+		return MergedGrass.of(latest, historyCacheService.find(week.memberId()))
+				.filter(merged -> merged.covers(week.weekStart(), week.weekEnd()))
+				.map(merged -> new WeekGrass(null, merged))
+				.orElse(null);
+	}
+
+	// recent는 그 주를 덮는 2주 캐시(배너 E-39 기준), 전체 이력으로 채운 지난 주면 null
+	private record WeekGrass(GrassSnapshot recent, MergedGrass merged) {
 	}
 
 	// 월~일 7일의 일자별 응답과 기록글 수·인증일 수. 잔디가 있거나 기록글이 있으면 인증일이다
-	private static WeekTally tally(LocalDate weekStart, Map<LocalDate, Integer> posts, GrassSnapshot snapshot) {
-		Map<LocalDate, GrassDay> grassByDay = new HashMap<>();
-		if (snapshot != null) {
-			snapshot.days().forEach(day -> grassByDay.put(day.date(), day));
-		}
-
+	private static WeekTally tally(LocalDate weekStart, Map<LocalDate, Integer> posts, MergedGrass merged) {
 		List<ActivityDayResponse> days = new ArrayList<>(7);
 		int recordCount = 0;
 		int verified = 0;
 		for (int i = 0; i < 7; i++) {
 			LocalDate date = weekStart.plusDays(i);
-			GrassDay grass = grassByDay.get(date);
+			GrassDay grass = merged == null ? null : merged.day(date);
 			int posted = posts.getOrDefault(date, 0);
 			recordCount += posted;
 			if ((grass != null && grass.hasGrass()) || posted > 0) {

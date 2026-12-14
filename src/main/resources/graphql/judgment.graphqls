@@ -4,6 +4,7 @@ extend type Query {
     """
     내 주간 활동. weekStart는 월요일 날짜(yyyy-MM-dd), 생략하면 이번 주, 미래 주는 INVALID_INPUT.
     잔디는 캐시를 그대로 보여준다(grassFetchedAt이 갱신 기준 시각). 캐시가 1시간보다 오래됐으면 뒤에서 다시 불러오고 이번 응답은 기다리지 않는다.
+    판정 전 지난 주가 2주 캐시(지난 주 월요일~오늘)에 없으면 프로필용 전체 이력 캐시로 채운다. 같은 날이 둘 다 있으면 더 최근에 받은 값을 쓰고, 7일이 다 채워지지 않으면 grassAvailable이 false다.
     이번 주를 볼 때 캐시가 없으면 본인 잔디(지난 주 월요일~오늘)를 GitHub에서 한 번 불러 채운다. 실패하면 10분 동안 다시 부르지 않고 grassAvailable이 false다.
     기록글 수는 실시간이다. 판정이 끝난 주는 판정 시점에 저장한 값을 보여준다
     """
@@ -88,7 +89,7 @@ type WeeklyActivity {
     requiredRecordCount: Int!
     "이번 주 통과 예정인가. 이번 주를 볼 때만 있고 인증일을 모르면 null"
     passExpected: Boolean
-    "잔디 캐시가 있는가"
+    "그 주 잔디를 캐시로 채웠는가 (2주 캐시, 판정 전 지난 주는 전체 이력 캐시까지)"
     grassAvailable: Boolean!
     "잔디 갱신 기준 시각 (KST, ISO-8601). 저장된 판정을 보여줄 때는 null"
     grassFetchedAt: String
