@@ -1,0 +1,86 @@
+# 프로필 GitHub 공개 정보 (2026-12-12 사용자 결정, 2026-12-14 PM 계약). 본인 · 타인이 같은 모양이다.
+# 서버 토큰으로 부르고 Redis 캐시(githubprofile:{memberId}, 26시간)를 읽는다. 새벽 6시 일괄 갱신과 로그인 때 채우기가 캐시를 만든다
+
+extend type Profile {
+    """
+    GitHub 공개 레포 · 고정 레포 · 공개 조직 · 공개 Projects.
+    캐시가 없으면 이 필드를 볼 때 본인 · 타인 상관없이 한 번 불러오고 5초까지만 기다린다(넘거나 실패하면 NOT_LOADED, 실패하면 10분 동안 다시 부르지 않음)
+    """
+    github: ProfileGitHub!
+}
+
+type ProfileGitHub {
+    status: ProfileGitHubStatus!
+    "갱신 기준 시각 (KST, ISO-8601). 캐시가 없으면 null"
+    fetchedAt: String
+    "본인 소유 공개 레포, 최근 푸시순 최대 30개, 포크 포함. 캐시가 없으면 빈 목록"
+    repositories: [GitHubRepository!]!
+    "본인 소유 공개 레포 전체 수. 30개를 넘을 때 'GitHub에서 더 보기'에 쓴다. 캐시가 없으면 null"
+    repositoryCount: Int
+    "고정 레포, 사용자가 정한 순서, 최대 6개. 다른 계정 · 조직의 레포도 나올 수 있다"
+    pinnedRepositories: [GitHubRepository!]!
+    "공개 멤버십 조직, GitHub 응답 순서, 최대 30개. 비공개 멤버십은 나오지 않는다"
+    organizations: [GitHubOrganization!]!
+    organizationsStatus: GitHubSectionStatus!
+    "본인 소유 공개 Projects, 최근 갱신순 최대 20개, 닫힌 프로젝트 포함"
+    projects: [GitHubProject!]!
+    projectsStatus: GitHubSectionStatus!
+}
+
+"여러 조건이 겹치면 IDENTITY_MISMATCH > NOT_LOADED > OK 순으로 하나만 나온다"
+enum ProfileGitHubStatus {
+    "불러왔다 (조직 · Projects는 각자 상태를 본다)"
+    OK
+    "캐시가 없다. 목록은 비어 있다"
+    NOT_LOADED
+    "이 회원의 지금 GitHub 아이디로 부른 마지막 조회가 아이디 변경으로 실패했다(다시 로그인하면 풀린다). 이전 캐시가 있으면 그 값을 함께 준다"
+    IDENTITY_MISMATCH
+}
+
+"조직 · Projects 부분 상태"
+enum GitHubSectionStatus {
+    OK
+    "서버 토큰 권한이 없다 (Projects는 read:project 필요). 목록은 비어 있다"
+    NO_PERMISSION
+    "불러오지 못했다. 목록은 비어 있다"
+    ERROR
+    "캐시가 없다"
+    NOT_LOADED
+}
+
+type GitHubRepository {
+    "owner/name"
+    nameWithOwner: String!
+    name: String!
+    "https://github.com/ 으로 시작한다"
+    url: String!
+    "평문, GitHub 상한 그대로"
+    description: String
+    primaryLanguage: String
+    "언어 색 (#rrggbb)"
+    languageColor: String
+    stargazerCount: Int!
+    forkCount: Int!
+    isFork: Boolean!
+    "마지막 푸시 시각 (KST, ISO-8601)"
+    pushedAt: String
+}
+
+type GitHubOrganization {
+    login: String!
+    "https://github.com/{login}"
+    url: String!
+    "https://avatars.githubusercontent.com/ 으로 시작할 때만 있고, 아니면 null(기본 이미지)"
+    avatarUrl: String
+}
+
+type GitHubProject {
+    title: String!
+    "https://github.com/ 으로 시작한다"
+    url: String!
+    "평문, GitHub 상한 그대로"
+    shortDescription: String
+    closed: Boolean!
+    "마지막 갱신 시각 (KST, ISO-8601)"
+    updatedAt: String!
+}

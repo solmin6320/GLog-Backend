@@ -158,6 +158,32 @@ public class GrassAutoRefreshService {
 		}
 	}
 
+	// calls번을 한꺼번에 잡는다. 남은 예산이 모자라면 하나도 잡지 않고 false. 프로필 GitHub 정보 조회가 쓴다
+	public boolean reserveCalls(int calls) {
+		if (calls <= 0) {
+			return true;
+		}
+		Instant hour = clock.instant().truncatedTo(ChronoUnit.HOURS);
+		synchronized (windowLock) {
+			if (!hour.equals(windowStart)) {
+				windowStart = hour;
+				windowCalls = 0;
+			}
+			if (windowCalls + calls > hourlyLimit) {
+				return false;
+			}
+			windowCalls += calls;
+			return true;
+		}
+	}
+
+	// reserveCalls로 잡았지만 부르지 않은 호출을 돌려준다
+	public void releaseCalls(int calls) {
+		synchronized (windowLock) {
+			windowCalls = Math.max(0, windowCalls - Math.max(0, calls));
+		}
+	}
+
 	// 이미 부른 호출을 상한과 상관없이 더한다. 로그인 전체 이력 채우기가 1을 잡은 뒤 나머지 연도 호출을 센다
 	void chargeCalls(int calls) {
 		if (calls <= 0) {

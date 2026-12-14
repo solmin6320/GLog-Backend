@@ -18,6 +18,8 @@ import com.jandilog.profile.dto.ProfileTeam;
 import com.jandilog.profile.dto.ProfileTeamWarnings;
 import com.jandilog.profile.dto.ProfileView;
 import com.jandilog.profile.dto.ProfileWarning;
+import com.jandilog.profile.github.GitHubProfileService;
+import com.jandilog.profile.github.ProfileGitHub;
 import com.jandilog.profile.service.ProfileJudgmentHistoryService;
 import com.jandilog.profile.service.ProfileService;
 import com.jandilog.profile.service.ProfileTeamWarningService;
@@ -33,13 +35,16 @@ public class ProfileController {
 	private final ProfileJudgmentHistoryService judgmentHistoryService;
 	private final ProfileTeamWarningService teamWarningService;
 	private final TeamInviteOptionService inviteOptionService;
+	private final GitHubProfileService gitHubProfileService;
 
 	public ProfileController(ProfileService profileService, ProfileJudgmentHistoryService judgmentHistoryService,
-			ProfileTeamWarningService teamWarningService, TeamInviteOptionService inviteOptionService) {
+			ProfileTeamWarningService teamWarningService, TeamInviteOptionService inviteOptionService,
+			GitHubProfileService gitHubProfileService) {
 		this.profileService = profileService;
 		this.judgmentHistoryService = judgmentHistoryService;
 		this.teamWarningService = teamWarningService;
 		this.inviteOptionService = inviteOptionService;
+		this.gitHubProfileService = gitHubProfileService;
 	}
 
 	@QueryMapping
@@ -66,6 +71,12 @@ public class ProfileController {
 	@SchemaMapping(typeName = "Profile", field = "grassStatus")
 	public ProfileGrassStatus grassStatus(ProfileView profile) {
 		return profileService.grassStatus(profile);
+	}
+
+	// GitHub 공개 레포·고정 레포·조직·Projects. 캐시가 없으면 한 번 불러온다
+	@SchemaMapping(typeName = "Profile", field = "github")
+	public ProfileGitHub github(ProfileView profile) {
+		return gitHubProfileService.view(profile);
 	}
 
 	@SchemaMapping(typeName = "Profile", field = "warning")
