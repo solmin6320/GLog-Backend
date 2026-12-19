@@ -23,7 +23,9 @@ extend type Mutation {
     extensions.reason은 INTERVAL). 월요일 00:00~07:40(정기 판정 시각 + 40분)에도 GitHub를 부르지 않고 같은 코드로 거부한다
     (retryAfterSeconds는 07:40까지 남은 초, reason은 JUDGMENT_PROTECTION). 서버 전체 시간당 GitHub 호출 예산(자동 갱신과 함께 씀)이
     바닥이어도 같은 코드로 거부한다(retryAfterSeconds는 다음 정시까지 남은 초, reason은 GLOBAL_QUOTA, 10분 간격은 시작하지 않음).
-    GitHub 조회 실패는 GRASS_FETCH_FAILED, GitHub 아이디 변경은 GRASS_IDENTITY_MISMATCH
+    GitHub 조회 실패는 GRASS_FETCH_FAILED, GitHub 아이디 변경은 GRASS_IDENTITY_MISMATCH.
+    성공하면 내 프로필 GitHub 정보(Profile.github)도 뒤에서 다시 불러온다. 응답은 기다리지 않고(몇 초 뒤 다시 조회하면 보인다),
+    간격은 이 10분 하나로 보며 시간당 GitHub 예산이 모자라거나 GitHub 조회가 실패하면 이전 캐시를 그대로 둔다
     """
     refreshMyGrass: GrassRefreshResult!
 }

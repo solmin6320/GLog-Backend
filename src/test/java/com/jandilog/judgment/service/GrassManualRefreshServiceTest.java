@@ -57,6 +57,7 @@ class GrassManualRefreshServiceTest {
 	private final Map<String, String> store = new ConcurrentHashMap<>();
 	private final MutableClock clock = new MutableClock();
 	private final FakeGrassClient fakeGrass = new FakeGrassClient();
+	private final List<Object> events = new java.util.concurrent.CopyOnWriteArrayList<>();
 	private final ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
 	private StringRedisTemplate redis;
 	private ValueOperations<String, String> operations;
@@ -103,7 +104,7 @@ class GrassManualRefreshServiceTest {
 		budget = new GrassAutoRefreshService(memberRepository, cache, history, failures, freeze, clock, hourlyLimit,
 				GrassAutoRefreshService.newExecutor());
 		service = new GrassManualRefreshService(redis, memberRepository, cache, history, failures, freeze, budget,
-				clock);
+				clock, events::add);
 	}
 
 	@AfterEach
@@ -133,6 +134,17 @@ class GrassManualRefreshServiceTest {
 		assertThat(cache.find(MEMBER_ID, TODAY)).isPresent();
 		assertThat(fakeGrass.calls().get(0).from()).isEqualTo(GrassCacheService.defaultFrom(TODAY));
 		verify(operations).setIfAbsent("grassrefresh:7", "2026-10-14T12:00:00", Duration.ofMinutes(10));
+		// 성공하면 내 프로필 GitHub 정보도 다시 불러오게 알린다
+		assertThat(events).containsExactly(new GrassManuallyRefreshedEvent(MEMBER_ID));
+	}
+
+	@Test
+	void 거부되면_GitHub_프로필_갱신을_알리지_않는다() {
+		fixAt(LocalDateTime.of(2026, 10, 12, 7, 39));
+
+		refreshFails();
+
+		assertThat(events).isEmpty();
 	}
 
 	private void fixAt(LocalDateTime kst) {
@@ -303,6 +315,7 @@ class GrassManualRefreshServiceTest {
 		fakeGrass.failWith(HoldReason.API_ERROR);
 
 		assertThat(refreshFails().getErrorCode()).isEqualTo(ErrorCode.GRASS_FETCH_FAILED);
+		assertThat(events).isEmpty();
 		assertThat(failures.lastFailure(MEMBER_ID, LOGIN)).contains(HoldReason.API_ERROR);
 
 		fakeGrass.reset();
