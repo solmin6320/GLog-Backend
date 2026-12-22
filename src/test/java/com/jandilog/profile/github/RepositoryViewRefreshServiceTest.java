@@ -41,6 +41,7 @@ class RepositoryViewRefreshServiceTest {
 
 	private static final String TODAY = "2026-12-15T06:00:00";
 	private static final String PUSHED = "2026-12-14T10:00:00";
+	private static final String OLD_PUSH = "2026-12-01T00:00:00";
 	private static final RepositoryFirstView VIEW = RepositoryFirstView.empty("main");
 
 	private final JudgmentSourceRepository sources = mock(JudgmentSourceRepository.class);
@@ -58,6 +59,7 @@ class RepositoryViewRefreshServiceTest {
 		clock.fixAt(LocalDateTime.of(2026, 12, 15, 6, 5).atZone(ZoneId.of("Asia/Seoul")).toInstant());
 		when(freeze.remaining()).thenReturn(Optional.empty());
 		when(client.fetch(any(), any())).thenReturn(VIEW);
+		when(views.save(anyLong(), anyString(), any())).thenReturn(true);
 	}
 
 	private static GitHubRepository repo(String name) {
@@ -77,8 +79,12 @@ class RepositoryViewRefreshServiceTest {
 	}
 
 	private void saved(long memberId, String name, String pushedAt) {
+		saved(memberId, name, pushedAt, "2026-12-14T06:00:00");
+	}
+
+	private void saved(long memberId, String name, String pushedAt, String fetchedAt) {
 		when(views.find(memberId, name)).thenReturn(
-				Optional.of(new RepositoryViewSnapshot("octocat/" + name, pushedAt, "2026-12-14T06:00:00", VIEW)));
+				Optional.of(new RepositoryViewSnapshot("octocat/" + name, pushedAt, fetchedAt, VIEW)));
 	}
 
 	@Test
@@ -111,9 +117,11 @@ class RepositoryViewRefreshServiceTest {
 	}
 
 	@Test
-	void 없어진_레포는_캐시를_지우고_실패한_레포는_이전_캐시를_둔_채_이어서_받는다() {
+	void 없어진_레포는_캐시를_지우고_실패한_레포는_2일까지_이전_캐시를_둔_채_이어서_받는다() {
 		members(1);
 		profile(1, TODAY, repo("gone"), repo("error"), repo("ok"));
+		// 지금(12-15 06:05)에서 정확히 2일 전
+		saved(1, "error", OLD_PUSH, "2026-12-13T06:05:00");
 		when(client.fetch(100L, repo("gone"))).thenThrow(new RepositoryFetchException(Kind.GONE, "없음"));
 		when(client.fetch(100L, repo("error"))).thenThrow(new RepositoryFetchException(Kind.FAILED, "502"));
 
@@ -123,6 +131,61 @@ class RepositoryViewRefreshServiceTest {
 		verify(views).delete(1, "gone");
 		verify(views, never()).delete(1, "error");
 		verify(views).save(eq(1L), eq("ok"), any());
+	}
+
+	@Test
+	void 새_푸시를_받지_못한_채_2일을_넘은_첫_화면은_지우고_푸시가_없는_레포는_오래돼도_둔다() {
+		members(1);
+		profile(1, TODAY, repo("error"), repo("ok"), repo("same"));
+		saved(1, "error", OLD_PUSH, "2026-12-13T06:04:59");
+		saved(1, "ok", OLD_PUSH, "2026-12-01T06:00:00");
+		saved(1, "same", PUSHED, "2026-11-01T06:00:00");
+		when(client.fetch(100L, repo("error"))).thenThrow(new RepositoryFetchException(Kind.FAILED, "502"));
+
+		RepositoryViewRefreshService.Summary summary = service.refreshAll();
+
+		assertThat(summary).isEqualTo(new RepositoryViewRefreshService.Summary(2, 1, 1, 1));
+		verify(views).delete(1, "error");
+		verify(views, never()).delete(1, "ok");
+		verify(views, never()).delete(1, "same");
+	}
+
+	@Test
+	void 한도로_멈춰_순서가_오지_않은_레포도_2일을_넘었으면_지운다() {
+		members(1);
+		profile(1, TODAY, repo("first"), repo("old"), repo("recent"));
+		saved(1, "first", OLD_PUSH);
+		saved(1, "old", OLD_PUSH, "2026-12-10T06:00:00");
+		saved(1, "recent", OLD_PUSH);
+		when(client.fetch(any(), any())).thenThrow(new RepositoryFetchException(Kind.STOP, "429"));
+
+		assertThat(service.refreshAll().removed()).isEqualTo(1);
+
+		verify(client, times(1)).fetch(any(), any());
+		verify(views).delete(1, "old");
+		verify(views, times(1)).delete(anyLong(), anyString());
+	}
+
+	@Test
+	void 응답이_너무_큰_레포는_2일이_안_됐어도_바로_지우고_이어서_받는다() {
+		members(1);
+		profile(1, TODAY, repo("big"), repo("ok"));
+		saved(1, "big", OLD_PUSH);
+		when(client.fetch(100L, repo("big"))).thenThrow(new RepositoryFetchException(Kind.TOO_LARGE, "큼"));
+
+		assertThat(service.refreshAll()).isEqualTo(new RepositoryViewRefreshService.Summary(2, 1, 0, 1));
+
+		verify(views).delete(1, "big");
+		verify(views).save(eq(1L), eq("ok"), any());
+	}
+
+	@Test
+	void 저장_상한을_넘은_레포는_받은_것으로_세지_않는다() {
+		members(1);
+		profile(1, TODAY, repo("big"));
+		when(views.save(eq(1L), eq("big"), any())).thenReturn(false);
+
+		assertThat(service.refreshAll()).isEqualTo(new RepositoryViewRefreshService.Summary(1, 0, 0, 1));
 	}
 
 	@Test

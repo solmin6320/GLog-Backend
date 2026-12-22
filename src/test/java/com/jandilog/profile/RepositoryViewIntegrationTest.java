@@ -2,11 +2,15 @@ package com.jandilog.profile;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -157,6 +161,122 @@ class RepositoryViewIntegrationTest extends AdminIntegrationTest {
 		assertThat(viewCache.find(owner, "gone")).isEmpty();
 		assertThat(viewCache.find(owner, "open")).isPresent();
 		assertThat(redis.getExpire(key)).isGreaterThan(Duration.ofHours(25).toSeconds());
+	}
+
+	private static RepositoryViewSnapshot snapshot(String readme, int nameLength) {
+		List<RepositoryEntry> entries = IntStream.range(0, 500)
+				.mapToObj(i -> new RepositoryEntry("%03d".formatted(i) + "f".repeat(nameLength - 3),
+						RepositoryEntryType.FILE, 1))
+				.toList();
+		return new RepositoryViewSnapshot("octocat/open", "2026-12-14T10:00:00", "2026-12-15T06:05:00",
+				new RepositoryFirstView("main", SHA, entries, false,
+						new RepositoryReadme("README.md", readme, false), null));
+	}
+
+	// README 상한 100KB를 같은 바이트로 채워 받은 글
+	private static String readmeOf(int value) {
+		byte[] bytes = new byte[100 * 1024];
+		Arrays.fill(bytes, (byte) value);
+		return new String(bytes, StandardCharsets.UTF_8);
+	}
+
+	private int storedBytes(long owner) {
+		String json = redis.<String, String>opsForHash().get(RepositoryViewCacheService.key(owner), "open");
+		return json.getBytes(StandardCharsets.UTF_8).length;
+	}
+
+	@Test
+	@DisplayName("JSON이 256KB를 넘으면(NUL·0xFF README) README 글만 비우고 잘림으로 저장한다")
+	void oversizedReadme() throws Exception {
+		long owner = member();
+		saveProfile(owner, "open");
+		for (int value : new int[] { 0x00, 0xFF }) {
+			assertThat(viewCache.save(owner, "open", snapshot(readmeOf(value), 20))).isTrue();
+
+			assertThat(storedBytes(owner)).isLessThan(RepositoryViewCacheService.MAX_BYTES);
+			JsonNode view = view(owner, owner, "open");
+			assertThat(view.path("status").asText()).isEqualTo("OK");
+			assertThat(view.path("entries")).hasSize(500);
+			assertThat(view.path("readme").path("path").asText()).isEqualTo("README.md");
+			assertThat(view.path("readme").path("text").asText()).isEmpty();
+			assertThat(view.path("readme").path("truncated").asBoolean()).isTrue();
+		}
+	}
+
+	@Test
+	@DisplayName("정확히 256KB와 영문·한글 100KB README는 그대로 저장하고 1바이트만 넘어도 README 글을 비운다")
+	void sizeBoundary() throws Exception {
+		long owner = member();
+		for (String readme : List.of("a".repeat(100 * 1024), "가".repeat(100 * 1024 / 3))) {
+			viewCache.save(owner, "open", snapshot(readme, 20));
+			assertThat(viewCache.find(owner, "open").orElseThrow().view().readme().text()).isEqualTo(readme);
+		}
+
+		int rest = RepositoryViewCacheService.MAX_BYTES - objectMapper.writeValueAsBytes(snapshot("", 20)).length;
+		viewCache.save(owner, "open", snapshot("a".repeat(rest), 20));
+		assertThat(storedBytes(owner)).isEqualTo(RepositoryViewCacheService.MAX_BYTES);
+
+		viewCache.save(owner, "open", snapshot("a".repeat(rest + 1), 20));
+		assertThat(viewCache.find(owner, "open").orElseThrow().view().readme())
+				.isEqualTo(new RepositoryReadme("README.md", "", true));
+	}
+
+	@Test
+	@DisplayName("README를 비워도 넘으면(긴 파일 이름) 저장하지 않고 이전 값도 지워 NOT_LOADED다")
+	void oversizedEntries() throws Exception {
+		long owner = member();
+		saveProfile(owner, "open");
+		saveView(owner, "open");
+		saveView(owner, "other");
+
+		assertThat(viewCache.save(owner, "open", snapshot(readmeOf(0x00), 3_800))).isFalse();
+
+		assertThat(view(owner, owner, "open").path("status").asText()).isEqualTo("NOT_LOADED");
+		assertThat(viewCache.find(owner, "other")).isPresent();
+	}
+
+	@Test
+	@DisplayName("모든 필드를 한 번 부르는 보통 조회는 복잡도 27로 한도 50 안이다")
+	void complexity() throws Exception {
+		long owner = member();
+		saveProfile(owner, "open");
+		saveView(owner, "open");
+
+		// 27 + 별칭 name 23 = 50
+		assertThat(view(owner, owner, "open").path("status").asText()).isEqualTo("OK");
+		assertThat(asMember(owner, withExtraNames(23), variables(owner)).toString())
+				.doesNotContain(ErrorCode.QUERY_TOO_COMPLEX.name());
+		assertThat(asMember(owner, withExtraNames(24), variables(owner)).toString())
+				.contains(ErrorCode.QUERY_TOO_COMPLEX.name());
+	}
+
+	@Test
+	@DisplayName("README 글만 별칭으로 묶어도 한 요청에 4개까지다")
+	void aliasedReadme() throws Exception {
+		long owner = member();
+		saveProfile(owner, "open");
+		saveView(owner, "open");
+
+		assertThat(asMember(owner, aliasedReadmes(4), variables(owner)).toString())
+				.doesNotContain(ErrorCode.QUERY_TOO_COMPLEX.name());
+		assertThat(asMember(owner, aliasedReadmes(5), variables(owner)).toString())
+				.contains(ErrorCode.QUERY_TOO_COMPLEX.name());
+	}
+
+	private static Map<String, Object> variables(long owner) {
+		return Map.of("id", Long.toString(owner), "name", "open");
+	}
+
+	private static String withExtraNames(int count) {
+		String fields = IntStream.range(0, count).mapToObj(i -> "t" + i + ": name ")
+				.collect(Collectors.joining());
+		return VIEW.replace("status name ", fields + "status name ");
+	}
+
+	private static String aliasedReadmes(int count) {
+		return IntStream.range(0, count)
+				.mapToObj(i -> "r" + i + ": repositoryView(memberId: $id, name: $name) { readme { text } } ")
+				.collect(Collectors.joining("", "query($id: ID!, $name: String!) { ", "}"));
 	}
 
 	@Test

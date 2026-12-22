@@ -261,9 +261,9 @@ class RepositoryViewHttpClientTest {
 	}
 
 	@Test
-	void 응답이_2MB를_넘거나_JSON이_아니면_FAILED다() {
+	void 응답이_2MB를_넘으면_TOO_LARGE이고_JSON이_아니면_FAILED다() {
 		replies.put(TREE, new Reply(200, "x".repeat(RepositoryViewHttpClient.BODY_MAX_BYTES + 1), Map.of()));
-		assertThat(failure()).isEqualTo(Kind.FAILED);
+		assertThat(failure()).isEqualTo(Kind.TOO_LARGE);
 		replies.put(TREE, new Reply(200, "<html>", Map.of()));
 		assertThat(failure()).isEqualTo(Kind.FAILED);
 	}
