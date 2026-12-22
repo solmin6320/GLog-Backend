@@ -19,10 +19,13 @@ public class GitHubProfileScheduler {
 
 	private final JudgmentSourceRepository sourceRepository;
 	private final GitHubProfileCacheService cacheService;
+	private final RepositoryViewRefreshService repositoryViewRefreshService;
 
-	public GitHubProfileScheduler(JudgmentSourceRepository sourceRepository, GitHubProfileCacheService cacheService) {
+	public GitHubProfileScheduler(JudgmentSourceRepository sourceRepository, GitHubProfileCacheService cacheService,
+			RepositoryViewRefreshService repositoryViewRefreshService) {
 		this.sourceRepository = sourceRepository;
 		this.cacheService = cacheService;
+		this.repositoryViewRefreshService = repositoryViewRefreshService;
 	}
 
 	public record Summary(int total, int refreshed, int failed, Map<String, Integer> failureReasons) {
@@ -36,6 +39,8 @@ public class GitHubProfileScheduler {
 		catch (RuntimeException e) {
 			log.error("GitHub 프로필 정보 갱신 작업이 실패했어요", e);
 		}
+		// 레포 첫 화면은 전용 스레드에 맡기고 바로 돌아온다
+		repositoryViewRefreshService.requestRefresh();
 	}
 
 	// findActiveMembers는 ACTIVE 회원만 준다
