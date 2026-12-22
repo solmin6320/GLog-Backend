@@ -1,6 +1,6 @@
 package com.jandilog.admin.domain;
 
-// admin_action_log.action ENUM과 1:1 (DB명세서 1-16, 앞 여섯 개는 V2, KICK_MEMBER·DELETE_TEAM은 V4, PROMOTE_ADMIN은 V5, 면제 다섯 개는 V7)
+// admin_action_log.action ENUM과 1:1 (DB명세서 1-16, 앞 여섯 개는 V2, KICK_MEMBER·DELETE_TEAM은 V4, PROMOTE_ADMIN은 V5, 면제 다섯 개는 V7, 정지·해제는 V10)
 public enum AdminActionType {
 	REJECT_MEMBER,
 	DELETE_POST,
@@ -16,5 +16,8 @@ public enum AdminActionType {
 	REJECT_PERSONAL_EXEMPTION,
 	CREATE_EXEMPTION_PERIOD,
 	UPDATE_EXEMPTION_PERIOD,
-	DELETE_EXEMPTION_PERIOD
+	DELETE_EXEMPTION_PERIOD,
+	// 이용 정지·해제 (기능명세서 9장 '회원 관리')
+	SUSPEND_MEMBER,
+	UNSUSPEND_MEMBER
 }

@@ -14,8 +14,10 @@ type Mutation {
     exchangeAuthCode(code: String!, codeVerifier: String): AuthPayload!
 }
 
+"회원 상태. SUSPENDED는 관리자가 이용을 정지한 계정이고 me만 쓸 수 있다(나머지는 ACCOUNT_SUSPENDED)"
 enum MemberStatus {
     ACTIVE
+    SUSPENDED
 }
 
 enum MemberRole {
@@ -30,6 +32,10 @@ type Me {
     profileImageUrl: String
     status: MemberStatus!
     role: MemberRole!
+    "정지된 시각 (KST, ISO-8601). 정지 중일 때만 있다"
+    suspendedAt: String
+    "관리자가 적은 정지 사유. 정지 중일 때만 있다 (이용 정지 안내 AU-03)"
+    suspendReason: String
 }
 
 type AuthPayload {

@@ -7,7 +7,9 @@ public enum SkipReason {
 	EXEMPTION_PERIOD(JudgmentStatus.EXEMPT),
 	PERSONAL_EXEMPTION(JudgmentStatus.EXEMPT),
 	// 잔디 조회 한도를 넘어 판정할 수 없게 된 보류 주를 면제로 확정 (Q-15, 2026-12-10)
-	LOOKUP_EXPIRED(JudgmentStatus.EXEMPT);
+	LOOKUP_EXPIRED(JudgmentStatus.EXEMPT),
+	// 그 주에 하루라도 이용 정지 상태였던 회원 (기능명세서 9장 '회원 관리', V10)
+	SUSPENDED(JudgmentStatus.EXCLUDED);
 
 	private final JudgmentStatus status;
 

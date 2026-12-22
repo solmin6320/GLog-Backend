@@ -129,6 +129,7 @@ public class MemberFixture {
 	}
 
 	public void delete(long id) {
+		deleteSuspensions(id);
 		jdbc.update("delete from admin_action_log where admin_id = ?", id);
 		jdbc.update("delete from member where id = ?", id);
 	}
@@ -162,10 +163,16 @@ public class MemberFixture {
 			}
 		}
 		for (Long id : ids) {
+			deleteSuspensions(id);
 			jdbc.update("delete from admin_action_log where admin_id = ? or (target_type = 'MEMBER' and target_id = ?)",
 					id, Long.toString(id));
 			jdbc.update("delete from member where id = ?", id);
 		}
+	}
+
+	// 그 회원이 정지됐거나 정지·해제한 이력 (V10 member_suspension)
+	public void deleteSuspensions(long id) {
+		jdbc.update("delete from member_suspension where member_id = ? or suspended_by = ? or released_by = ?", id, id, id);
 	}
 
 	private static long parseLong(String value) {

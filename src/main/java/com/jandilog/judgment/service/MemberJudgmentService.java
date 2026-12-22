@@ -92,9 +92,11 @@ public class MemberJudgmentService {
 		Map<LocalDate, Integer> recordPosts = sourceRepository.countRecordPostsByDay(memberId, weekStart,
 				weekStart.plusDays(6));
 
+		// 그 주에 하루라도 정지였으면 제외한다. 정기 판정·기동 보충·빈 판정 채우기·보류 재시도가 모두 여기를 지난다 (기능명세서 9장)
 		JudgmentInput withoutGrass = new JudgmentInput(weekStart, teamIds, member.getFirstTeamJoinedAt(),
 				sourceRepository.isExemptionPeriod(weekStart),
-				sourceRepository.hasApprovedPersonalExemption(memberId, weekStart), null, recordPosts);
+				sourceRepository.hasApprovedPersonalExemption(memberId, weekStart), null, recordPosts,
+				sourceRepository.wasSuspendedDuringWeek(memberId, weekStart));
 		// 제외·면제 주와 조회 한도 밖 주는 잔디를 조회하지 않는다 (FC-02)
 		boolean skipped = JudgmentCalculator.skipReason(withoutGrass) != null;
 		// 한도 밖 보류는 등록된 면제가 없으면 사유째 그대로 둔다 (Q-S01)
@@ -103,7 +105,8 @@ public class MemberJudgmentService {
 		}
 		GrassLookup grass = skipped || expired ? null : lookupGrass(member, weekStart, today);
 		JudgmentInput input = new JudgmentInput(weekStart, teamIds, member.getFirstTeamJoinedAt(),
-				withoutGrass.exemptionPeriod(), withoutGrass.personalExemption(), grass, recordPosts);
+				withoutGrass.exemptionPeriod(), withoutGrass.personalExemption(), grass, recordPosts,
+				withoutGrass.suspendedInWeek());
 
 		JudgmentResult result = expired && !skipped
 				? JudgmentResult.skipped(SkipReason.LOOKUP_EXPIRED, LocalDateTime.now(clock.withZone(KST)))
@@ -121,7 +124,7 @@ public class MemberJudgmentService {
 		JudgmentInput latest = new JudgmentInput(input.weekStart(), input.teamIdsInWeek(), input.firstTeamJoinedAt(),
 				sourceRepository.isExemptionPeriod(input.weekStart()),
 				sourceRepository.hasApprovedPersonalExemption(memberId, input.weekStart()), input.grass(),
-				input.recordPostCounts());
+				input.recordPostCounts(), input.suspendedInWeek());
 		return JudgmentCalculator.skipReason(latest) == null ? result : calculator.judge(latest);
 	}
 

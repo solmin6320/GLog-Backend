@@ -25,6 +25,7 @@ import com.jandilog.common.security.JwtTokenService;
 import com.jandilog.common.security.JwtTokenService.IssuedToken;
 import com.jandilog.member.domain.Member;
 import com.jandilog.member.repository.MemberRepository;
+import com.jandilog.member.repository.MemberSuspensionRepository;
 import com.jandilog.member.service.AuthCodeService.AuthCode;
 
 // 일회용 코드 교환 때 code_challenge·code_verifier 바인딩 검사 (로그인을 시작한 브라우저·앱만 교환)
@@ -42,6 +43,8 @@ class AuthServiceTest {
 	private MemberRepository memberRepository;
 	@Mock
 	private JwtTokenService jwtTokenService;
+	@Mock
+	private MemberSuspensionRepository suspensionRepository;
 
 	@BeforeEach
 	void setUp() {
@@ -55,7 +58,7 @@ class AuthServiceTest {
 		AuthProperties properties = new AuthProperties("https://jandi.example.com", "jandilog://auth",
 				new AuthProperties.Jwt("unit-test-secret-key-0123456789-abcdefghijklmnopqrstuvwxyz", "jandilog", 60),
 				requireCodeVerifier);
-		return new AuthService(authCodeService, memberRepository, jwtTokenService, properties);
+		return new AuthService(authCodeService, memberRepository, jwtTokenService, suspensionRepository, properties);
 	}
 
 	private void codeBoundTo(String challenge) {

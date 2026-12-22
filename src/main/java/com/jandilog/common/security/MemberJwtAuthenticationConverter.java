@@ -21,6 +21,7 @@ public class MemberJwtAuthenticationConverter implements Converter<Jwt, MemberAu
 	private static final List<GrantedAuthority> MEMBER = List.of(new SimpleGrantedAuthority(Authorities.MEMBER));
 	private static final List<GrantedAuthority> ADMIN = List.of(
 			new SimpleGrantedAuthority(Authorities.MEMBER), new SimpleGrantedAuthority(Authorities.ADMIN));
+	private static final List<GrantedAuthority> SUSPENDED = List.of(new SimpleGrantedAuthority(Authorities.SUSPENDED));
 
 	private final MemberRepository memberRepository;
 
@@ -37,10 +38,11 @@ public class MemberJwtAuthenticationConverter implements Converter<Jwt, MemberAu
 		return new MemberAuthenticationToken(principal, jwt, authoritiesOf(member));
 	}
 
-	// ACTIVE는 MEMBER를 받고 관리자는 ADMIN을 더 받는다
+	// ACTIVE는 MEMBER를 받고 관리자는 ADMIN을 더 받는다. 정지 계정은 MEMBER가 없어 me 밖은 ACCOUNT_SUSPENDED다
 	private List<GrantedAuthority> authoritiesOf(Member member) {
 		return switch (member.getStatus()) {
 			case ACTIVE -> member.getRole() == MemberRole.ADMIN ? ADMIN : MEMBER;
+			case SUSPENDED -> SUSPENDED;
 		};
 	}
 
