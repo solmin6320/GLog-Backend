@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -20,6 +21,7 @@ import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -30,6 +32,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.jandilog.judgment.domain.HoldReason;
@@ -54,6 +57,7 @@ class GrassAutoRefreshServiceTest {
 	private final FakeGrassClient fakeGrass = new FakeGrassClient();
 	private final ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
 	private final List<ExecutorService> executors = new ArrayList<>();
+	private StringRedisTemplate redis;
 	private MemberRepository memberRepository;
 	private GrassFetchFailures failures;
 	private GrassCacheService cache;
@@ -64,7 +68,7 @@ class GrassAutoRefreshServiceTest {
 	@SuppressWarnings("unchecked")
 	void setUp() {
 		clock.fixAt(NOW.atZone(KST).toInstant());
-		StringRedisTemplate redis = mock(StringRedisTemplate.class);
+		redis = mock(StringRedisTemplate.class);
 		ValueOperations<String, String> operations = mock(ValueOperations.class);
 		when(redis.opsForValue()).thenReturn(operations);
 		when(operations.get(anyString())).thenAnswer(call -> store.get(call.<String>getArgument(0)));
@@ -372,6 +376,161 @@ class GrassAutoRefreshServiceTest {
 		manual.runAll();
 
 		assertThat(store).doesNotContainKey(GrassHistoryCacheService.key(MEMBER_ID));
+	}
+
+	// ----- 본인 화면 (2026-12-22 사용자 결정): 10분 기준과 갱신 중 표시 -----
+
+	// 오늘 grass: 캐시를 fetchedAt에 받은 것으로 넣는다
+	private void storeGrass(LocalDateTime fetchedAt) {
+		LocalDate from = GrassCacheService.defaultFrom(TODAY);
+		List<GrassDay> days = from.datesUntil(TODAY.plusDays(1)).map(day -> new GrassDay(day, 5)).toList();
+		try {
+			store.put(GrassCacheService.key(MEMBER_ID, TODAY), new GrassSnapshotJson(objectMapper)
+					.write(new GrassSnapshot(MEMBER_ID, from, TODAY, fetchedAt, days)));
+		}
+		catch (JsonProcessingException e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
+	private LocalDateTime storedFetchedAt() {
+		return cache.findLatest(MEMBER_ID).orElseThrow().fetchedAt();
+	}
+
+	@Test
+	void 본인은_10분이_지나면_맡기고_남의_것은_1시간_그대로다() {
+		GrassAutoRefreshService service = service();
+
+		storeGrass(minutesAgo(10));
+		assertThat(service.offerOwn(MEMBER_ID, cache.findLatest(MEMBER_ID))).isFalse();
+		storeGrass(minutesAgo(11));
+		assertThat(service.offer(MEMBER_ID, cache.findLatest(MEMBER_ID))).isFalse();
+		assertThat(manual.pending()).isZero();
+		assertThat(service.offerOwn(MEMBER_ID, cache.findLatest(MEMBER_ID))).isTrue();
+		assertThat(manual.pending()).isEqualTo(1);
+	}
+
+	@Test
+	void 대기_중이면_갱신_중이라고_답하고_다시_맡기지_않는다() {
+		GrassAutoRefreshService service = service();
+		storeGrass(minutesAgo(90));
+		// 남이 먼저 맡겼어도 갱신 중이다
+		assertThat(service.offer(MEMBER_ID, cache.findLatest(MEMBER_ID))).isTrue();
+
+		assertThat(service.offerOwn(MEMBER_ID, cache.findLatest(MEMBER_ID))).isTrue();
+		assertThat(service.offerOwn(MEMBER_ID, Optional.empty())).isTrue();
+
+		assertThat(manual.pending()).isEqualTo(1);
+	}
+
+	@Test
+	void 갱신_직후의_재조회는_갱신_중이_아니고_새_갱신을_시작하지_않는다() {
+		GrassAutoRefreshService service = service();
+		storeGrass(minutesAgo(30));
+		assertThat(service.offerOwn(MEMBER_ID, cache.findLatest(MEMBER_ID))).isTrue();
+		manual.runAll();
+
+		advanceMinutes(3);
+		assertThat(service.offerOwn(MEMBER_ID, cache.findLatest(MEMBER_ID))).isFalse();
+
+		assertThat(storedFetchedAt()).isEqualTo(NOW);
+		assertThat(manual.pending()).isZero();
+		assertThat(fakeGrass.callCount()).isEqualTo(1);
+	}
+
+	@Test
+	void 읽은_뒤_갱신이_끝났으면_옛_값이라_갱신_중이라_답하고_다시_부르지_않는다() {
+		GrassAutoRefreshService service = service(2, manual);
+		storeGrass(minutesAgo(30));
+		Optional<GrassSnapshot> old = cache.findLatest(MEMBER_ID);
+		service.offerOwn(MEMBER_ID, old);
+		manual.runAll();
+
+		assertThat(service.offerOwn(MEMBER_ID, old)).isTrue();
+
+		assertThat(manual.pending()).isZero();
+		assertThat(service.isPending(MEMBER_ID)).isFalse();
+		// 상한 2 중 한 번만 썼다
+		assertThat(service.reserveCall()).isTrue();
+		assertThat(service.reserveCall()).isFalse();
+	}
+
+	@Test
+	void 실패하면_갱신_시각은_옛_시각_그대로이고_10분_동안_갱신_중이_아니다() {
+		GrassAutoRefreshService service = service();
+		storeGrass(minutesAgo(30));
+		fakeGrass.failWith(HoldReason.API_ERROR);
+		assertThat(service.offerOwn(MEMBER_ID, cache.findLatest(MEMBER_ID))).isTrue();
+		manual.runAll();
+
+		assertThat(storedFetchedAt()).isEqualTo(minutesAgo(30));
+		assertThat(service.offerOwn(MEMBER_ID, cache.findLatest(MEMBER_ID))).isFalse();
+		advanceMinutes(9);
+		assertThat(service.offerOwn(MEMBER_ID, cache.findLatest(MEMBER_ID))).isFalse();
+		assertThat(fakeGrass.callCount()).isEqualTo(1);
+
+		advanceMinutes(10);
+		assertThat(service.offerOwn(MEMBER_ID, cache.findLatest(MEMBER_ID))).isTrue();
+	}
+
+	@Test
+	void 새_값을_저장하지_못하면_10분_동안_다시_부르지_않는다() {
+		GrassAutoRefreshService service = service();
+		storeGrass(minutesAgo(30));
+		Map<String, String> before = Map.copyOf(store);
+		service.offerOwn(MEMBER_ID, cache.findLatest(MEMBER_ID));
+		// GitHub 응답 뒤 저장만 실패한 상태를 만든다
+		when(redis.opsForValue().get(anyString())).thenAnswer(call -> before.get(call.<String>getArgument(0)));
+		manual.runAll();
+
+		assertThat(service.offerOwn(MEMBER_ID, cache.findLatest(MEMBER_ID))).isFalse();
+		assertThat(fakeGrass.callCount()).isEqualTo(1);
+	}
+
+	@Test
+	void 캐시_없음_월요일_동결_상한_대기열_넘침이면_본인도_갱신_중이_아니다() {
+		assertThat(service().offerOwn(MEMBER_ID, Optional.empty())).isFalse();
+
+		storeGrass(minutesAgo(90));
+		Optional<GrassSnapshot> old = cache.findLatest(MEMBER_ID);
+		assertThat(service(0, manual).offerOwn(MEMBER_ID, old)).isFalse();
+
+		ExecutorService full = mock(ExecutorService.class);
+		doThrow(new RejectedExecutionException()).when(full).execute(any());
+		GrassAutoRefreshService rejecting = service(1500, full);
+		assertThat(rejecting.offerOwn(MEMBER_ID, old)).isFalse();
+		assertThat(rejecting.isPending(MEMBER_ID)).isFalse();
+
+		// 2026-10-19 월요일 07:39:59
+		fixAt(LocalDateTime.of(2026, 10, 19, 7, 39, 59));
+		assertThat(service().offerOwn(MEMBER_ID, old)).isFalse();
+		assertThat(manual.pending()).isZero();
+	}
+
+	@Test
+	void 남은_상한이_20퍼센트보다_적으면_본인도_1시간_기준이다() {
+		GrassAutoRefreshService service = service(10, manual);
+		storeGrass(minutesAgo(30));
+		// 9번 쓰면 1번(10%) 남는다
+		assertThat(service.reserveCalls(9)).isTrue();
+		assertThat(service.offerOwn(MEMBER_ID, cache.findLatest(MEMBER_ID))).isFalse();
+
+		storeGrass(minutesAgo(61));
+		assertThat(service.offerOwn(MEMBER_ID, cache.findLatest(MEMBER_ID))).isTrue();
+	}
+
+	@Test
+	void 남은_상한이_정확히_20퍼센트거나_새_시간이_되면_10분_기준이다() {
+		GrassAutoRefreshService service = service(10, manual);
+		storeGrass(minutesAgo(30));
+		service.reserveCalls(8);
+		assertThat(service.offerOwn(MEMBER_ID, cache.findLatest(MEMBER_ID))).isTrue();
+
+		GrassAutoRefreshService nextHour = service(10, manual);
+		nextHour.reserveCalls(10);
+		advanceMinutes(60);
+		storeGrass(NOW.plusMinutes(45));
+		assertThat(nextHour.offerOwn(MEMBER_ID, cache.findLatest(MEMBER_ID))).isTrue();
 	}
 
 	// 맡긴 작업을 테스트가 runAll로 돌릴 때까지 쥐고 있는 실행기

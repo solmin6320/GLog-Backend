@@ -1,13 +1,14 @@
-# 활동 내역 그래프 (기능명세서 8장, 2026-12-14 사용자 결정). 홈과 프로필(남의 프로필 포함)의 [일주일] / [한 달]
+# 활동 내역 그래프 (기능명세서 8장, 2026-12-14 사용자 결정). 홈과 프로필(남의 프로필 포함)의 [일주일] / [한 달] / [올해]
 
 extend type Query {
     """
     내 활동 내역. 기여 수는 2주 캐시와 프로필용 전체 이력 캐시를 합쳐 쓴다(같은 날이 둘 다 있으면 더 최근에 받은 값).
     전체 이력 캐시가 없으면 내 프로필 잔디처럼 지난 주 월요일~오늘을 GitHub에서 한 번 불러 채운다(실패하면 10분 동안 다시 부르지 않음).
-    캐시가 1시간보다 오래됐으면 뒤에서 다시 불러오고 이번 응답은 기다리지 않는다
+    캐시가 10분보다 오래됐으면 뒤에서 다시 불러오고 이번 응답은 기다리지 않는다(grassRefreshing이 true).
+    서버 전체 시간당 GitHub 호출 상한이 20% 미만으로 남으면 1시간 기준을 쓴다
     """
     myActivityLog(period: ActivityPeriod!): ActivityLog!
-    "그 회원의 활동 내역 (남의 프로필용). 캐시만 읽고 GitHub를 부르지 않는다. 없거나 활성이 아닌 회원은 NOT_FOUND"
+    "그 회원의 활동 내역 (남의 프로필용). 캐시만 읽고 GitHub를 부르지 않는다. 없거나 활성이 아닌 회원은 NOT_FOUND. 내 id면 myActivityLog와 같다"
     memberActivityLog(memberId: ID!, period: ActivityPeriod!): ActivityLog!
 }
 
@@ -17,6 +18,8 @@ enum ActivityPeriod {
     THIS_WEEK
     "이번 달 1일~말일"
     THIS_MONTH
+    "올해 1월 1일~오늘. 달별 합계(months)로 낸다"
+    THIS_YEAR
 }
 
 type ActivityLog {
@@ -27,14 +30,36 @@ type ActivityLog {
     to: String!
     "서버 기준 오늘 (KST, yyyy-MM-dd)"
     today: String!
-    "from~to 하루씩, 날짜 오름차순"
+    "from~to 하루씩, 날짜 오름차순. THIS_YEAR면 빈 목록"
     days: [ActivityLogDay!]!
+    "1월~이번 달, 오름차순. THIS_YEAR가 아니면 빈 목록"
+    months: [ActivityLogMonth!]!
     "잔디 상태. 프로필 grassStatus와 같은 값이다"
     grassStatus: ProfileGrassStatus!
     "기여 합이 0인데 이번 주 기록글이 있다 (E-39, 주간 활동 배너 CONTRIBUTIONS_HIDDEN과 같은 기준). grassStatus의 우선순위와 상관없이 이 조건만 본다"
     contributionsHidden: Boolean!
     "잔디 갱신 기준 시각 (KST, ISO-8601). 합친 캐시 중 가장 최근에 받은 시각이고 캐시가 없으면 null"
     grassFetchedAt: String
+    """
+    내 잔디를 뒤에서 다시 불러오는 중이라 이 응답이 옛 값일 수 있다. true면 잠시 뒤 다시 조회한다(갱신이 끝난 뒤의 재조회는 새 갱신을 시작하지 않는다).
+    이미 최신이거나, 실패한 지 10분이 안 됐거나, 월요일 00:00~07:40(정기 판정 시각 + 40분)이거나, 시간당 상한이나 대기열이 찼으면 false.
+    남의 것은 늘 false
+    """
+    grassRefreshing: Boolean!
+}
+
+"올해의 한 달 합계"
+type ActivityLogMonth {
+    "yyyy-MM (KST)"
+    month: String!
+    "GitHub 기여 수 합. 잔디 캐시에 있는 날만 더하고, 아는 날이 하나도 없으면 null. GitHub 가입 전 날은 0으로 센다"
+    contributionCount: Int
+    "그 달에서 오늘까지의 날 중 잔디 캐시에 없는 날 수 (오늘 포함). 0이면 합계가 온전하다"
+    unknownDays: Int!
+    "기록글 수. 세는 규칙은 ActivityLogDay와 같다"
+    recordCount: Int!
+    "댓글 수. 세는 규칙은 ActivityLogDay와 같다"
+    commentCount: Int!
 }
 
 type ActivityLogDay {

@@ -72,16 +72,27 @@ public class WeeklyActivityService {
 		this.clock = clock;
 	}
 
-	// weekStart: 월요일 날짜 문자열, 비우면 이번 주. 미래 주는 볼 것이 없어 INVALID_INPUT
+	// 본인이 자기 주간 활동을 볼 때. 자동 갱신 기준이 10분이고 갱신 중 표시를 낸다 (2026-12-22 사용자 결정)
+	@Transactional(readOnly = true)
+	public WeeklyActivityResponse myWeeklyActivity(long memberId, String weekStartText) {
+		return activity(memberId, weekStartText, true);
+	}
+
+	// 프로필 판정 이력용. 누가 보는지 가리지 않아 자동 갱신 기준은 1시간이고 갱신 중 표시는 늘 false다
 	@Transactional(readOnly = true)
 	public WeeklyActivityResponse weeklyActivity(long memberId, String weekStartText) {
+		return activity(memberId, weekStartText, false);
+	}
+
+	// weekStart: 월요일 날짜 문자열, 비우면 이번 주. 미래 주는 볼 것이 없어 INVALID_INPUT
+	private WeeklyActivityResponse activity(long memberId, String weekStartText, boolean mine) {
 		LocalDate thisWeek = JudgmentWeek.thisMonday(clock);
 		LocalDate weekStart = parseWeekStart(weekStartText, thisWeek);
 
 		Member member = memberRepository.findById(memberId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
 		WeeklyJudgment judgment = judgmentRepository.findByMemberIdAndWeekStart(memberId, weekStart).orElse(null);
 		Week week = new Week(memberId, member, weekStart, weekStart.equals(thisWeek),
-				judgedWeek(memberId, weekStart, judgment), judgment);
+				judgedWeek(memberId, weekStart, judgment), judgment, mine);
 
 		List<JudgmentDay> storedDays = storedDays(judgment);
 		return storedDays.size() == 7 ? storedWeek(week, storedDays) : liveWeek(week);
@@ -101,7 +112,7 @@ public class WeeklyActivityService {
 	}
 
 	// 판정 시점에 저장한 값. 잔디 캐시는 이미 사라졌다
-	private static WeeklyActivityResponse storedWeek(Week week, List<JudgmentDay> storedDays) {
+	private WeeklyActivityResponse storedWeek(Week week, List<JudgmentDay> storedDays) {
 		List<ActivityDayResponse> days = storedDays.stream()
 				.map(d -> new ActivityDayResponse(d.getDay().toString(), d.isHasGrass(), null, d.isHasRecord(), null))
 				.toList();
@@ -110,14 +121,17 @@ public class WeeklyActivityService {
 				week.inTeam(), days, judgment.getVerifiedDays(),
 				judgment.getRecordCount() == null ? 0 : judgment.getRecordCount(),
 				JudgmentCalculator.REQUIRED_VERIFIED_DAYS, JudgmentCalculator.REQUIRED_RECORD_COUNT, null, true, null,
-				null, WeekJudgmentResponse.from(judgment));
+				null, WeekJudgmentResponse.from(judgment),
+				week.mine() && autoRefreshService.isPending(week.memberId()));
 	}
 
 	// 저장된 값이 없는 주: 기록글 수는 실시간, 인증일·잔디는 캐시로 계산한다
 	private WeeklyActivityResponse liveWeek(Week week) {
 		Map<LocalDate, Integer> posts = sourceRepository.countRecordPostsByDay(week.memberId(), week.weekStart(),
 				week.weekEnd());
-		WeekGrass grass = grassOfWeek(week);
+		Optional<GrassSnapshot> latest = grassCacheService.findLatest(week.memberId());
+		boolean refreshing = offerRefresh(week, latest);
+		WeekGrass grass = grassOfWeek(week, latest);
 		MergedGrass merged = grass == null ? null : grass.merged();
 		WeekTally tally = tally(week.weekStart(), posts, merged);
 
@@ -136,15 +150,22 @@ public class WeeklyActivityService {
 				JudgmentCalculator.REQUIRED_VERIFIED_DAYS, JudgmentCalculator.REQUIRED_RECORD_COUNT, passExpected,
 				merged != null,
 				merged == null ? null : DateTimeFormatter.ISO_LOCAL_DATE_TIME.format(merged.fetchedAt()), banner,
-				week.judgment() == null ? null : WeekJudgmentResponse.from(week.judgment()));
+				week.judgment() == null ? null : WeekJudgmentResponse.from(week.judgment()), refreshing);
+	}
+
+	// 읽은 2주 캐시가 오래됐으면(본인 10분, 그 밖 1시간) 뒤에서 갱신을 맡긴다. 응답은 지금 캐시다.
+	// 본인이 볼 때만 갱신 중 여부를 돌려준다
+	private boolean offerRefresh(Week week, Optional<GrassSnapshot> latest) {
+		if (week.mine()) {
+			return autoRefreshService.offerOwn(week.memberId(), latest);
+		}
+		autoRefreshService.offer(week.memberId(), latest);
+		return false;
 	}
 
 	// 2주 캐시는 지난 주 월요일부터 덮는다. 이번 주와 2주 캐시가 덮는 주는 2주 캐시만 쓴다.
 	// 덮지 못하는 지난 주는 전체 이력 캐시와 합쳐 7일이 모두 있을 때만 쓰고, 아니면 알 수 없는 것으로 본다 (0칸으로 오해하지 않게).
-	// 읽은 2주 캐시가 1시간보다 오래됐으면 뒤에서 갱신을 맡긴다(응답은 지금 캐시)
-	private WeekGrass grassOfWeek(Week week) {
-		Optional<GrassSnapshot> latest = grassCacheService.findLatest(week.memberId());
-		autoRefreshService.offer(week.memberId(), latest);
+	private WeekGrass grassOfWeek(Week week, Optional<GrassSnapshot> latest) {
 		Optional<GrassSnapshot> covering = latest.filter(s -> !s.from().isAfter(week.weekStart()));
 		if (covering.isPresent() || week.currentWeek()) {
 			return MergedGrass.of(covering, Optional.empty())
@@ -180,9 +201,9 @@ public class WeeklyActivityService {
 		return new WeekTally(days, recordCount, verified);
 	}
 
-	// 조회 대상 주와 그 주를 보여주는 데 쓰는 값 묶음. judgment는 판정 전이면 null
+	// 조회 대상 주와 그 주를 보여주는 데 쓰는 값 묶음. judgment는 판정 전이면 null, mine은 본인 조회
 	private record Week(long memberId, Member member, LocalDate weekStart, boolean currentWeek, boolean inTeam,
-			WeeklyJudgment judgment) {
+			WeeklyJudgment judgment, boolean mine) {
 
 		LocalDate weekEnd() {
 			return weekStart.plusDays(6);

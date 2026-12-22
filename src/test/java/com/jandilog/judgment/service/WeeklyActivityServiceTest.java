@@ -2,6 +2,7 @@ package com.jandilog.judgment.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -65,6 +66,7 @@ class WeeklyActivityServiceTest {
 	private JudgmentSourceRepository sourceRepository;
 	private GrassCacheService grassCacheService;
 	private GrassHistoryCacheService historyCacheService;
+	private GrassAutoRefreshService autoRefreshService;
 	private WeeklyActivityService service;
 	private Member member;
 
@@ -76,8 +78,9 @@ class WeeklyActivityServiceTest {
 		sourceRepository = mock(JudgmentSourceRepository.class);
 		grassCacheService = mock(GrassCacheService.class);
 		historyCacheService = mock(GrassHistoryCacheService.class);
+		autoRefreshService = mock(GrassAutoRefreshService.class);
 		service = new WeeklyActivityService(memberRepository, judgmentRepository, dayRepository, sourceRepository,
-				grassCacheService, historyCacheService, mock(GrassAutoRefreshService.class), CLOCK);
+				grassCacheService, historyCacheService, autoRefreshService, CLOCK);
 
 		member = Member.createActive(1000L, "octocat", "옥토캣", LocalDateTime.of(2026, 1, 1, 0, 0));
 		ReflectionTestUtils.setField(member, "id", MEMBER_ID);
@@ -113,6 +116,36 @@ class WeeklyActivityServiceTest {
 	private static void assertInvalid(Runnable call) {
 		assertThatThrownBy(call::run).isInstanceOf(ApiException.class).extracting(e -> ((ApiException) e).getErrorCode())
 				.isEqualTo(ErrorCode.INVALID_INPUT);
+	}
+
+	// ----- 갱신 중 표시 (2026-12-22 사용자 결정) -----
+
+	@Test
+	void 본인_조회만_10분_기준으로_맡기고_갱신_중을_낸다() {
+		GrassSnapshot snapshot = snapshot(Map.of());
+		cache(snapshot);
+		when(autoRefreshService.offerOwn(MEMBER_ID, Optional.of(snapshot))).thenReturn(true);
+		when(autoRefreshService.offer(MEMBER_ID, Optional.of(snapshot))).thenReturn(true);
+
+		assertThat(service.myWeeklyActivity(MEMBER_ID, null).grassRefreshing()).isTrue();
+		verify(autoRefreshService, never()).offer(MEMBER_ID, Optional.of(snapshot));
+
+		// 프로필 판정 이력이 쓰는 조회는 1시간 기준이고 늘 false
+		assertThat(service.weeklyActivity(MEMBER_ID, null).grassRefreshing()).isFalse();
+		verify(autoRefreshService).offer(MEMBER_ID, Optional.of(snapshot));
+	}
+
+	@Test
+	void 판정이_끝난_주는_갱신을_맡기지_않고_대기_중인지만_낸다() {
+		when(judgmentRepository.findByMemberIdAndWeekStart(MEMBER_ID, LAST_WEEK)).thenReturn(
+				Optional.of(judgment(LAST_WEEK, JudgmentResult.judged(true, 4, 1, sevenDays(LAST_WEEK), JUDGED_AT))));
+		when(dayRepository.findByJudgmentIdOrderByDay(JUDGMENT_ID)).thenReturn(sevenDays(LAST_WEEK).stream()
+				.map(day -> JudgmentDay.of(JUDGMENT_ID, day)).toList());
+
+		assertThat(service.myWeeklyActivity(MEMBER_ID, LAST_WEEK.toString()).grassRefreshing()).isFalse();
+		when(autoRefreshService.isPending(MEMBER_ID)).thenReturn(true);
+		assertThat(service.myWeeklyActivity(MEMBER_ID, LAST_WEEK.toString()).grassRefreshing()).isTrue();
+		verify(autoRefreshService, never()).offerOwn(anyLong(), any());
 	}
 
 	// ----- 주차 검증 -----
@@ -180,7 +213,7 @@ class WeeklyActivityServiceTest {
 
 		assertThat(response.inTeam()).isFalse();
 		assertThat(response.judgment().skipReason()).isEqualTo(SkipReason.NO_TEAM);
-		verify(sourceRepository, never()).findTeamIdsDuringWeek(anyLong(), org.mockito.ArgumentMatchers.any());
+		verify(sourceRepository, never()).findTeamIdsDuringWeek(anyLong(), any());
 	}
 
 	@Test
@@ -217,8 +250,7 @@ class WeeklyActivityServiceTest {
 		assertThat(response.judgment().status()).isEqualTo(JudgmentStatus.PASS);
 		// 저장된 값만 쓰므로 잔디 캐시도 기록글 실시간 집계도 부르지 않는다
 		verifyNoInteractions(grassCacheService);
-		verify(sourceRepository, never()).countRecordPostsByDay(anyLong(), org.mockito.ArgumentMatchers.any(),
-				org.mockito.ArgumentMatchers.any());
+		verify(sourceRepository, never()).countRecordPostsByDay(anyLong(), any(), any());
 	}
 
 	@Test

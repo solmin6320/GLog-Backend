@@ -229,6 +229,59 @@ class ActivityLogIntegrationTest extends AdminIntegrationTest {
 		assertThat(day(log, MONDAY).path("contributionCount").asInt()).isZero();
 	}
 
+	private static final String YEAR = """
+			query($id: ID!) {
+			  a: myActivityLog(period: THIS_YEAR) { ...Log }
+			  b: memberActivityLog(memberId: $id, period: THIS_YEAR) { ...Log }
+			}
+			fragment Log on ActivityLog {
+			  period from to today grassStatus contributionsHidden grassFetchedAt grassRefreshing
+			  days { date contributionCount recordCount commentCount }
+			  months { month contributionCount unknownDays recordCount commentCount }
+			}
+			""";
+
+	@Test
+	@DisplayName("올해는 달별 합계로 낸다. 모든 필드를 두 번 불러도 복잡도 한도 안이고 남이 봐도 같은 수다")
+	void yearByMonth() {
+		long me = member();
+		long viewer = member();
+		// 2045-02-27 가입, 전체 이력은 어제까지
+		seed(GrassHistoryCacheService.key(me), me, LocalDate.of(2045, 2, 27), TODAY.minusDays(1), 2, Map.of(),
+				TODAY.atTime(6, 0));
+		ObjectId alive = post(viewer, false);
+		// KST 1월 1일 00:00은 올해, 그 직전은 작년
+		comment(alive, me, LocalDate.of(2045, 1, 1).atStartOfDay(), false);
+		comment(alive, me, LocalDate.of(2044, 12, 31).atTime(23, 59, 59), false);
+		comment(alive, me, LocalDate.of(2045, 1, 31).atTime(23, 59, 59), false);
+		comment(alive, me, LocalDate.of(2045, 2, 1).atStartOfDay(), false);
+		data.postIndexRecord(me, LocalDate.of(2045, 1, 1));
+		data.postIndexRecord(me, TODAY);
+
+		JsonNode both = dataOf(asMember(viewer, YEAR, Map.of("id", Long.toString(me))));
+
+		JsonNode log = both.path("b");
+		assertThat(log.path("period").asText()).isEqualTo("THIS_YEAR");
+		assertThat(log.path("from").asText()).isEqualTo("2045-01-01");
+		assertThat(log.path("to").asText()).isEqualTo("2045-03-08");
+		assertThat(log.path("days")).isEmpty();
+		assertThat(log.path("grassRefreshing").asBoolean(true)).isFalse();
+		assertThat(log.path("months")).hasSize(3);
+		assertMonth(log.path("months").get(0), "2045-01", 0, 0, 1, 2);
+		assertMonth(log.path("months").get(1), "2045-02", 4, 0, 0, 1);
+		assertMonth(log.path("months").get(2), "2045-03", 14, 1, 1, 0);
+		assertThat(both.path("a").path("months")).hasSize(3);
+	}
+
+	private static void assertMonth(JsonNode month, String name, int contributions, int unknown, int records,
+			int comments) {
+		assertThat(month.path("month").asText()).isEqualTo(name);
+		assertThat(month.path("contributionCount").asInt(-1)).isEqualTo(contributions);
+		assertThat(month.path("unknownDays").asInt(-1)).isEqualTo(unknown);
+		assertThat(month.path("recordCount").asInt(-1)).isEqualTo(records);
+		assertThat(month.path("commentCount").asInt(-1)).isEqualTo(comments);
+	}
+
 	@Test
 	@DisplayName("없는 회원은 NOT_FOUND다")
 	void unknownMember() {

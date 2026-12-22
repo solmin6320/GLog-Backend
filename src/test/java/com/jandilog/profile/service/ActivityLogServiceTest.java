@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -36,6 +37,7 @@ import com.jandilog.member.domain.Member;
 import com.jandilog.member.repository.MemberRepository;
 import com.jandilog.profile.dto.ActivityLog;
 import com.jandilog.profile.dto.ActivityLogDay;
+import com.jandilog.profile.dto.ActivityLogMonth;
 import com.jandilog.profile.dto.ActivityPeriod;
 import com.jandilog.profile.dto.ProfileGrassStatus;
 import com.jandilog.profile.repository.ProfileActivityRepository;
@@ -216,14 +218,107 @@ class ActivityLogServiceTest {
 		verify(profileService).grassState(OTHER, "other", Optional.empty(), Optional.empty());
 	}
 
+	// ----- 올해 (2026-12-22 사용자 결정) -----
+
+	private void history(long memberId, LocalDate from, LocalDate to, int count) {
+		when(historyCacheService.lookup(memberId)).thenReturn(new GrassHistoryCacheService.Lookup(
+				GrassCacheState.PRESENT, snapshot(memberId, from, to, count, to.atTime(6, 0))));
+	}
+
+	@Test
+	void 올해는_1월부터_이번_달까지_달별로_더하고_이번_달은_오늘까지다() {
+		at(LocalDateTime.of(2026, 3, 10, 12, 0));
+		history(ME, LocalDate.of(2020, 5, 1), LocalDate.of(2026, 3, 10), 2);
+		when(sourceRepository.countRecordPostsByDay(ME, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 3, 10)))
+				.thenReturn(Map.of(LocalDate.of(2026, 1, 1), 1, LocalDate.of(2026, 1, 31), 2,
+						LocalDate.of(2026, 3, 10), 4));
+		when(activityRepository.countCommentsByDay(ME, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 3, 10)))
+				.thenReturn(Map.of(LocalDate.of(2026, 2, 1), 5, LocalDate.of(2026, 2, 28), 6));
+
+		ActivityLog log = service.mine(ME, ActivityPeriod.THIS_YEAR);
+
+		assertThat(log.from()).isEqualTo("2026-01-01");
+		assertThat(log.to()).isEqualTo("2026-03-10");
+		assertThat(log.today()).isEqualTo("2026-03-10");
+		assertThat(log.days()).isEmpty();
+		assertThat(log.months()).containsExactly(new ActivityLogMonth("2026-01", 62, 0, 3, 0),
+				new ActivityLogMonth("2026-02", 56, 0, 0, 11), new ActivityLogMonth("2026-03", 20, 0, 4, 0));
+		// 달 수와 상관없이 한 번씩만 집계한다
+		verify(sourceRepository).countRecordPostsByDay(anyLong(), any(), any());
+		verify(activityRepository).countCommentsByDay(anyLong(), any(), any());
+	}
+
+	@Test
+	void 전체_이력이_없으면_2주_캐시_밖은_모르는_날이고_아는_날이_없는_달만_null이다() {
+		at(LocalDateTime.of(2026, 3, 10, 12, 0));
+		// 2주 캐시 2-23~3-9 (오늘은 아직 없음)
+		when(grassCacheService.findLatest(ME)).thenReturn(Optional.of(snapshot(ME, LocalDate.of(2026, 2, 23),
+				LocalDate.of(2026, 3, 9), 3, LocalDateTime.of(2026, 3, 9, 6, 0))));
+
+		ActivityLog log = service.mine(ME, ActivityPeriod.THIS_YEAR);
+
+		assertThat(log.months()).containsExactly(new ActivityLogMonth("2026-01", null, 31, 0, 0),
+				new ActivityLogMonth("2026-02", 18, 22, 0, 0), new ActivityLogMonth("2026-03", 27, 1, 0, 0));
+	}
+
+	@Test
+	void GitHub_가입_전_날은_0으로_세고_모르는_날에_넣지_않는다() {
+		at(LocalDateTime.of(2026, 4, 2, 12, 0));
+		// 3-30 가입, 이력은 어제까지
+		history(ME, LocalDate.of(2026, 3, 30), LocalDate.of(2026, 4, 1), 7);
+
+		ActivityLog log = service.mine(ME, ActivityPeriod.THIS_YEAR);
+
+		assertThat(log.months()).containsExactly(new ActivityLogMonth("2026-01", 0, 0, 0, 0),
+				new ActivityLogMonth("2026-02", 0, 0, 0, 0), new ActivityLogMonth("2026-03", 14, 0, 0, 0),
+				new ActivityLogMonth("2026-04", 7, 1, 0, 0));
+	}
+
+	@Test
+	void 캐시가_하나도_없으면_모든_달이_null이고_모르는_날은_오늘까지다() {
+		at(LocalDateTime.of(2026, 2, 3, 0, 0));
+
+		assertThat(service.of(ME, Long.toString(OTHER), ActivityPeriod.THIS_YEAR).months()).containsExactly(
+				new ActivityLogMonth("2026-01", null, 31, 0, 0), new ActivityLogMonth("2026-02", null, 3, 0, 0));
+	}
+
+	@Test
+	void 새해_첫날은_한_달_하루뿐이다() {
+		// 2026-12-31T15:00Z = 2027-01-01 00:00 KST
+		clock.fixAt(Instant.parse("2026-12-31T15:00:00Z"));
+		ActivityLog log = service.mine(ME, ActivityPeriod.THIS_YEAR);
+		assertThat(log.from()).isEqualTo("2027-01-01");
+		assertThat(log.to()).isEqualTo("2027-01-01");
+		assertThat(log.months()).containsExactly(new ActivityLogMonth("2027-01", null, 1, 0, 0));
+
+		clock.fixAt(Instant.parse("2026-12-31T14:59:59Z"));
+		assertThat(service.mine(ME, ActivityPeriod.THIS_YEAR).months()).hasSize(12);
+	}
+
+	@Test
+	void 이번_주와_이번_달은_달별_합계가_비어_있다() {
+		assertThat(service.mine(ME, ActivityPeriod.THIS_WEEK).months()).isEmpty();
+		assertThat(service.mine(ME, ActivityPeriod.THIS_MONTH).months()).isEmpty();
+	}
+
 	// ----- 본인 · 남 -----
+
+	@Test
+	void 갱신_중_표시는_본인만_자동_갱신_결과를_따르고_남의_것은_false다() {
+		when(autoRefreshService.offerOwn(anyLong(), any())).thenReturn(true);
+
+		assertThat(service.mine(ME, ActivityPeriod.THIS_WEEK).grassRefreshing()).isTrue();
+		assertThat(service.of(ME, Long.toString(ME), ActivityPeriod.THIS_YEAR).grassRefreshing()).isTrue();
+		assertThat(service.of(ME, Long.toString(OTHER), ActivityPeriod.THIS_WEEK).grassRefreshing()).isFalse();
+		verify(autoRefreshService, never()).offerOwn(eq(OTHER), any());
+	}
 
 	@Test
 	void 본인은_전체_이력이_없을_때_한_번_채우고_자동_갱신을_맡긴다() {
 		service.mine(ME, ActivityPeriod.THIS_WEEK);
 
 		verify(fillService).fillOwn(ME);
-		verify(autoRefreshService).offer(ME, Optional.empty());
+		verify(autoRefreshService).offerOwn(ME, Optional.empty());
 	}
 
 	@Test

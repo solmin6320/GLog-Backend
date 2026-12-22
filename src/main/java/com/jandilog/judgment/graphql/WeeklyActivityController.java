@@ -31,7 +31,7 @@ public class WeeklyActivityController {
 	public WeeklyActivityResponse myWeeklyActivity(@AuthenticationPrincipal AuthenticatedMember member,
 			@Argument String weekStart) {
 		grassViewFillService.fillOwnWeek(member.id(), weekStart);
-		return activityService.weeklyActivity(member.id(), weekStart);
+		return activityService.myWeeklyActivity(member.id(), weekStart);
 	}
 
 	@QueryMapping
