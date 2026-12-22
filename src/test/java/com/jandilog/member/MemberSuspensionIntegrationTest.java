@@ -33,7 +33,7 @@ class MemberSuspensionIntegrationTest extends TeamIntegrationTest {
 	private static final String ME = "{ me { id status role suspendedAt suspendReason } }";
 	private static final String LIST = "{ adminMembers { items { id } nextCursor } }";
 	// RFC 7636 부록 B의 code_verifier와 code_challenge
-	private static final String VERIFIER = "dBjftJeZ4CVP-mJ92K27uhbUJU1p1r_wW1gFWFOEjXk";
+	private static final String VERIFIER = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
 	private static final String CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
 
 	@Autowired
