@@ -2,6 +2,7 @@ package com.jandilog.notice.repository;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -9,10 +10,13 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.jandilog.notice.domain.Notice;
+import com.jandilog.notice.domain.SystemNoticeKey;
 
 public interface NoticeRepository extends JpaRepository<Notice, Long> {
 
-	boolean existsBySystemTrue();
+	boolean existsBySystemKey(SystemNoticeKey systemKey);
+
+	Optional<Notice> findBySystemKey(SystemNoticeKey systemKey);
 
 	// 시스템 공지 작성자로 쓸 관리자: 가장 먼저 가입한 활성 관리자
 	@Query("""

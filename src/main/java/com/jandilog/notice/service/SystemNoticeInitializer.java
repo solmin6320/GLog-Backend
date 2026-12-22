@@ -24,9 +24,9 @@ public class SystemNoticeInitializer implements ApplicationRunner {
 	public void run(ApplicationArguments args) {
 		// 공지 하나 때문에 앱 기동이 막히지 않게 한다
 		try {
-			systemNoticeService.ensureExists();
+			systemNoticeService.ensureAllExist();
 		} catch (RuntimeException e) {
-			log.error("잔디 인정 규칙 공지 초기화에 실패했어요.", e);
+			log.error("고정 공지 초기화에 실패했어요.", e);
 		}
 	}
 

@@ -4,6 +4,8 @@ import java.time.LocalDateTime;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -27,9 +29,14 @@ public class Notice {
 	@Column(name = "is_pinned", nullable = false)
 	private boolean pinned;
 
-	// 잔디 인정 규칙 공지. 서버가 삭제를 거부한다
+	// 고정 공지(잔디 인정 규칙 · 레포 보기와 저작권). 서버가 삭제를 거부한다
 	@Column(name = "is_system", nullable = false, updatable = false)
 	private boolean system;
+
+	// 어느 고정 공지인지. 일반 공지는 null (V11)
+	@Enumerated(EnumType.STRING)
+	@Column(name = "system_key", length = 40, updatable = false)
+	private SystemNoticeKey systemKey;
 
 	@Column(name = "author_id", nullable = false, updatable = false)
 	private long authorId;
@@ -53,10 +60,12 @@ public class Notice {
 		return notice;
 	}
 
-	// 잔디 인정 규칙 공지: 고정 + 삭제 불가
-	public static Notice createSystem(String title, String content, long authorId, LocalDateTime now) {
+	// 고정 공지: 상단 고정 + 삭제 불가
+	public static Notice createSystem(SystemNoticeKey systemKey, String title, String content, long authorId,
+			LocalDateTime now) {
 		Notice notice = create(title, content, true, authorId, now);
 		notice.system = true;
+		notice.systemKey = systemKey;
 		return notice;
 	}
 
@@ -89,6 +98,10 @@ public class Notice {
 
 	public boolean isSystem() {
 		return system;
+	}
+
+	public SystemNoticeKey getSystemKey() {
+		return systemKey;
 	}
 
 	public long getAuthorId() {

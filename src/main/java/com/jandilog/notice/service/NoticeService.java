@@ -21,6 +21,7 @@ import com.jandilog.common.pagination.PageSlice;
 import com.jandilog.common.validation.InputDateRange;
 import com.jandilog.common.validation.InputRules;
 import com.jandilog.notice.domain.Notice;
+import com.jandilog.notice.domain.SystemNoticeKey;
 import com.jandilog.notice.dto.NoticeInput;
 import com.jandilog.notice.dto.NoticeResponse;
 import com.jandilog.notice.repository.NoticeRepository;
@@ -63,6 +64,12 @@ public class NoticeService {
 		return NoticeResponse.from(find(noticeId));
 	}
 
+	// 고정 공지 한 건. 아직 만들지 못했으면(활성 관리자 없음) null
+	@Transactional(readOnly = true)
+	public NoticeResponse getSystem(SystemNoticeKey key) {
+		return noticeRepository.findBySystemKey(key).map(NoticeResponse::from).orElse(null);
+	}
+
 	@Transactional
 	public NoticeResponse create(long adminId, NoticeInput input) {
 		String title = normalizeTitle(input.title());
@@ -87,7 +94,7 @@ public class NoticeService {
 		return NoticeResponse.from(noticeRepository.saveAndFlush(notice));
 	}
 
-	// 잔디 인정 규칙(is_system) 공지는 서버가 삭제를 거부한다 (DB명세서 1-15)
+	// 고정 공지(is_system: 잔디 인정 규칙 · 레포 보기와 저작권)는 서버가 삭제를 거부한다 (DB명세서 1-15)
 	@Transactional
 	public void delete(String noticeId) {
 		Notice notice = find(noticeId);
