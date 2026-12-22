@@ -73,6 +73,11 @@ public class ProfileController {
 		return profileService.grassStatus(profile);
 	}
 
+	@SchemaMapping(typeName = "Profile", field = "grassRefreshing")
+	public boolean grassRefreshing(ProfileView profile) {
+		return profileService.grassRefreshing(profile);
+	}
+
 	// GitHub 공개 레포·고정 레포·조직·Projects. 캐시가 없으면 한 번 불러온다
 	@SchemaMapping(typeName = "Profile", field = "github")
 	public ProfileGitHub github(ProfileView profile) {

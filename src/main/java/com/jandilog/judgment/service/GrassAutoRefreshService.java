@@ -35,6 +35,7 @@ import jakarta.annotation.PreDestroy;
 // 잔디 자동 갱신 (2026-12-12 사용자 결정, 잔디 최신화). 화면이 읽은 grass: 캐시가 1시간보다 오래됐으면
 // 뒤에서 판정용 구간을 다시 받아 덮어쓰고 전체 이력 캐시는 그 구간 날짜만 바꾼다. 화면 응답은 기다리지 않는다.
 // 같은 회원 중복·실패 뒤 10분·대기열 200개·서버 전체 시간당 GitHub 호출 상한을 메모리로 센다(서버 한 대).
+// 본인이 자기 화면을 볼 때는 10분이 기준이고, 남은 상한이 적으면 1시간으로 돌아간다 (2026-12-22 사용자 결정)
 // 시간당 상한은 [새로고침]과 함께 쓴다(보안 검토 L3). 월요일 00:00~판정 시각 + 40분에는 맡기지 않는다(GrassMondayFreeze)
 @Service
 public class GrassAutoRefreshService {
@@ -42,6 +43,10 @@ public class GrassAutoRefreshService {
 	private static final Logger log = LoggerFactory.getLogger(GrassAutoRefreshService.class);
 
 	static final Duration STALE_AFTER = Duration.ofHours(1);
+	// 본인이 자기 잔디를 볼 때의 기준
+	static final Duration OWN_STALE_AFTER = Duration.ofMinutes(10);
+	// 남은 시간당 상한이 이 비율(%)보다 적으면 본인도 1시간 기준을 쓴다. [새로고침] 몫을 남긴다
+	static final int OWN_MIN_REMAINING_PERCENT = 20;
 	static final Duration FAILURE_COOLDOWN = Duration.ofMinutes(10);
 	static final int THREADS = 2;
 	static final int QUEUE_CAPACITY = 200;
@@ -104,11 +109,38 @@ public class GrassAutoRefreshService {
 
 	// 화면이 읽은 grass: 캐시의 갱신 시각. 없으면(캐시 없음)·월요일 판정 전이면 맡기지 않는다. 맡겼으면 true
 	public boolean offer(long memberId, LocalDateTime fetchedAt) {
-		if (fetchedAt == null || !isStale(fetchedAt) || inFailureCooldown(memberId) || mondayFreeze.active()) {
+		return submit(memberId, fetchedAt, STALE_AFTER, false);
+	}
+
+	// 본인이 자기 화면에서 읽은 grass: 캐시. 응답에 낼 "갱신 중"이면 true: 지금 맡겼거나, 대기·진행 중이거나,
+	// 캐시를 읽은 뒤 갱신이 끝나 읽은 값이 옛 값이다
+	public boolean offerOwn(long memberId, Optional<GrassSnapshot> latest) {
+		if (isPending(memberId)) {
+			return true;
+		}
+		return latest
+				.map(snapshot -> submit(memberId, snapshot.fetchedAt(),
+						isBudgetLow() ? STALE_AFTER : OWN_STALE_AFTER, true))
+				.orElse(false);
+	}
+
+	// 그 회원의 자동 갱신이 대기·진행 중인가
+	public boolean isPending(long memberId) {
+		return pending.contains(memberId);
+	}
+
+	private boolean submit(long memberId, LocalDateTime fetchedAt, Duration staleAfter, boolean own) {
+		if (fetchedAt == null || !isStale(fetchedAt, staleAfter) || inFailureCooldown(memberId)
+				|| mondayFreeze.active()) {
 			return false;
 		}
 		if (!pending.add(memberId)) {
-			return false;
+			return own;
+		}
+		// 캐시를 읽은 뒤 다른 갱신이 끝났으면 다시 부르지 않는다
+		if (own && isStoredAfter(memberId, fetchedAt)) {
+			pending.remove(memberId);
+			return true;
 		}
 		if (!reserveCall()) {
 			pending.remove(memberId);
@@ -126,8 +158,23 @@ public class GrassAutoRefreshService {
 		}
 	}
 
-	private boolean isStale(LocalDateTime fetchedAt) {
-		return Duration.between(fetchedAt, LocalDateTime.now(clock.withZone(KST))).compareTo(STALE_AFTER) > 0;
+	private boolean isStale(LocalDateTime fetchedAt, Duration staleAfter) {
+		return Duration.between(fetchedAt, LocalDateTime.now(clock.withZone(KST))).compareTo(staleAfter) > 0;
+	}
+
+	private boolean isStoredAfter(long memberId, LocalDateTime fetchedAt) {
+		return grassCacheService.findLatest(memberId)
+				.filter(stored -> stored.fetchedAt().isAfter(fetchedAt))
+				.isPresent();
+	}
+
+	// 이번 시간 창에 남은 호출이 상한의 20%보다 적은가
+	private boolean isBudgetLow() {
+		Instant hour = clock.instant().truncatedTo(ChronoUnit.HOURS);
+		synchronized (windowLock) {
+			int used = hour.equals(windowStart) ? windowCalls : 0;
+			return (hourlyLimit - used) * 100L < (long) hourlyLimit * OWN_MIN_REMAINING_PERCENT;
+		}
 	}
 
 	private boolean inFailureCooldown(long memberId) {
@@ -262,7 +309,14 @@ public class GrassAutoRefreshService {
 			log.warn("잔디 자동 갱신 실패 memberId={} type={}", memberId, e.getClass().getSimpleName());
 			return;
 		}
-		failedAt.remove(memberId);
+		// 저장하지 못했으면 볼 때마다 다시 부르지 않게 실패로 센다
+		if (grassCacheService.findLatest(memberId)
+				.filter(stored -> !stored.fetchedAt().isBefore(snapshot.fetchedAt())).isPresent()) {
+			failedAt.remove(memberId);
+		}
+		else {
+			markFailed(memberId);
+		}
 		try {
 			historyCacheService.mergeRecent(memberId, snapshot);
 		}

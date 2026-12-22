@@ -97,19 +97,34 @@ public class ProfileService {
 	// 본인 프로필이고 전체 이력 캐시가 확실히 없으면(ABSENT) 2주 캐시를 먼저 채운 뒤 읽는다. 남의 프로필은 캐시만 읽는다.
 	// 전체 이력을 읽지 못했으면(Redis 장애) 채우지 않고 2주 캐시만 읽는다
 	public ProfileGrass grass(ProfileView profile) {
-		if (!profile.isMine()) {
-			return grass(profile.id());
-		}
+		return profile.isMine() ? readGrass(profile.id(), () -> ownGrass(profile)) : grass(profile.id());
+	}
+
+	// 갱신은 2주 캐시를 먼저 쓰고 전체 이력을 합친다. 2주 캐시 → 갱신 여부 → 전체 이력 순으로 읽어야
+	// 전체 이력이 옛 값인데 갱신 중이 아니라고 답하지 않는다
+	private Optional<GrassSnapshot> ownGrass(ProfileView profile) {
 		long memberId = profile.id();
+		Optional<GrassSnapshot> twoWeeks = grassCacheService.findLatest(memberId);
+		offerOwnRefresh(profile, twoWeeks);
 		GrassHistoryCacheService.Lookup history = grassHistoryCacheService.lookup(memberId);
 		if (history.state() == GrassCacheState.PRESENT) {
-			offerRefresh(memberId);
-			return ProfileGrass.from(history.snapshot());
+			return Optional.of(history.snapshot());
 		}
 		if (history.state() == GrassCacheState.ABSENT) {
 			grassViewFillService.fillOwn(memberId);
+			return twoWeeks.isPresent() ? twoWeeks : grassCacheService.findLatest(memberId);
 		}
-		return latestGrass(memberId);
+		return twoWeeks;
+	}
+
+	// 본인 잔디를 뒤에서 다시 불러오는 중인가 (2026-12-22 사용자 결정). 남의 프로필은 늘 false
+	public boolean grassRefreshing(ProfileView profile) {
+		return profile.isMine() && profile.grassRefresh().decideOnce(() -> grassAutoRefreshService
+				.offerOwn(profile.id(), grassCacheService.findLatest(profile.id())));
+	}
+
+	private void offerOwnRefresh(ProfileView profile, Optional<GrassSnapshot> twoWeeks) {
+		profile.grassRefresh().decideOnce(() -> grassAutoRefreshService.offerOwn(profile.id(), twoWeeks));
 	}
 
 	// 잔디 상태용. 전체 이력 캐시가 확실히 없을 때만 채운다(Redis를 읽지 못하면 채우지 않음)
@@ -129,7 +144,12 @@ public class ProfileService {
 				return ProfileGrassStatus.IDENTITY_MISMATCH;
 			}
 			Optional<GrassSnapshot> twoWeeks = grassCacheService.findLatest(memberId);
-			grassAutoRefreshService.offer(memberId, twoWeeks);
+			if (profile.isMine()) {
+				offerOwnRefresh(profile, twoWeeks);
+			}
+			else {
+				grassAutoRefreshService.offer(memberId, twoWeeks);
+			}
 			Optional<GrassSnapshot> history = grassHistoryCacheService.find(memberId);
 			return grassState(false, memberId, twoWeeks, history).status();
 		}
@@ -192,11 +212,6 @@ public class ProfileService {
 			}
 			return latestWithRefresh(memberId);
 		});
-	}
-
-	// 2주 캐시만 읽는다
-	private ProfileGrass latestGrass(long memberId) {
-		return readGrass(memberId, () -> latestWithRefresh(memberId));
 	}
 
 	private Optional<GrassSnapshot> latestWithRefresh(long memberId) {

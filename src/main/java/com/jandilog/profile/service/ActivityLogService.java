@@ -4,6 +4,7 @@ import static com.jandilog.common.time.TimeZones.KST;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.List;
@@ -34,11 +35,13 @@ import com.jandilog.member.domain.MemberStatus;
 import com.jandilog.member.repository.MemberRepository;
 import com.jandilog.profile.dto.ActivityLog;
 import com.jandilog.profile.dto.ActivityLogDay;
+import com.jandilog.profile.dto.ActivityLogMonth;
 import com.jandilog.profile.dto.ActivityPeriod;
 import com.jandilog.profile.dto.ProfileGrassStatus;
 import com.jandilog.profile.repository.ProfileActivityRepository;
 
 // 활동 내역 그래프 (기능명세서 8장, 2026-12-14 사용자 결정). 하루(KST)마다 기여 수 · 기록글 수 · 댓글 수.
+// 올해는 같은 일자별 집계를 달별로 더한다. 조회 횟수는 기간과 상관없이 같다 (2026-12-22 사용자 결정).
 // 기여는 2주 캐시와 전체 이력 캐시를 합쳐 쓰고(MergedGrass), 남의 것은 캐시만 읽어 GitHub를 부르지 않는다.
 // 본인은 프로필 잔디처럼 전체 이력 캐시가 확실히 없을 때 2주 캐시를 한 번 채우고 오래된 캐시의 자동 갱신을 맡긴다.
 // 채움이 GitHub를 기다리므로 트랜잭션을 걸지 않는다. 조회는 회원 1번, 기록글 1번, 댓글 2번, 잔디 상태용 기록글 1번
@@ -96,31 +99,77 @@ public class ActivityLogService {
 
 		Optional<GrassSnapshot> history = readHistory(memberId, mine);
 		Optional<GrassSnapshot> twoWeeks = grassCacheService.findLatest(memberId);
-		if (mine) {
-			autoRefreshService.offer(memberId, twoWeeks);
-		}
+		boolean refreshing = mine && autoRefreshService.offerOwn(memberId, twoWeeks);
 		MergedGrass grass = MergedGrass.of(twoWeeks, history).orElse(null);
 		ProfileService.GrassState state = grassState(member, twoWeeks, history);
 
 		Map<LocalDate, Integer> records = sourceRepository.countRecordPostsByDay(memberId, from, to);
 		Map<LocalDate, Integer> comments = activityRepository.countCommentsByDay(memberId, from, to);
 
+		boolean yearly = period == ActivityPeriod.THIS_YEAR;
+		List<ActivityLogDay> days = yearly ? List.of() : days(from, to, today, grass, records, comments);
+		List<ActivityLogMonth> months = yearly
+				? months(from, today, grass, history.map(GrassSnapshot::from).orElse(null), records, comments)
+				: List.of();
+		return new ActivityLog(period, from.toString(), to.toString(), today.toString(), days, months, state.status(),
+				state.contributionsHidden(), grass == null ? null : KstFormats.of(grass.fetchedAt()), refreshing);
+	}
+
+	private static List<ActivityLogDay> days(LocalDate from, LocalDate to, LocalDate today, MergedGrass grass,
+			Map<LocalDate, Integer> records, Map<LocalDate, Integer> comments) {
 		List<ActivityLogDay> days = new ArrayList<>();
 		for (LocalDate date = from; !date.isAfter(to); date = date.plusDays(1)) {
 			days.add(new ActivityLogDay(date.toString(), contribution(grass, date, today),
 					records.getOrDefault(date, 0), comments.getOrDefault(date, 0)));
 		}
-		return new ActivityLog(period, from.toString(), to.toString(), today.toString(), days, state.status(),
-				state.contributionsHidden(), grass == null ? null : KstFormats.of(grass.fetchedAt()));
+		return days;
+	}
+
+	// from이 있는 달부터 이번 달까지 달별 합계. 이번 달은 오늘까지 센다.
+	// joinedOn: 전체 이력 캐시의 첫 날(GitHub 가입일). 그 앞은 0으로 세고, 캐시가 없으면(null) 모르는 날이다
+	private static List<ActivityLogMonth> months(LocalDate from, LocalDate today, MergedGrass grass,
+			LocalDate joinedOn, Map<LocalDate, Integer> records, Map<LocalDate, Integer> comments) {
+		List<ActivityLogMonth> months = new ArrayList<>();
+		LocalDate date = from;
+		while (!date.isAfter(today)) {
+			YearMonth month = YearMonth.from(date);
+			Integer contributions = null;
+			int unknownDays = 0;
+			int recordCount = 0;
+			int commentCount = 0;
+			for (; !date.isAfter(today) && YearMonth.from(date).equals(month); date = date.plusDays(1)) {
+				Integer count = contribution(grass, date, today);
+				if (count == null && joinedOn != null && date.isBefore(joinedOn)) {
+					count = 0;
+				}
+				if (count == null) {
+					unknownDays++;
+				}
+				else {
+					contributions = contributions == null ? count : contributions + count;
+				}
+				recordCount += records.getOrDefault(date, 0);
+				commentCount += comments.getOrDefault(date, 0);
+			}
+			months.add(new ActivityLogMonth(month.toString(), contributions, unknownDays, recordCount, commentCount));
+		}
+		return months;
 	}
 
 	static LocalDate from(ActivityPeriod period, LocalDate today) {
-		return period == ActivityPeriod.THIS_WEEK ? JudgmentWeek.mondayOf(today) : today.withDayOfMonth(1);
+		return switch (period) {
+			case THIS_WEEK -> JudgmentWeek.mondayOf(today);
+			case THIS_MONTH -> today.withDayOfMonth(1);
+			case THIS_YEAR -> today.withDayOfYear(1);
+		};
 	}
 
 	static LocalDate to(ActivityPeriod period, LocalDate today) {
-		return period == ActivityPeriod.THIS_WEEK ? JudgmentWeek.mondayOf(today).plusDays(6)
-				: today.with(TemporalAdjusters.lastDayOfMonth());
+		return switch (period) {
+			case THIS_WEEK -> JudgmentWeek.mondayOf(today).plusDays(6);
+			case THIS_MONTH -> today.with(TemporalAdjusters.lastDayOfMonth());
+			case THIS_YEAR -> today;
+		};
 	}
 
 	// 본인은 전체 이력 캐시가 확실히 없을 때(ABSENT) 2주 캐시를 먼저 채운다 (프로필 잔디와 같은 규칙, 한도는 GrassCacheService)
