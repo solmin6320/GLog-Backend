@@ -1,0 +1,38 @@
+{
+  "schemaVersion": "2.2",
+  "description": "GLog backend deploy. Accepts only a commit SHA on main",
+  "parameters": {
+    "sha": {
+      "type": "String",
+      "description": "Commit SHA on main (40 hex)",
+      "allowedPattern": "^[0-9a-f]{40}$"
+    }
+  },
+  "mainSteps": [
+    {
+      "action": "aws:runShellScript",
+      "name": "deploy",
+      "precondition": {
+        "StringEquals": [
+          "platformType",
+          "Linux"
+        ]
+      },
+      "inputs": {
+        "timeoutSeconds": "1200",
+        "runCommand": [
+          "set -eu",
+          "cd /home/ubuntu/GLog-Backend",
+          "runuser -u ubuntu -- git fetch --quiet origin main",
+          "runuser -u ubuntu -- git merge-base --is-ancestor {{ sha }} origin/main || { echo \"commit is not on main\"; exit 1; }",
+          "runuser -u ubuntu -- git checkout --quiet main",
+          "runuser -u ubuntu -- git merge --quiet --ff-only {{ sha }}",
+          "export IMAGE_TAG={{ sha }}",
+          "docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env pull app caddy",
+          "docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env up -d --no-build",
+          "docker image prune -f"
+        ]
+      }
+    }
+  ]
+}
