@@ -33,6 +33,7 @@ import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.common.pagination.CursorPage;
 import com.jandilog.notice.domain.Notice;
+import com.jandilog.notice.domain.SystemNoticeKey;
 import com.jandilog.notice.dto.NoticeInput;
 import com.jandilog.notice.dto.NoticeResponse;
 import com.jandilog.notice.repository.NoticeRepository;
@@ -67,7 +68,7 @@ class NoticeServiceTest {
 	}
 
 	private static Notice systemNotice(long id) {
-		Notice notice = Notice.createSystem("잔디 인정 규칙", "내용", ADMIN, NOW_KST);
+		Notice notice = Notice.createSystem(SystemNoticeKey.GRASS_RULES, "잔디 인정 규칙", "내용", ADMIN, NOW_KST);
 		ReflectionTestUtils.setField(notice, "id", id);
 		return notice;
 	}

@@ -39,7 +39,8 @@ class GitHubProfileBatchAndLoginFillTest {
 	private final GitHubProfileCacheService cache = mock(GitHubProfileCacheService.class);
 	private final MemberRepository members = mock(MemberRepository.class);
 	private final GrassAutoRefreshService budget = mock(GrassAutoRefreshService.class);
-	private final GitHubProfileScheduler scheduler = new GitHubProfileScheduler(sources, cache);
+	private final RepositoryViewRefreshService repositoryViews = mock(RepositoryViewRefreshService.class);
+	private final GitHubProfileScheduler scheduler = new GitHubProfileScheduler(sources, cache, repositoryViews);
 	private final GrassMondayFreeze freeze = mock(GrassMondayFreeze.class);
 	private final GitHubProfileLoginFillListener listener = new GitHubProfileLoginFillListener(cache, members, budget,
 			freeze, new DirectExecutor());
@@ -115,6 +116,8 @@ class GitHubProfileBatchAndLoginFillTest {
 		when(sources.findActiveMembers()).thenThrow(new IllegalStateException("db down"));
 
 		assertThatCode(scheduler::scheduledRefresh).doesNotThrowAnyException();
+		// 프로필 갱신이 실패해도 레포 첫 화면 갱신은 맡긴다(오늘 받은 프로필만 쓴다)
+		verify(repositoryViews).requestRefresh();
 	}
 
 	@Test

@@ -1,6 +1,7 @@
 package com.jandilog.notice;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -12,6 +13,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.jandilog.common.exception.ErrorCode;
@@ -297,13 +299,61 @@ class NoticeIntegrationTest extends NoticeIntegrationSupport {
 
 	@Test
 	void 시스템_공지가_이미_있으면_기동_초기화는_아무것도_만들지_않는다() {
-		insertSystemNotice(admin, "잔디 인정 규칙 " + members.tag());
-		Integer before = jdbc.queryForObject("select count(*) from notice where is_system", Integer.class);
+		withSystemNotices(() -> {
+			jdbc.update("update notice set title = '관리자가 고친 제목' where system_key = 'REPO_COPYRIGHT'");
 
-		boolean created = systemNoticeService.ensureExists();
+			assertThat(systemNoticeService.ensureAllExist()).isZero();
 
-		assertThat(created).isFalse();
-		assertThat(jdbc.queryForObject("select count(*) from notice where is_system", Integer.class)).isEqualTo(before);
+			assertThat(jdbc.queryForObject("select title from notice where system_key = 'REPO_COPYRIGHT'", String.class))
+					.isEqualTo("관리자가 고친 제목");
+		});
+	}
+
+	@Test
+	void 고정_공지는_키로_찾고_고정을_풀어도_나오며_두_건_모두_삭제를_거부한다() {
+		withSystemNotices(() -> {
+			for (String key : new String[] { "GRASS_RULES", "REPO_COPYRIGHT" }) {
+				JsonNode notice = ok(systemNotice(member, key)).data().path("systemNotice");
+				assertThat(notice.path("systemKey").asText()).isEqualTo(key);
+				String id = notice.path("id").asText();
+				jdbc.update("update notice set is_pinned = false where id = ?", Long.valueOf(id));
+
+				assertError(delete(admin, id), ErrorCode.SYSTEM_NOTICE_UNDELETABLE.name());
+				assertThat(ok(systemNotice(member, key)).data().path("systemNotice").path("id").asText()).isEqualTo(id);
+			}
+		});
+	}
+
+	@Test
+	void 고정_공지가_아직_없으면_null이다() {
+		jdbc.update("delete from notice where system_key is not null");
+
+		assertThat(ok(systemNotice(member, "REPO_COPYRIGHT")).data().path("systemNotice").isNull()).isTrue();
+	}
+
+	@Test
+	void 같은_고정_공지는_DB가_두_건을_거부한다() {
+		withSystemNotices(() -> assertThatThrownBy(() -> jdbc.update("insert into notice (title, content, is_pinned,"
+				+ " is_system, system_key, author_id, created_at) select title, content, true, true, system_key, author_id,"
+				+ " created_at from notice where system_key = 'GRASS_RULES'"))
+				.isInstanceOf(DataIntegrityViolationException.class));
+	}
+
+	private GraphQlResponse systemNotice(long viewer, String key) {
+		return gql(bearerFor(viewer), "query($key: SystemNoticeKey!) { systemNotice(key: $key) { id title systemKey isSystem } }",
+				vars("key", key));
+	}
+
+	// 고정 공지 두 건을 만들고, 작성자(임시 관리자)에 묶여 남지 않게 끝나면 지운다
+	private void withSystemNotices(Runnable body) {
+		jdbc.update("delete from notice where system_key is not null");
+		assertThat(systemNoticeService.ensureAllExist()).isEqualTo(2);
+		try {
+			body.run();
+		}
+		finally {
+			jdbc.update("delete from notice where system_key is not null");
+		}
 	}
 
 	// ----- 접근 제어 -----
