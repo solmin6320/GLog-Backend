@@ -5,6 +5,10 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    ignore:
+      # v6부터 캐시가 별도 약관을 따르는 비공개 구성요소라 올리지 않는다
+      - dependency-name: "gradle/actions*"
+        versions: [">=6"]
     groups:
       actions:
         patterns: ["*"]
