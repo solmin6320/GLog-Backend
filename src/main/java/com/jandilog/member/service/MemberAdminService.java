@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -106,7 +107,7 @@ public class MemberAdminService {
 	@Transactional
 	public AdminMemberResponse promoteToAdmin(long adminId, String memberId) {
 		long id = parseId(memberId);
-		lockInOrder(Set.of(adminId, id));
+		lockInOrder(List.of(adminId, id));
 		int updated = memberRepository.changeRole(id, MemberStatus.ACTIVE, MemberRole.MEMBER, MemberRole.ADMIN);
 		AdminMemberResponse result = afterTransition(id, updated, null);
 		actionLogRepository.save(AdminActionLog.of(adminId, AdminActionType.PROMOTE_ADMIN, TARGET_TYPE_MEMBER,
@@ -171,7 +172,7 @@ public class MemberAdminService {
 	@Transactional
 	public AdminMemberResponse unsuspend(long adminId, String memberId) {
 		long id = parseId(memberId);
-		lockInOrder(Set.of(adminId, id));
+		lockInOrder(List.of(adminId, id));
 		int updated = memberRepository.changeStatus(id, MemberStatus.SUSPENDED, EnumSet.allOf(MemberRole.class),
 				MemberStatus.ACTIVE);
 		AdminMemberResponse result = afterTransition(id, updated, null);
@@ -184,9 +185,10 @@ public class MemberAdminService {
 		return result;
 	}
 
-	// 상태·역할 갱신과 기록이 관리자 FK로 잡는 회원 행을 id 오름차순으로 먼저 잠근다. 회원 전체를 잠그는 면제 기간 등록과 교착하지 않게 한다
-	private void lockInOrder(Set<Long> memberIds) {
-		memberIds.stream().mapToLong(Long::longValue).sorted().forEach(memberLockRepository::findLockedById);
+	// 상태·역할 갱신과 기록이 관리자 FK로 잡는 회원 행을 id 오름차순으로 먼저 잠근다. 회원 전체를 잠그는 면제 기간 등록과 교착하지 않게 한다.
+	// 관리자 자신이 대상이면 같은 id가 두 번 와서 하나로 줄인다
+	private void lockInOrder(Collection<Long> memberIds) {
+		memberIds.stream().mapToLong(Long::longValue).distinct().sorted().forEach(memberLockRepository::findLockedById);
 	}
 
 	// 갱신 0건이면 없는 회원(404)과 이미 다른 상태(409)를 구분한다
