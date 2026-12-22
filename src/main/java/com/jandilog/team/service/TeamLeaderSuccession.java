@@ -2,10 +2,12 @@ package com.jandilog.team.service;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
@@ -70,14 +72,22 @@ public class TeamLeaderSuccession {
 		return memberIds.isEmpty() || accountRepository.countActive(memberIds) == memberIds.stream().distinct().count();
 	}
 
-	// 잠근 팀에서 넘겨받을 ACTIVE 팀원을 고른다. 후보 행을 FOR SHARE로 잠그고 다시 확인해, 동시에 정지된 사람을 팀장으로 올리지 않는다
+	// 잠근 팀에서 넘겨받을 ACTIVE 팀원을 고른다. 후보 행을 모두 id 오름차순으로 FOR SHARE 잠근 뒤 참가 순서로 골라,
+	// 동시에 정지된 사람을 팀장으로 올리지 않고 회원 전체를 잠그는 면제 기간 등록과도 교착하지 않는다
 	public Optional<Long> lockActiveSuccessor(long teamId) {
-		for (long candidate : teamMemberRepository.findLeaderCandidates(teamId)) {
-			if (isActiveLocked(candidate)) {
-				return Optional.of(candidate);
-			}
+		List<Long> candidates = teamMemberRepository.findLeaderCandidates(teamId);
+		if (candidates.isEmpty()) {
+			return Optional.empty();
 		}
-		return Optional.empty();
+		Set<Long> active = new HashSet<>(accountRepository.lockActiveForShare(candidates));
+		return candidates.stream().filter(active::contains).findFirst();
+	}
+
+	// 팀 행을 잠그고 아직 그 회원이 팀장이면 다음 팀원에게 넘긴다. 넘길 사람이 없으면 그대로 둔다
+	public void handOver(long teamId, long leaderId) {
+		teamRepository.findByIdForUpdate(teamId)
+				.filter(team -> !team.isDeleted() && team.isLeader(leaderId))
+				.ifPresent(team -> lockActiveSuccessor(teamId).ifPresent(successor -> assign(team, successor)));
 	}
 
 	// 회원 행을 FOR SHARE로 잠그고 ACTIVE인지 본다

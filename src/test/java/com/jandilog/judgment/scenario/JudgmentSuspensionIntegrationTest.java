@@ -10,8 +10,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import com.jandilog.judgment.domain.HoldReason;
+import com.jandilog.judgment.dto.ActivityBanner;
 import com.jandilog.judgment.repository.JudgmentSourceRepository;
 import com.jandilog.judgment.repository.JudgmentSourceRepository.MemberRef;
+import com.jandilog.judgment.service.WeeklyActivityService;
 import com.jandilog.testsupport.judgment.JudgmentFixture.JudgmentRow;
 import com.jandilog.testsupport.judgment.JudgmentPipelineIntegrationTest;
 
@@ -21,6 +23,8 @@ class JudgmentSuspensionIntegrationTest extends JudgmentPipelineIntegrationTest 
 
 	@Autowired
 	private JudgmentSourceRepository sourceRepository;
+	@Autowired
+	private WeeklyActivityService activityService;
 
 	private long suspender;
 
@@ -145,6 +149,23 @@ class JudgmentSuspensionIntegrationTest extends JudgmentPipelineIntegrationTest 
 		mondayRun(0);
 
 		assertThat(row(person, 0).skipReason()).isEqualTo("NO_TEAM");
+	}
+
+	@Test
+	void 이번_주에_정지됐다_풀린_회원은_정지_주_배너가_나오고_지난_주에만_정지였으면_나오지_않는다() {
+		long team = team(outsider());
+		Person thisWeek = settled("banner-now", team);
+		Person lastWeek = settled("banner-old", team);
+		suspension(thisWeek, at(1, 0, 9, 0), at(1, 1, 9, 0));
+		// 이번 주가 시작되는 순간 해제
+		suspension(lastWeek, at(0, 2, 9, 0), week(1).atStartOfDay());
+		clockAt(at(1, 2, 12, 0));
+		grassCacheService.getOrFetch(thisWeek.id(), null, login(thisWeek));
+		grassCacheService.getOrFetch(lastWeek.id(), null, login(lastWeek));
+
+		assertThat(activityService.weeklyActivity(thisWeek.id(), null).banner())
+				.isEqualTo(ActivityBanner.SUSPENDED_WEEK);
+		assertThat(activityService.weeklyActivity(lastWeek.id(), null).banner()).isNull();
 	}
 
 	@Test

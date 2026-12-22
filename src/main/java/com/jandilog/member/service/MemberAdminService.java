@@ -51,8 +51,8 @@ public class MemberAdminService {
 	private static final Logger log = LoggerFactory.getLogger(MemberAdminService.class);
 	private static final String TARGET_TYPE_MEMBER = "MEMBER";
 	static final int REASON_MAX_LENGTH = 500;
-	// 잠그는 사이 팀장 자리가 바뀌면 처음부터 다시 잠근다. 이 횟수를 넘으면 CONFLICT
-	static final int SUSPEND_ATTEMPTS = 3;
+	// 정지와 팀장 넘김을 한 트랜잭션으로 시도하는 횟수. 넘으면 정지를 먼저 커밋하고 팀장을 넘긴다
+	static final int SUSPEND_ATTEMPTS = 2;
 
 	private final MemberRepository memberRepository;
 	private final MemberSuspensionRepository suspensionRepository;
@@ -118,26 +118,28 @@ public class MemberAdminService {
 	// 활성 일반 회원을 이용 정지한다. 관리자 자신·다른 관리자·이미 정지된 회원은 CONFLICT.
 	// 같은 트랜잭션에서 그 회원이 팀장인 팀마다 가장 먼저 들어온 ACTIVE 팀원에게 팀장을 넘긴다(넘길 사람이 없으면 그대로).
 	// 잠금 순서: 팀 행(id 오름차순) → 회원 행(관리자·대상·넘겨받을 사람, id 오름차순). 잠그는 사이 팀장 자리나 넘겨받을 사람의
-	// 상태가 바뀌었으면 롤백하고 처음부터 다시 한다
+	// 상태가 바뀌었으면 롤백하고 처음부터 다시 한다. 계속 바뀌면 정지를 먼저 커밋한다. 정지된 회원은 새로 위임받을 수 없어
+	// 넘길 팀이 더 늘지 않으므로, 위임을 주고받아 정지를 늦출 수 없다
 	public AdminMemberResponse suspend(long adminId, String memberId, String rawReason) {
 		long id = parseId(memberId);
 		String reason = InputRules.reason(rawReason, REASON_MAX_LENGTH, ErrorCode.REASON_REQUIRED);
 		for (int attempt = 1; attempt <= SUSPEND_ATTEMPTS; attempt++) {
 			try {
-				AdminMemberResponse result = readCommitted.execute(status -> suspendOnce(adminId, id, reason));
+				AdminMemberResponse result = readCommitted.execute(status -> suspendWithHandover(adminId, id, reason));
 				log.info("회원 이용 정지: adminId={}, memberId={}", adminId, id);
 				return result;
 			} catch (LeadershipMoved e) {
 				log.info("이용 정지 중 팀장 자리가 바뀌어 다시 시도해요 (memberId={}, 시도={})", id, attempt);
 			}
 		}
-		throw new ApiException(ErrorCode.CONFLICT);
+		SuspendedFirst suspended = readCommitted.execute(status -> suspendFirst(adminId, id, reason));
+		log.info("회원 이용 정지(팀장 넘김은 이어서 처리): adminId={}, memberId={}", adminId, id);
+		handOverTeams(id, suspended.ledTeamIds());
+		return suspended.response();
 	}
 
-	private AdminMemberResponse suspendOnce(long adminId, long id, String reason) {
-		if (!memberRepository.existsById(id)) {
-			throw new ApiException(ErrorCode.NOT_FOUND);
-		}
+	private AdminMemberResponse suspendWithHandover(long adminId, long id, String reason) {
+		requireExists(id);
 		List<Team> teams = succession.lockTeamsLedBy(id);
 		Map<Long, Long> successors = succession.successorsOf(teams);
 		Set<Long> toLock = new TreeSet<>(successors.values());
@@ -149,6 +151,44 @@ public class MemberAdminService {
 				|| !succession.allActive(successors.values())) {
 			throw new LeadershipMoved();
 		}
+		AdminMemberResponse response = markSuspended(adminId, id, reason);
+		for (Team team : teams) {
+			Long successor = successors.get(team.getId());
+			if (successor != null) {
+				succession.assign(team, successor);
+			}
+		}
+		return response;
+	}
+
+	// 팀 행을 잠그지 않고 정지만 한다. 대상 회원 행을 잠근 뒤라 진행 중이던 위임까지 반영된 팀장 팀 목록을 함께 돌려준다
+	private SuspendedFirst suspendFirst(long adminId, long id, String reason) {
+		requireExists(id);
+		lockInOrder(List.of(adminId, id));
+		AdminMemberResponse response = markSuspended(adminId, id, reason);
+		return new SuspendedFirst(response, succession.aliveTeamIdsLedBy(id));
+	}
+
+	// 정지를 커밋한 뒤 팀마다 새 트랜잭션으로 팀장을 넘긴다. 한 팀이 실패해도 정지와 나머지 팀은 그대로 두고,
+	// 실패한 팀은 시스템 관리자가 직접 위임한다
+	private void handOverTeams(long id, List<Long> teamIds) {
+		for (long teamId : teamIds) {
+			try {
+				readCommitted.executeWithoutResult(status -> succession.handOver(teamId, id));
+			} catch (RuntimeException e) {
+				log.error("이용 정지한 회원의 팀장 넘김 실패: memberId={}, teamId={}", id, teamId, e);
+			}
+		}
+	}
+
+	private void requireExists(long id) {
+		if (!memberRepository.existsById(id)) {
+			throw new ApiException(ErrorCode.NOT_FOUND);
+		}
+	}
+
+	// 상태 변경 · 정지 이력 · 관리자 기록. 관리자와 대상 회원 행을 잠근 뒤에 부른다
+	private AdminMemberResponse markSuspended(long adminId, long id, String reason) {
 		int updated = memberRepository.changeStatus(id, MemberStatus.ACTIVE, Set.of(MemberRole.MEMBER),
 				MemberStatus.SUSPENDED);
 		if (updated == 0) {
@@ -156,12 +196,6 @@ public class MemberAdminService {
 		}
 		LocalDateTime now = now();
 		MemberSuspension suspension = suspensionRepository.saveAndFlush(MemberSuspension.start(id, adminId, reason, now));
-		for (Team team : teams) {
-			Long successor = successors.get(team.getId());
-			if (successor != null) {
-				succession.assign(team, successor);
-			}
-		}
 		actionLogRepository.save(AdminActionLog.of(adminId, AdminActionType.SUSPEND_MEMBER, TARGET_TYPE_MEMBER,
 				Long.toString(id), reason, now));
 		events.publishEvent(new MemberSuspendedEvent(id));
@@ -231,6 +265,10 @@ public class MemberAdminService {
 			// 아래에서 같은 오류로 처리
 		}
 		throw new ApiException(ErrorCode.INVALID_INPUT);
+	}
+
+	// 먼저 커밋한 정지 결과와 이어서 넘길 팀
+	private record SuspendedFirst(AdminMemberResponse response, List<Long> ledTeamIds) {
 	}
 
 	// 잠그는 사이 팀장 자리가 바뀜. 트랜잭션을 롤백하고 다시 시도한다

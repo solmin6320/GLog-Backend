@@ -66,6 +66,8 @@ enum JudgmentHoldReason {
 
 "이번 주 화면 상단 배너 후보. 동시에 해당하면 위에서부터 하나만 내려온다"
 enum ActivityBanner {
+    "이용 정지가 있던 주 (판정 제외)"
+    SUSPENDED_WEEK
     "GitHub 비공개 기여 표시가 꺼진 듯함 (E-39)"
     CONTRIBUTIONS_HIDDEN
     "잔디를 아직 못 불러옴 (E-32)"

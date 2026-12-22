@@ -209,8 +209,11 @@ public class WeeklyActivityService {
 		return new CursorPage<>(items, page.nextCursor());
 	}
 
-	// 배너는 하나만: E-39 → E-32 → E-36 → E-46 순 (CM-01 ⑥)
+	// 배너는 하나만: 이용 정지 주(판정 제외 SUSPENDED와 같은 기준) → E-39 → E-32 → E-36 → E-46 순 (CM-01 ⑥)
 	private ActivityBanner banner(Member member, LocalDate weekStart, GrassSnapshot snapshot, int recordCount) {
+		if (sourceRepository.wasSuspendedDuringWeek(member.getId(), weekStart)) {
+			return ActivityBanner.SUSPENDED_WEEK;
+		}
 		if (snapshot != null && snapshot.totalContributions() == 0 && recordCount > 0) {
 			return ActivityBanner.CONTRIBUTIONS_HIDDEN;
 		}

@@ -27,6 +27,12 @@ public interface TeamMemberAccountRepository extends Repository<Member, Long> {
 	@Query(nativeQuery = true, value = "select status from member where id = :id for share")
 	Optional<String> findStatusForShare(@Param("id") long id);
 
+	// 그 회원들을 id 오름차순으로 FOR SHARE 잠그고, 잠근 시점에 ACTIVE인 id만 돌려준다 (팀 행 잠금 뒤에 부른다)
+	@Query(nativeQuery = true, value = """
+			select id from member where id in (:ids) and status = 'ACTIVE' order by id for share
+			""")
+	List<Long> lockActiveForShare(@Param("ids") Collection<Long> ids);
+
 	// 그 회원들 중 지금 ACTIVE인 수. 잠근 뒤에 불러 최신 커밋 값을 읽는다
 	@Query(nativeQuery = true, value = "select count(*) from member where id in (:ids) and status = 'ACTIVE'")
 	long countActive(@Param("ids") Collection<Long> ids);
