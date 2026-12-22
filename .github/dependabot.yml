@@ -1,0 +1,10 @@
+# 커밋 SHA로 고정한 액션의 새 버전을 한 달에 한 번, PR 하나로 묶어 알린다
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
