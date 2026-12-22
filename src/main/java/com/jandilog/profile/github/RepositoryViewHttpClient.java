@@ -113,7 +113,7 @@ public class RepositoryViewHttpClient implements RepositoryViewClient {
 
 	private static byte[] readLimited(byte[] body) throws IOException {
 		if (body.length > BODY_MAX_BYTES) {
-			throw new RepositoryFetchException(Kind.FAILED, "GitHub 응답이 너무 커요");
+			throw new RepositoryFetchException(Kind.TOO_LARGE, "GitHub 응답이 너무 커요");
 		}
 		return body;
 	}

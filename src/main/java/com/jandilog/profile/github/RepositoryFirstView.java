@@ -20,6 +20,11 @@ public record RepositoryFirstView(
 		entries = List.copyOf(entries);
 	}
 
+	RepositoryFirstView withoutReadmeText() {
+		return new RepositoryFirstView(defaultBranch, commitSha, entries, entriesTruncated,
+				readme == null ? null : readme.withoutText(), licenseFileName);
+	}
+
 	static RepositoryFirstView empty(String defaultBranch) {
 		return new RepositoryFirstView(defaultBranch, null, List.of(), false, null, null);
 	}

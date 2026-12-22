@@ -4,7 +4,8 @@
 extend type Query {
     """
     회원 본인 소유 공개 레포(Profile.github.repositories, 포크 포함)의 첫 화면. 캐시만 읽고 GitHub를 부르지 않는다.
-    없는 회원 · 활성이 아닌 회원 · 그 목록에 없는 레포는 NOT_FOUND
+    없는 회원 · 활성이 아닌 회원 · 그 목록에 없는 레포는 NOT_FOUND.
+    쿼리 복잡도는 하위 필드를 뺀 이 필드 하나를 10으로 센다(한도 50)
     """
     repositoryView(memberId: ID!, name: String!): RepositoryView!
 }
@@ -35,7 +36,7 @@ type RepositoryView {
 "여러 조건이 겹치면 IDENTITY_MISMATCH > NOT_LOADED > OK 순으로 하나만 나온다"
 enum RepositoryViewStatus {
     OK
-    "캐시가 없다. 화면은 브라우저가 GitHub를 직접 불러 대신한다"
+    "캐시가 없다(아직 받지 못했거나, 너무 크거나, 새 푸시를 2일 넘게 받지 못해 지웠다). 화면은 브라우저가 GitHub를 직접 불러 대신한다"
     NOT_LOADED
     "회원의 GitHub 아이디가 바뀌었다(다시 로그인하면 풀린다). 옛 아이디가 남의 것일 수 있으니 브라우저도 GitHub를 직접 부르면 안 된다"
     IDENTITY_MISMATCH
@@ -60,6 +61,6 @@ type RepositoryReadme {
     path: String!
     "원문 그대로(정리하지 않은 마크다운 · HTML). 화면이 허용 목록으로 정리한다"
     text: String!
-    "100KB(UTF-8)를 넘어 앞부분만 준다. 1MB를 넘으면 text가 비어 있다"
+    "100KB(UTF-8)를 넘어 앞부분만 준다. 1MB를 넘거나 첫 화면 전체가 저장 상한(256KB)을 넘으면 text가 비어 있다"
     truncated: Boolean!
 }

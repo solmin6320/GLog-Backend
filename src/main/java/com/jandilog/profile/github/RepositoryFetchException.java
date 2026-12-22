@@ -8,7 +8,9 @@ public class RepositoryFetchException extends RuntimeException {
 		GONE,
 		// GitHub 한도·토큰 문제. 이번 갱신을 멈춘다
 		STOP,
-		// 그 밖의 실패. 이전 캐시를 그대로 두고 다음 날 다시 받는다
+		// 응답이 상한을 넘음. 다시 받아도 같으므로 캐시를 바로 지운다
+		TOO_LARGE,
+		// 그 밖의 실패. 이전 캐시를 2일까지 두고 다음 날 다시 받는다
 		FAILED
 	}
 

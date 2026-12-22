@@ -9,9 +9,10 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
@@ -42,6 +43,9 @@ public class RepositoryViewRefreshService {
 
 	// 한 번 실행의 REST 호출 상한. GitHub REST 한도(시간당 5,000)는 판정이 쓰는 GraphQL 한도와 따로다
 	static final int CALL_LIMIT = 2_000;
+
+	// 새 푸시를 받지 못한 이전 첫 화면을 두는 기간
+	static final Duration STALE_LIMIT = Duration.ofDays(2);
 
 	private final JudgmentSourceRepository sourceRepository;
 	private final GitHubProfileCacheService profileCache;
@@ -80,7 +84,8 @@ public class RepositoryViewRefreshService {
 	public record Summary(int changed, int fetched, int failed, int removed) {
 	}
 
-	private record Target(int rank, MemberRef member, GitHubRepository repository) {
+	// savedAt은 저장된 첫 화면을 받은 시각. 저장된 것이 없으면 null
+	private record Target(int rank, MemberRef member, GitHubRepository repository, String savedAt) {
 	}
 
 	// 맡겼으면 true. 이미 기다리거나 도는 중이면 맡기지 않는다
@@ -130,6 +135,7 @@ public class RepositoryViewRefreshService {
 		int fetched = 0;
 		int failed = 0;
 		int calls = 0;
+		Set<Target> done = new HashSet<>();
 		for (Target target : targets) {
 			if (calls + RepositoryViewClient.CALLS_PER_REPOSITORY > CALL_LIMIT) {
 				log.warn("REST 호출 상한이라 나머지 레포 첫 화면은 다음 갱신 때 받아요");
@@ -147,6 +153,7 @@ public class RepositoryViewRefreshService {
 				else {
 					removed++;
 				}
+				done.add(target);
 			}
 			catch (RepositoryFetchException e) {
 				failed++;
@@ -160,6 +167,7 @@ public class RepositoryViewRefreshService {
 				log.warn("레포 첫 화면 갱신 실패 memberId={} type={}", memberId, e.getClass().getSimpleName());
 			}
 		}
+		removed += removeStale(targets, done);
 		log.info("레포 첫 화면 갱신 완료 changed={} fetched={} failed={} removed={}", targets.size(), fetched, failed,
 				removed);
 		return new Summary(targets.size(), fetched, failed, removed);
@@ -176,8 +184,9 @@ public class RepositoryViewRefreshService {
 				repositories.stream().map(GitHubRepository::name).collect(Collectors.toSet()));
 		int rank = 0;
 		for (GitHubRepository repository : repositories) {
-			if (isChanged(member.id(), repository)) {
-				targets.add(new Target(rank++, member, repository));
+			RepositoryViewSnapshot saved = viewCache.find(member.id(), repository.name()).orElse(null);
+			if (saved == null || isChanged(saved, repository)) {
+				targets.add(new Target(rank++, member, repository, saved == null ? null : saved.fetchedAt()));
 			}
 		}
 		return removed;
@@ -193,13 +202,42 @@ public class RepositoryViewRefreshService {
 		}
 	}
 
-	private boolean isChanged(long memberId, GitHubRepository repository) {
-		Optional<RepositoryViewSnapshot> saved = viewCache.find(memberId, repository.name());
-		return saved.isEmpty() || !saved.get().nameWithOwner().equals(repository.nameWithOwner())
-				|| !Objects.equals(saved.get().pushedAt(), repository.pushedAt());
+	private static boolean isChanged(RepositoryViewSnapshot saved, GitHubRepository repository) {
+		return !saved.nameWithOwner().equals(repository.nameWithOwner())
+				|| !Objects.equals(saved.pushedAt(), repository.pushedAt());
 	}
 
-	// 받아서 저장했으면 true, 없어지거나 비공개라 지웠으면 false
+	// 실패하거나 순서가 오지 않아 새로 받지 못한 레포 가운데 이전 첫 화면이 2일을 넘은 것을 지운다. 지운 수를 준다
+	private int removeStale(List<Target> targets, Set<Target> done) {
+		LocalDateTime limit = LocalDateTime.now(clock.withZone(KST)).minus(STALE_LIMIT);
+		int removed = 0;
+		for (Target target : targets) {
+			if (target.savedAt() == null || done.contains(target) || !isBefore(target.savedAt(), limit)) {
+				continue;
+			}
+			try {
+				viewCache.delete(target.member().id(), target.repository().name());
+				removed++;
+			}
+			catch (DataAccessException e) {
+				log.warn("오래된 레포 첫 화면을 지우지 못했어요 memberId={} type={}", target.member().id(),
+						e.getClass().getSimpleName());
+			}
+		}
+		return removed;
+	}
+
+	// 읽을 수 없는 시각은 오래된 것으로 본다
+	private static boolean isBefore(String savedAt, LocalDateTime limit) {
+		try {
+			return LocalDateTime.parse(savedAt).isBefore(limit);
+		}
+		catch (DateTimeParseException e) {
+			return true;
+		}
+	}
+
+	// 받아서 저장했으면 true, 없어졌거나 비공개거나 너무 커서 지웠으면 false
 	private boolean fetch(Target target) {
 		long memberId = target.member().id();
 		GitHubRepository repository = target.repository();
@@ -208,15 +246,22 @@ public class RepositoryViewRefreshService {
 			view = client.fetch(target.member().githubId(), repository);
 		}
 		catch (RepositoryFetchException e) {
-			if (e.getKind() != RepositoryFetchException.Kind.GONE) {
+			if (e.getKind() == RepositoryFetchException.Kind.TOO_LARGE) {
+				log.warn("GitHub 응답이 너무 커서 레포 첫 화면을 지워요 memberId={}", memberId);
+			}
+			else if (e.getKind() != RepositoryFetchException.Kind.GONE) {
 				throw e;
 			}
 			viewCache.delete(memberId, repository.name());
 			return false;
 		}
-		viewCache.save(memberId, repository.name(), new RepositoryViewSnapshot(repository.nameWithOwner(),
-				repository.pushedAt(), KstFormats.of(LocalDateTime.now(clock.withZone(KST))), view));
-		return true;
+		boolean saved = viewCache.save(memberId, repository.name(), new RepositoryViewSnapshot(
+				repository.nameWithOwner(), repository.pushedAt(),
+				KstFormats.of(LocalDateTime.now(clock.withZone(KST))), view));
+		if (!saved) {
+			log.warn("레포 첫 화면이 저장 상한을 넘어 두지 않아요 memberId={}", memberId);
+		}
+		return saved;
 	}
 
 	@PreDestroy

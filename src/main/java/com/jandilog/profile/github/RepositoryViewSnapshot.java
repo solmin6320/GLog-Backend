@@ -16,4 +16,8 @@ public record RepositoryViewSnapshot(
 		}
 	}
 
+	RepositoryViewSnapshot withoutReadmeText() {
+		return new RepositoryViewSnapshot(nameWithOwner, pushedAt, fetchedAt, view.withoutReadmeText());
+	}
+
 }

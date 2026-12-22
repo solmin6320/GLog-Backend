@@ -1,5 +1,6 @@
 package com.jandilog.profile.github;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
@@ -23,6 +24,8 @@ public class RepositoryViewCacheService {
 	private static final Logger log = LoggerFactory.getLogger(RepositoryViewCacheService.class);
 	private static final String KEY_PREFIX = "repoview:";
 	static final Duration TTL = Duration.ofHours(26);
+	// 레포 하나의 JSON 상한(UTF-8 바이트). 제어 문자는 JSON에서 6바이트로 늘어나 README 상한만으로는 막지 못한다
+	public static final int MAX_BYTES = 256 * 1024;
 
 	// 저장과 만료를 한 번에 해서 TTL 없는 키가 남지 않게 한다
 	private static final RedisScript<Long> SAVE = new DefaultRedisScript<>("""
@@ -57,15 +60,31 @@ public class RepositoryViewCacheService {
 		}
 	}
 
-	public void save(long memberId, String name, RepositoryViewSnapshot snapshot) {
-		String json;
+	// 상한을 넘으면 README 글을 비우고, 그래도 넘으면 이전 값까지 지우고 false
+	public boolean save(long memberId, String name, RepositoryViewSnapshot snapshot) {
+		String json = write(snapshot);
+		if (exceeds(json)) {
+			json = write(snapshot.withoutReadmeText());
+		}
+		if (exceeds(json)) {
+			delete(memberId, name);
+			return false;
+		}
+		redis.execute(SAVE, List.of(key(memberId)), name, json, Long.toString(TTL.toSeconds()));
+		return true;
+	}
+
+	private static boolean exceeds(String json) {
+		return json.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES;
+	}
+
+	private String write(RepositoryViewSnapshot snapshot) {
 		try {
-			json = objectMapper.writeValueAsString(snapshot);
+			return objectMapper.writeValueAsString(snapshot);
 		}
 		catch (JsonProcessingException e) {
 			throw new IllegalStateException("레포 첫 화면을 JSON으로 바꾸지 못했어요", e);
 		}
-		redis.execute(SAVE, List.of(key(memberId)), name, json, Long.toString(TTL.toSeconds()));
 	}
 
 	public void delete(long memberId, String name) {
