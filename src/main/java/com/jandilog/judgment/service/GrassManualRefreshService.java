@@ -8,6 +8,7 @@ import java.util.concurrent.TimeUnit;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
@@ -25,7 +26,8 @@ import com.jandilog.member.repository.MemberRepository;
 // 잔디 [새로고침] 버튼 (2026-12-12 사용자 결정, 잔디 최신화). 본인 판정용 구간을 바로 다시 받아 grass:를 덮어쓴다.
 // Redis grassrefresh:{memberId}(값은 누른 시각, SET NX EX 600)로 10분에 한 번만. 누른 시도 자체로 막아 GitHub가 실패해도 간격은 남는다.
 // 전체 이력 캐시가 있으면 그 구간 날짜만 바꾸고, 없으면 전체 이력도 한 번 채운다. 월요일 00:00~판정 시각 + 40분에는 거부한다.
-// 자동 갱신과 같은 서버 전체 시간당 예산에서 한 번을 잡고, 바닥이면 간격 키를 잡지 않고 거부한다 (보안 검토 L3)
+// 자동 갱신과 같은 서버 전체 시간당 예산에서 한 번을 잡고, 바닥이면 간격 키를 잡지 않고 거부한다 (보안 검토 L3).
+// 성공하면 GrassManuallyRefreshedEvent를 내 프로필 GitHub 정보도 뒤에서 다시 불러오게 한다 (2026-12-14 사용자 결정)
 @Service
 public class GrassManualRefreshService {
 
@@ -45,11 +47,12 @@ public class GrassManualRefreshService {
 	private final GrassMondayFreeze mondayFreeze;
 	private final GrassAutoRefreshService callBudget;
 	private final Clock clock;
+	private final ApplicationEventPublisher eventPublisher;
 
 	public GrassManualRefreshService(StringRedisTemplate redis, MemberRepository memberRepository,
 			GrassCacheService grassCacheService, GrassHistoryCacheService historyCacheService,
 			GrassFetchFailures fetchFailures, GrassMondayFreeze mondayFreeze, GrassAutoRefreshService callBudget,
-			Clock clock) {
+			Clock clock, ApplicationEventPublisher eventPublisher) {
 		this.redis = redis;
 		this.memberRepository = memberRepository;
 		this.grassCacheService = grassCacheService;
@@ -58,6 +61,7 @@ public class GrassManualRefreshService {
 		this.mondayFreeze = mondayFreeze;
 		this.callBudget = callBudget;
 		this.clock = clock;
+		this.eventPublisher = eventPublisher;
 	}
 
 	public static String key(long memberId) {
@@ -100,6 +104,7 @@ public class GrassManualRefreshService {
 			throw new ApiException(ErrorCode.INTERNAL_ERROR);
 		}
 		refreshHistory(member, snapshot);
+		publishRefreshed(memberId);
 		return new GrassRefreshResult(KstFormats.of(snapshot.fetchedAt()), KstFormats.of(pressedAt.plus(INTERVAL)));
 	}
 
@@ -166,6 +171,17 @@ public class GrassManualRefreshService {
 		}
 		// 방금 만료됐으면(-2) 1초 뒤
 		return Math.max(ttl, 1);
+	}
+
+	// 받는 쪽 실패는 새로고침 결과를 막지 않는다
+	private void publishRefreshed(long memberId) {
+		try {
+			eventPublisher.publishEvent(new GrassManuallyRefreshedEvent(memberId));
+		}
+		catch (RuntimeException e) {
+			log.warn("잔디 새로고침 뒤 GitHub 프로필 갱신을 맡기지 못했어요 memberId={} type={}", memberId,
+					e.getClass().getSimpleName());
+		}
 	}
 
 	// 전체 이력 실패는 2주 갱신 결과를 막지 않는다. Redis를 읽지 못하면 건드리지 않는다
