@@ -74,8 +74,8 @@ public enum ErrorCode {
 	SEARCH_TOO_SHORT(ErrorType.BAD_REQUEST, 400, "2자 이상 입력해 주세요."),
 	// E-63
 	SEARCH_TOO_LONG(ErrorType.BAD_REQUEST, 400, "검색어는 50자까지 쓸 수 있어요."),
-	// EX-AD01-02: 잔디 인정 규칙 공지는 서버가 삭제를 거부
-	SYSTEM_NOTICE_UNDELETABLE(ErrorType.FORBIDDEN, 403, "이 공지는 판정 기준 안내라 삭제할 수 없어요."),
+	// EX-AD01-02: 고정 공지는 서버가 삭제를 거부
+	SYSTEM_NOTICE_UNDELETABLE(ErrorType.FORBIDDEN, 403, "고정 공지는 삭제할 수 없어요."),
 	// E-47
 	EXEMPTION_REQUEST_DUPLICATE(ErrorType.BAD_REQUEST, 409, "이미 요청한 주간이에요."),
 	// E-48

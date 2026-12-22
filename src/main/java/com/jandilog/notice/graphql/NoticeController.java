@@ -9,6 +9,7 @@ import org.springframework.stereotype.Controller;
 
 import com.jandilog.common.pagination.CursorPage;
 import com.jandilog.common.security.AuthenticatedMember;
+import com.jandilog.notice.domain.SystemNoticeKey;
 import com.jandilog.notice.dto.NoticeInput;
 import com.jandilog.notice.dto.NoticeResponse;
 import com.jandilog.notice.service.NoticeService;
@@ -33,6 +34,12 @@ public class NoticeController {
 	@PreAuthorize("hasRole('MEMBER')")
 	public NoticeResponse notice(@Argument String id) {
 		return noticeService.get(id);
+	}
+
+	@QueryMapping
+	@PreAuthorize("hasRole('MEMBER')")
+	public NoticeResponse systemNotice(@Argument SystemNoticeKey key) {
+		return noticeService.getSystem(key);
 	}
 
 	@MutationMapping
