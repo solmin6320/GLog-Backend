@@ -47,7 +47,7 @@ import com.jandilog.member.domain.Member;
 import com.jandilog.member.repository.MemberRepository;
 
 // 내 주간 활동 조회 (CM-01 이번 주 진행, AC-01): 주차 검증, 저장된 판정값과 실시간 계산의 선택,
-// 인증일·예상 통과 계산, 배너 우선순위 (E-39 → E-32 → E-36 → E-46)
+// 인증일·예상 통과 계산, 배너 우선순위 (이용 정지 주 → E-39 → E-32 → E-36 → E-46)
 class WeeklyActivityServiceTest {
 
 	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
@@ -372,6 +372,40 @@ class WeeklyActivityServiceTest {
 		when(sourceRepository.isExemptionPeriod(THIS_WEEK)).thenReturn(true);
 
 		assertThat(service.weeklyActivity(MEMBER_ID, null).banner()).isEqualTo(ActivityBanner.CONTRIBUTIONS_HIDDEN);
+	}
+
+	@Test
+	void 이번_주에_이용_정지가_있었으면_다른_배너보다_앞서고_예상_통과는_그대로_계산한다() {
+		when(sourceRepository.wasSuspendedDuringWeek(MEMBER_ID, THIS_WEEK)).thenReturn(true);
+		ReflectionTestUtils.setField(member, "firstTeamJoinedAt", LocalDateTime.of(2026, 10, 13, 10, 0));
+		when(sourceRepository.isExemptionPeriod(THIS_WEEK)).thenReturn(true);
+		records(Map.of(THIS_WEEK, 1));
+
+		// 잔디를 못 불러온 상태
+		WeeklyActivityResponse notLoaded = service.weeklyActivity(MEMBER_ID, null);
+		assertThat(notLoaded.banner()).isEqualTo(ActivityBanner.SUSPENDED_WEEK);
+		assertThat(notLoaded.passExpected()).isNull();
+
+		// 기여 비공개로 보이는 상태
+		cache(snapshot(Map.of()));
+		WeeklyActivityResponse hidden = service.weeklyActivity(MEMBER_ID, null);
+		assertThat(hidden.banner()).isEqualTo(ActivityBanner.SUSPENDED_WEEK);
+		assertThat(hidden.passExpected()).isFalse();
+
+		// 통과 조건을 채운 상태
+		cache(snapshot(Map.of(THIS_WEEK, 1, THIS_WEEK.plusDays(1), 1, THIS_WEEK.plusDays(2), 1)));
+		WeeklyActivityResponse met = service.weeklyActivity(MEMBER_ID, null);
+		assertThat(met.banner()).isEqualTo(ActivityBanner.SUSPENDED_WEEK);
+		assertThat(met.passExpected()).isTrue();
+	}
+
+	@Test
+	void 지난_주에만_이용_정지였으면_이번_주_배너가_아니고_지난_주_조회에도_배너가_없다() {
+		cache(snapshot(Map.of(THIS_WEEK, 1)));
+		when(sourceRepository.wasSuspendedDuringWeek(MEMBER_ID, LAST_WEEK)).thenReturn(true);
+
+		assertThat(service.weeklyActivity(MEMBER_ID, null).banner()).isNull();
+		assertThat(service.weeklyActivity(MEMBER_ID, "2026-10-05").banner()).isNull();
 	}
 
 	@Test
