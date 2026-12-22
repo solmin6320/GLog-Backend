@@ -267,7 +267,7 @@ class NoticeIntegrationTest extends NoticeIntegrationSupport {
 		GraphQlResponse response = delete(admin, Long.toString(systemId));
 
 		assertError(response, ErrorCode.SYSTEM_NOTICE_UNDELETABLE.name());
-		assertThat(response.errorMessage()).isEqualTo("이 공지는 판정 기준 안내라 삭제할 수 없어요.");
+		assertThat(response.errorMessage()).isEqualTo("고정 공지는 삭제할 수 없어요.");
 		assertThat(response.errorClassification()).isEqualTo("FORBIDDEN");
 		JsonNode notice = ok(get(member, Long.toString(systemId))).data().path("notice");
 		assertThat(notice.path("isSystem").asBoolean()).isTrue();

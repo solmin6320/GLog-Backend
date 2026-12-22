@@ -288,7 +288,7 @@ class NoticeServiceTest {
 
 	@Test
 	void 시스템_공지_삭제_거부_문구는_판정_기준_안내다() {
-		assertThat(ErrorCode.SYSTEM_NOTICE_UNDELETABLE.message()).isEqualTo("이 공지는 판정 기준 안내라 삭제할 수 없어요.");
+		assertThat(ErrorCode.SYSTEM_NOTICE_UNDELETABLE.message()).isEqualTo("고정 공지는 삭제할 수 없어요.");
 		assertThat(ErrorCode.SYSTEM_NOTICE_UNDELETABLE.httpStatus()).isEqualTo(403);
 	}
 
