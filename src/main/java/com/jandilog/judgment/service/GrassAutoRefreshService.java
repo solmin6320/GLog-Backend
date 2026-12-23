@@ -5,6 +5,7 @@ import static com.jandilog.common.time.TimeZones.KST;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
@@ -35,7 +36,8 @@ import jakarta.annotation.PreDestroy;
 // 잔디 자동 갱신 (2026-12-12 사용자 결정, 잔디 최신화). 화면이 읽은 grass: 캐시가 1시간보다 오래됐으면
 // 뒤에서 판정용 구간을 다시 받아 덮어쓰고 전체 이력 캐시는 그 구간 날짜만 바꾼다. 화면 응답은 기다리지 않는다.
 // 같은 회원 중복·실패 뒤 10분·대기열 200개·서버 전체 시간당 GitHub 호출 상한을 메모리로 센다(서버 한 대).
-// 본인이 자기 화면을 볼 때는 10분이 기준이고, 남은 상한이 적으면 1시간으로 돌아간다 (2026-12-22 사용자 결정)
+// 본인 것은 2분이 기준이고 남은 상한이 40%보다 적으면 10분, 20%보다 적으면 1시간이다. 캐시에 오늘이 없으면 바로 맡긴다
+// (2026-12-23 사용자 결정). 다른 화면에서 온 요청은 GrassRequestRefreshService가 맡긴다
 // 시간당 상한은 [새로고침]과 함께 쓴다(보안 검토 L3). 월요일 00:00~판정 시각 + 40분에는 맡기지 않는다(GrassMondayFreeze)
 @Service
 public class GrassAutoRefreshService {
@@ -43,9 +45,13 @@ public class GrassAutoRefreshService {
 	private static final Logger log = LoggerFactory.getLogger(GrassAutoRefreshService.class);
 
 	static final Duration STALE_AFTER = Duration.ofHours(1);
-	// 본인이 자기 잔디를 볼 때의 기준
-	static final Duration OWN_STALE_AFTER = Duration.ofMinutes(10);
-	// 남은 시간당 상한이 이 비율(%)보다 적으면 본인도 1시간 기준을 쓴다. [새로고침] 몫을 남긴다
+	// 본인 잔디의 기준
+	static final Duration OWN_STALE_AFTER = Duration.ofMinutes(2);
+	// 2분마다 오는 화면 요청이 "2분 초과"에 몇 초 모자라 한 번씩 건너뛰지 않게 요청 확인에서만 빼는 여유
+	static final Duration PING_SLACK = Duration.ofSeconds(20);
+	// 남은 시간당 상한이 이 비율(%)보다 적으면 본인도 10분, 더 적으면 1시간 기준을 쓴다. [새로고침] 몫을 남긴다
+	static final int OWN_SLOW_REMAINING_PERCENT = 40;
+	static final Duration OWN_SLOW_STALE_AFTER = Duration.ofMinutes(10);
 	static final int OWN_MIN_REMAINING_PERCENT = 20;
 	static final Duration FAILURE_COOLDOWN = Duration.ofMinutes(10);
 	static final int THREADS = 2;
@@ -71,7 +77,7 @@ public class GrassAutoRefreshService {
 	public GrassAutoRefreshService(MemberRepository memberRepository, GrassCacheService grassCacheService,
 			GrassHistoryCacheService historyCacheService, GrassFetchFailures fetchFailures,
 			GrassMondayFreeze mondayFreeze, Clock clock,
-			@Value("${jandilog.grass.auto-refresh-hourly-limit:1500}") int hourlyLimit) {
+			@Value("${jandilog.grass.auto-refresh-hourly-limit:3000}") int hourlyLimit) {
 		this(memberRepository, grassCacheService, historyCacheService, fetchFailures, mondayFreeze, clock, hourlyLimit,
 				newExecutor());
 	}
@@ -109,19 +115,43 @@ public class GrassAutoRefreshService {
 
 	// 화면이 읽은 grass: 캐시의 갱신 시각. 없으면(캐시 없음)·월요일 판정 전이면 맡기지 않는다. 맡겼으면 true
 	public boolean offer(long memberId, LocalDateTime fetchedAt) {
-		return submit(memberId, fetchedAt, STALE_AFTER, false);
+		return fetchedAt != null && isStale(fetchedAt, STALE_AFTER) && submit(memberId, fetchedAt, false);
 	}
 
 	// 본인이 자기 화면에서 읽은 grass: 캐시. 응답에 낼 "갱신 중"이면 true: 지금 맡겼거나, 대기·진행 중이거나,
 	// 캐시를 읽은 뒤 갱신이 끝나 읽은 값이 옛 값이다
 	public boolean offerOwn(long memberId, Optional<GrassSnapshot> latest) {
+		return offerOwn(memberId, latest, Duration.ZERO);
+	}
+
+	// 본인이 보낸 아무 요청에서나 읽은 grass: 캐시. 2분 기준에서만 PING_SLACK만큼 일찍 맡긴다
+	boolean offerOwnOnRequest(long memberId, Optional<GrassSnapshot> latest) {
+		return offerOwn(memberId, latest, PING_SLACK);
+	}
+
+	private boolean offerOwn(long memberId, Optional<GrassSnapshot> latest, Duration slack) {
 		if (isPending(memberId)) {
 			return true;
 		}
-		return latest
-				.map(snapshot -> submit(memberId, snapshot.fetchedAt(),
-						isBudgetLow() ? STALE_AFTER : OWN_STALE_AFTER, true))
+		return latest.filter(snapshot -> lacksToday(snapshot) || isStale(snapshot.fetchedAt(), ownStaleAfter(slack)))
+				.map(snapshot -> submit(memberId, snapshot.fetchedAt(), true))
 				.orElse(false);
+	}
+
+	// 자정(KST)이 지나 오늘 날짜가 없는 캐시. 갱신이 성공하면 to가 오늘이 되고, 실패하면 10분 쉬므로 되풀이하지 않는다
+	private boolean lacksToday(GrassSnapshot snapshot) {
+		return snapshot.to().isBefore(LocalDate.now(clock.withZone(KST)));
+	}
+
+	// 이번 시간 창에 남은 호출 비율로 정한 본인 기준
+	private Duration ownStaleAfter(Duration slack) {
+		if (isRemainingBelow(OWN_MIN_REMAINING_PERCENT)) {
+			return STALE_AFTER;
+		}
+		if (isRemainingBelow(OWN_SLOW_REMAINING_PERCENT)) {
+			return OWN_SLOW_STALE_AFTER;
+		}
+		return OWN_STALE_AFTER.minus(slack);
 	}
 
 	// 그 회원의 자동 갱신이 대기·진행 중인가
@@ -129,9 +159,8 @@ public class GrassAutoRefreshService {
 		return pending.contains(memberId);
 	}
 
-	private boolean submit(long memberId, LocalDateTime fetchedAt, Duration staleAfter, boolean own) {
-		if (fetchedAt == null || !isStale(fetchedAt, staleAfter) || inFailureCooldown(memberId)
-				|| mondayFreeze.active()) {
+	private boolean submit(long memberId, LocalDateTime fetchedAt, boolean own) {
+		if (inFailureCooldown(memberId) || mondayFreeze.active()) {
 			return false;
 		}
 		if (!pending.add(memberId)) {
@@ -168,12 +197,12 @@ public class GrassAutoRefreshService {
 				.isPresent();
 	}
 
-	// 이번 시간 창에 남은 호출이 상한의 20%보다 적은가
-	private boolean isBudgetLow() {
+	// 이번 시간 창에 남은 호출이 상한의 percent%보다 적은가
+	private boolean isRemainingBelow(int percent) {
 		Instant hour = clock.instant().truncatedTo(ChronoUnit.HOURS);
 		synchronized (windowLock) {
 			int used = hour.equals(windowStart) ? windowCalls : 0;
-			return (hourlyLimit - used) * 100L < (long) hourlyLimit * OWN_MIN_REMAINING_PERCENT;
+			return (hourlyLimit - used) * 100L < (long) hourlyLimit * percent;
 		}
 	}
 

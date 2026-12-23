@@ -72,7 +72,7 @@ public class WeeklyActivityService {
 		this.clock = clock;
 	}
 
-	// 본인이 자기 주간 활동을 볼 때. 자동 갱신 기준이 10분이고 갱신 중 표시를 낸다 (2026-12-22 사용자 결정)
+	// 본인이 자기 주간 활동을 볼 때. 본인 자동 갱신 기준을 쓰고 갱신 중 표시를 낸다 (2026-12-22 사용자 결정)
 	@Transactional(readOnly = true)
 	public WeeklyActivityResponse myWeeklyActivity(long memberId, String weekStartText) {
 		return activity(memberId, weekStartText, true);
@@ -153,7 +153,7 @@ public class WeeklyActivityService {
 				week.judgment() == null ? null : WeekJudgmentResponse.from(week.judgment()), refreshing);
 	}
 
-	// 읽은 2주 캐시가 오래됐으면(본인 10분, 그 밖 1시간) 뒤에서 갱신을 맡긴다. 응답은 지금 캐시다.
+	// 읽은 2주 캐시가 오래됐으면(본인 2분, 그 밖 1시간) 뒤에서 갱신을 맡긴다. 응답은 지금 캐시다.
 	// 본인이 볼 때만 갱신 중 여부를 돌려준다
 	private boolean offerRefresh(Week week, Optional<GrassSnapshot> latest) {
 		if (week.mine()) {
