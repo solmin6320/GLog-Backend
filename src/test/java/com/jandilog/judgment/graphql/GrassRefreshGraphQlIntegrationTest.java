@@ -14,15 +14,19 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.TestPropertySource;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.jandilog.judgment.domain.HoldReason;
+import com.jandilog.judgment.service.GrassAutoRefreshService;
 import com.jandilog.judgment.service.GrassCacheService;
 import com.jandilog.judgment.service.GrassHistoryCacheService;
 import com.jandilog.judgment.service.GrassManualRefreshService;
+import com.jandilog.judgment.service.GrassRequestRefreshService;
 import com.jandilog.testsupport.admin.AdminIntegrationTest;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
+import com.jandilog.testsupport.judgment.GrassRefreshAwait;
 
 // 잔디 [새로고침] refreshMyGrass (2026-12-12 사용자 결정): 로그인한 ACTIVE 회원만, 응답 형식, 10분 간격과 오류 extensions.
 // 새로고침도 자동 갱신과 같은 시간당 예산을 써서(보안 검토 L3) 이 테스트만 상한을 연다(공통 테스트 설정은 0)
@@ -34,6 +38,11 @@ class GrassRefreshGraphQlIntegrationTest extends AdminIntegrationTest {
 	private static final LocalDateTime NOW = LocalDateTime.of(2026, 10, 14, 12, 0);
 	private static final String REFRESH = "mutation { refreshMyGrass { fetchedAt nextAvailableAt } }";
 
+	@Autowired
+	private GrassRequestRefreshService requestRefreshService;
+	@Autowired
+	private GrassAutoRefreshService autoRefreshService;
+
 	private final List<Long> touched = new ArrayList<>();
 
 	@BeforeEach
@@ -43,6 +52,7 @@ class GrassRefreshGraphQlIntegrationTest extends AdminIntegrationTest {
 
 	@AfterEach
 	void removeKeys() {
+		touched.forEach(this::awaitIdle);
 		LocalDate today = NOW.toLocalDate();
 		touched.forEach(id -> redis.delete(List.of(GrassCacheService.key(id, today),
 				GrassCacheService.key(id, today.minusDays(1)), GrassHistoryCacheService.key(id),
@@ -56,8 +66,15 @@ class GrassRefreshGraphQlIntegrationTest extends AdminIntegrationTest {
 		return id;
 	}
 
+	// 응답 뒤에 도는 잔디 확인까지 끝난 다음 돌아온다
 	private GraphQlResponse refresh(long memberId) {
-		return asMember(memberId, REFRESH, Map.of());
+		GraphQlResponse response = asMember(memberId, REFRESH, Map.of());
+		awaitIdle(memberId);
+		return response;
+	}
+
+	private void awaitIdle(long memberId) {
+		GrassRefreshAwait.awaitIdle(requestRefreshService, autoRefreshService, memberId);
 	}
 
 	@Test
