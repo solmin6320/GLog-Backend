@@ -25,7 +25,7 @@ import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.jandilog.judgment.dto.GrassSnapshot;
 import com.jandilog.testsupport.judgment.JudgmentIntegrationTest;
 

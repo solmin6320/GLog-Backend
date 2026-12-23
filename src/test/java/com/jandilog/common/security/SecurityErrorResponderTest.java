@@ -14,8 +14,8 @@ import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 // 필터 단계 인증·권한 오류를 GraphQL 오류 모양 JSON으로 내린다. 토큰 오류 사유는 알리지 않는다 (E-03)
 class SecurityErrorResponderTest {
@@ -44,9 +44,9 @@ class SecurityErrorResponderTest {
 		assertThat(response.getHeader("WWW-Authenticate")).isEqualTo("Bearer");
 		assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
 		JsonNode error = firstError(response);
-		assertThat(error.path("message").asText()).isEqualTo("로그인이 만료됐어요. 다시 로그인해 주세요.");
-		assertThat(error.path("extensions").path("code").asText()).isEqualTo("UNAUTHENTICATED");
-		assertThat(error.path("extensions").path("classification").asText()).isEqualTo("UNAUTHORIZED");
+		assertThat(error.path("message").asString()).isEqualTo("로그인이 만료됐어요. 다시 로그인해 주세요.");
+		assertThat(error.path("extensions").path("code").asString()).isEqualTo("UNAUTHENTICATED");
+		assertThat(error.path("extensions").path("classification").asString()).isEqualTo("UNAUTHORIZED");
 	}
 
 	@Test
@@ -70,8 +70,8 @@ class SecurityErrorResponderTest {
 
 		assertThat(response.getStatus()).isEqualTo(403);
 		JsonNode error = firstError(response);
-		assertThat(error.path("extensions").path("code").asText()).isEqualTo("FORBIDDEN");
-		assertThat(error.path("message").asText()).isEqualTo("이 페이지에 들어올 권한이 없어요.");
+		assertThat(error.path("extensions").path("code").asString()).isEqualTo("FORBIDDEN");
+		assertThat(error.path("message").asString()).isEqualTo("이 페이지에 들어올 권한이 없어요.");
 	}
 
 	@Test
@@ -82,7 +82,7 @@ class SecurityErrorResponderTest {
 
 		assertThat(response.getStatus()).isEqualTo(401);
 		assertThat(response.getHeader("WWW-Authenticate")).isEqualTo("Bearer");
-		assertThat(firstError(response).path("extensions").path("code").asText()).isEqualTo("UNAUTHENTICATED");
+		assertThat(firstError(response).path("extensions").path("code").asString()).isEqualTo("UNAUTHENTICATED");
 	}
 
 }

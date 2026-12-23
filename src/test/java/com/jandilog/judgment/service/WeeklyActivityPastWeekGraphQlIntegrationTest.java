@@ -14,8 +14,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.judgment.domain.JudgmentWeek;
 import com.jandilog.testsupport.admin.AdminIntegrationTest;
 
@@ -56,7 +56,7 @@ class WeeklyActivityPastWeekGraphQlIntegrationTest extends AdminIntegrationTest 
 			redis.opsForValue().set(GrassCacheService.key(memberId, today()), objectMapper.writeValueAsString(entry),
 					Duration.ofHours(1));
 		}
-		catch (JsonProcessingException e) {
+		catch (JacksonException e) {
 			throw new IllegalStateException("잔디 캐시 JSON 변환 실패", e);
 		}
 	}

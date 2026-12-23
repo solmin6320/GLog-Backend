@@ -32,9 +32,8 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.jandilog.judgment.domain.HoldReason;
 import com.jandilog.judgment.dto.GrassDay;
 import com.jandilog.judgment.dto.GrassSnapshot;
@@ -55,7 +54,7 @@ class GrassAutoRefreshServiceTest {
 	private final Map<String, String> store = new ConcurrentHashMap<>();
 	private final MutableClock clock = new MutableClock();
 	private final FakeGrassClient fakeGrass = new FakeGrassClient();
-	private final ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
+	private final ObjectMapper objectMapper = new ObjectMapper();
 	private final List<ExecutorService> executors = new ArrayList<>();
 	private StringRedisTemplate redis;
 	private MemberRepository memberRepository;
@@ -388,7 +387,7 @@ class GrassAutoRefreshServiceTest {
 			store.put(GrassCacheService.key(MEMBER_ID, TODAY), new GrassSnapshotJson(objectMapper)
 					.write(new GrassSnapshot(MEMBER_ID, from, TODAY, fetchedAt, days)));
 		}
-		catch (JsonProcessingException e) {
+		catch (JacksonException e) {
 			throw new IllegalStateException(e);
 		}
 	}

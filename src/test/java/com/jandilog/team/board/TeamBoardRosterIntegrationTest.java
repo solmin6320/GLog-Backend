@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.post.domain.PostType;
 import com.jandilog.team.dto.UpdateTeamInput;
@@ -57,12 +57,12 @@ class TeamBoardRosterIntegrationTest extends TeamBoardTestBase {
 		assertThat(memberIdsOf(board)).containsExactly(solo);
 		JsonNode row = rowOf(board, solo);
 		assertThat(row.path("isMe").asBoolean()).isTrue();
-		assertThat(row.path("status").asText()).isEqualTo("NOT_YET");
+		assertThat(row.path("status").asString()).isEqualTo("NOT_YET");
 		assertThat(row.path("recordCount").asInt()).isZero();
 		assertThat(row.path("warningCount").asInt()).isZero();
 		assertThat(row.path("days")).hasSize(7);
-		assertThat(row.path("days").get(0).path("date").asText()).isEqualTo("2026-12-07");
-		assertThat(row.path("days").get(6).path("date").asText()).isEqualTo("2026-12-13");
+		assertThat(row.path("days").get(0).path("date").asString()).isEqualTo("2026-12-07");
+		assertThat(row.path("days").get(6).path("date").asString()).isEqualTo("2026-12-13");
 		assertThat(board.path("recentPosts")).isEmpty();
 		// 잔디 캐시가 없으면 인증일을 알 수 없고 배너 대상이다
 		assertThat(row.path("verifiedDays").isNull()).isTrue();
@@ -74,7 +74,7 @@ class TeamBoardRosterIntegrationTest extends TeamBoardTestBase {
 		JsonNode loaded = board(solo, soloTeam.id());
 		assertThat(rowOf(loaded, solo).path("verifiedDays").asInt()).isZero();
 		assertThat(loaded.path("grassNotLoaded").asBoolean()).isFalse();
-		assertThat(loaded.path("grassFetchedAt").asText()).isEqualTo("2026-12-09T06:00:00");
+		assertThat(loaded.path("grassFetchedAt").asString()).isEqualTo("2026-12-09T06:00:00");
 	}
 
 	@Test
@@ -129,7 +129,7 @@ class TeamBoardRosterIntegrationTest extends TeamBoardTestBase {
 		assertThat(rowOf(oldLeaderView, leader).path("isMe").asBoolean()).isTrue();
 		// 위임은 이 팀 경고 수나 상태를 바꾸지 않는다
 		assertThat(rowOf(newLeaderView, leader).path("warningCount").asInt()).isEqualTo(1);
-		assertThat(rowOf(newLeaderView, leader).path("status").asText()).isEqualTo("NOT_YET");
+		assertThat(rowOf(newLeaderView, leader).path("status").asString()).isEqualTo("NOT_YET");
 	}
 
 	@Test

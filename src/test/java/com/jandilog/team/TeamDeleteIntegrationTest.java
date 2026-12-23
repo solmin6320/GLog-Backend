@@ -176,7 +176,7 @@ class TeamDeleteIntegrationTest extends TeamIntegrationTest {
 		String postId = newPost(leader, team);
 		GraphQlResponse before = gql(leader, POST, Map.of("id", postId));
 		assertGraphQlOk(before);
-		assertThat(before.data().path("post").path("teamName").asText()).isEqualTo("이름이 사라질 팀");
+		assertThat(before.data().path("post").path("teamName").asString()).isEqualTo("이름이 사라질 팀");
 
 		leaveService.delete(leader, team.id());
 

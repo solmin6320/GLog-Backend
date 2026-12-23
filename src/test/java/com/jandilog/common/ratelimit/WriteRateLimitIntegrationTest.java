@@ -16,7 +16,7 @@ import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.test.context.TestPropertySource;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.chat.domain.ChatMessage;
 import com.jandilog.chat.support.ChatIntegrationTest;
 import com.jandilog.common.exception.ErrorCode;
@@ -110,7 +110,7 @@ class WriteRateLimitIntegrationTest extends ChatIntegrationTest {
 
 	@Test
 	void 채팅은_답글을_포함해_30번째까지_보내고_31번째는_막는다() {
-		String root = sendGql(leader, "첫 메시지", null).data().path("sendChatMessage").path("id").asText();
+		String root = sendGql(leader, "첫 메시지", null).data().path("sendChatMessage").path("id").asString();
 		for (int i = 2; i <= 20; i++) {
 			assertGraphQlOk(sendGql(leader, "메시지 " + i, null));
 		}

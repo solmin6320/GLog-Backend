@@ -94,7 +94,7 @@ class ApprovalRemovalSchemaIntegrationTest extends AuthIntegrationTest {
 				Map.of("id", Long.toString(target)));
 
 		assertThat(response.hasErrors()).as(response.rawBody()).isFalse();
-		assertThat(response.data().path("promoteMemberToAdmin").path("status").asText()).isEqualTo("ACTIVE");
+		assertThat(response.data().path("promoteMemberToAdmin").path("status").asString()).isEqualTo("ACTIVE");
 		assertThat(members.find(target).orElseThrow().role()).isEqualTo(MemberRole.ADMIN);
 	}
 

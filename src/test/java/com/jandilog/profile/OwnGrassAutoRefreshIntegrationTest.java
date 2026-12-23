@@ -17,8 +17,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.TestPropertySource;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.judgment.domain.HoldReason;
 import com.jandilog.judgment.service.GrassAutoRefreshService;
 import com.jandilog.judgment.service.GrassCacheService;
@@ -74,7 +74,7 @@ class OwnGrassAutoRefreshIntegrationTest extends AdminIntegrationTest {
 					from.toString(), "to", TODAY.toString(), "fetchedAt", fetchedAt.toString(), "days", days)),
 					Duration.ofHours(1));
 		}
-		catch (JsonProcessingException e) {
+		catch (JacksonException e) {
 			throw new IllegalStateException("잔디 캐시 JSON 변환 실패", e);
 		}
 	}
@@ -102,11 +102,11 @@ class OwnGrassAutoRefreshIntegrationTest extends AdminIntegrationTest {
 
 		JsonNode again = screen(me, me);
 		String now = "2045-03-08T12:00:00";
-		assertThat(again.path("profile").path("grass").path("fetchedAt").asText()).isEqualTo(now);
+		assertThat(again.path("profile").path("grass").path("fetchedAt").asString()).isEqualTo(now);
 		assertThat(again.path("profile").path("grassRefreshing").asBoolean(true)).isFalse();
-		assertThat(again.path("memberActivityLog").path("grassFetchedAt").asText()).isEqualTo(now);
+		assertThat(again.path("memberActivityLog").path("grassFetchedAt").asString()).isEqualTo(now);
 		assertThat(again.path("memberActivityLog").path("grassRefreshing").asBoolean(true)).isFalse();
-		assertThat(again.path("myWeeklyActivity").path("grassFetchedAt").asText()).startsWith("2045-03-08T12:00");
+		assertThat(again.path("myWeeklyActivity").path("grassFetchedAt").asString()).startsWith("2045-03-08T12:00");
 		assertThat(again.path("myWeeklyActivity").path("grassRefreshing").asBoolean(true)).isFalse();
 		assertThat(grassClient.calls()).isEqualTo(1);
 	}
@@ -121,7 +121,7 @@ class OwnGrassAutoRefreshIntegrationTest extends AdminIntegrationTest {
 		awaitRefresh(me);
 
 		JsonNode again = screen(me, me);
-		assertThat(again.path("profile").path("grass").path("fetchedAt").asText()).isEqualTo("2045-03-08T11:49:00");
+		assertThat(again.path("profile").path("grass").path("fetchedAt").asString()).isEqualTo("2045-03-08T11:49:00");
 		assertThat(again.path("profile").path("grassRefreshing").asBoolean(true)).isFalse();
 		assertThat(again.path("memberActivityLog").path("grassRefreshing").asBoolean(true)).isFalse();
 		assertThat(grassClient.calls()).isEqualTo(1);
@@ -159,7 +159,7 @@ class OwnGrassAutoRefreshIntegrationTest extends AdminIntegrationTest {
 		awaitRefresh(me);
 
 		JsonNode profile = screen(me, me).path("profile");
-		assertThat(profile.path("grass").path("fetchedAt").asText()).isEqualTo("2045-03-08T12:00:00");
+		assertThat(profile.path("grass").path("fetchedAt").asString()).isEqualTo("2045-03-08T12:00:00");
 		assertThat(profile.path("grassRefreshing").asBoolean(true)).isFalse();
 		assertThat(grassClient.calls()).isEqualTo(1);
 	}

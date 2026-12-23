@@ -14,7 +14,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.judgment.domain.HoldReason;
 import com.jandilog.judgment.domain.JudgmentWeek;
 import com.jandilog.judgment.service.GrassCacheService;
@@ -77,9 +77,9 @@ class GrassViewFillIntegrationTest extends AdminIntegrationTest {
 		JsonNode again = dataOf(profile(me, me)).path("profile").path("grass");
 
 		assertThat(grassClient.calls()).isEqualTo(1);
-		assertThat(grass.path("from").asText()).isEqualTo(GrassCacheService.defaultFrom(today()).toString());
-		assertThat(grass.path("to").asText()).isEqualTo(today().toString());
-		assertThat(grass.path("fetchedAt").asText()).isNotBlank();
+		assertThat(grass.path("from").asString()).isEqualTo(GrassCacheService.defaultFrom(today()).toString());
+		assertThat(grass.path("to").asString()).isEqualTo(today().toString());
+		assertThat(grass.path("fetchedAt").asString()).isNotBlank();
 		assertThat(again).isEqualTo(grass);
 	}
 
@@ -110,7 +110,7 @@ class GrassViewFillIntegrationTest extends AdminIntegrationTest {
 		assertThat(first.data().path("profile").path("grass").isNull()).isTrue();
 		assertThat(second.data().path("profile").path("grass").isNull()).isTrue();
 		assertThat(week.path("grassAvailable").asBoolean()).isFalse();
-		assertThat(week.path("banner").asText()).isEqualTo("GRASS_NOT_LOADED");
+		assertThat(week.path("banner").asString()).isEqualTo("GRASS_NOT_LOADED");
 		assertThat(grassClient.calls()).isEqualTo(1);
 	}
 
@@ -124,7 +124,7 @@ class GrassViewFillIntegrationTest extends AdminIntegrationTest {
 
 		assertThat(grassClient.calls()).isEqualTo(1);
 		assertThat(first.path("grassAvailable").asBoolean()).isTrue();
-		assertThat(first.path("grassFetchedAt").asText()).isNotBlank();
+		assertThat(first.path("grassFetchedAt").asString()).isNotBlank();
 		// 가짜 클라이언트는 매일 기여 1을 준다. 이번 주 지난 날은 모두 인증일이다
 		long elapsedDays = JudgmentWeek.mondayOf(today()).datesUntil(today().plusDays(1)).count();
 		assertThat(first.path("verifiedDays").asInt()).isEqualTo((int) elapsedDays);

@@ -270,7 +270,7 @@ class PostSearchIntegrationTest extends BoardIntegrationTest {
 		GraphQlResponse response = searchResponse(TS, "\"" + word("quoted") + "\"");
 
 		assertThat(response.hasErrors()).isFalse();
-		assertThat(response.data().path("posts").path("items").get(0).path("id").asText()).isEqualTo(id);
+		assertThat(response.data().path("posts").path("items").get(0).path("id").asString()).isEqualTo(id);
 	}
 
 	@Test
@@ -289,7 +289,7 @@ class PostSearchIntegrationTest extends BoardIntegrationTest {
 		assertThat(response.hasErrors()).isFalse();
 		assertThat(response.data().path("posts").path("items").size()).isLessThanOrEqualTo(1);
 		if (response.data().path("posts").path("items").size() == 1) {
-			assertThat(response.data().path("posts").path("items").get(0).path("id").asText()).isEqualTo(id);
+			assertThat(response.data().path("posts").path("items").get(0).path("id").asString()).isEqualTo(id);
 		}
 	}
 

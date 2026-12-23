@@ -6,7 +6,7 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.team.dto.SentInvitationResponse;
 import com.jandilog.team.support.TeamIntegrationTest;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
@@ -106,19 +106,19 @@ class TeamInvitationSenderIntegrationTest extends TeamIntegrationTest {
 
 		GraphQlResponse invited = gql(admin, INVITE, Map.of("id", Long.toString(team.id()), "login", loginOf(invitee)));
 		assertGraphQlOk(invited);
-		assertThat(invited.data().path("inviteToTeam").path("invitedBy").path("id").asText())
+		assertThat(invited.data().path("inviteToTeam").path("invitedBy").path("id").asString())
 				.isEqualTo(Long.toString(admin));
 
 		GraphQlResponse received = gql(invitee, RECEIVED);
 		assertGraphQlOk(received);
 		JsonNode item = received.data().path("receivedTeamInvitations").path("items").get(0);
-		assertThat(item.path("inviter").path("id").asText()).isEqualTo(Long.toString(leader));
-		assertThat(item.path("invitedBy").path("id").asText()).isEqualTo(Long.toString(admin));
-		assertThat(item.path("invitedBy").path("githubLogin").asText()).isEqualTo(loginOf(admin));
+		assertThat(item.path("inviter").path("id").asString()).isEqualTo(Long.toString(leader));
+		assertThat(item.path("invitedBy").path("id").asString()).isEqualTo(Long.toString(admin));
+		assertThat(item.path("invitedBy").path("githubLogin").asString()).isEqualTo(loginOf(admin));
 
 		GraphQlResponse sent = gql(leader, SENT, Map.of("id", Long.toString(team.id())));
 		assertGraphQlOk(sent);
-		assertThat(sent.data().path("sentTeamInvitations").path("items").get(0).path("invitedBy").path("id").asText())
+		assertThat(sent.data().path("sentTeamInvitations").path("items").get(0).path("invitedBy").path("id").asString())
 				.isEqualTo(Long.toString(admin));
 	}
 

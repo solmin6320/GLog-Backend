@@ -56,7 +56,7 @@ class IntrospectionDisabledIntegrationTest extends AuthIntegrationTest {
 
 		assertThat(response.status()).isEqualTo(200);
 		assertThat(response.hasErrors()).isFalse();
-		assertThat(response.data().path("me").path("id").asText()).isEqualTo(Long.toString(memberId));
+		assertThat(response.data().path("me").path("id").asString()).isEqualTo(Long.toString(memberId));
 	}
 
 	@Test
@@ -64,7 +64,7 @@ class IntrospectionDisabledIntegrationTest extends AuthIntegrationTest {
 		GraphQlResponse response = graphQl.post(bearerFor(memberId), "{ __typename }");
 
 		assertThat(response.hasErrors()).isFalse();
-		assertThat(response.data().path("__typename").asText()).isEqualTo("Query");
+		assertThat(response.data().path("__typename").asString()).isEqualTo("Query");
 	}
 
 }

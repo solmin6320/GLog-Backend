@@ -12,7 +12,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
 import com.jandilog.testsupport.board.BoardIntegrationTest;
@@ -69,15 +69,15 @@ class CommentIntegrationTest extends BoardIntegrationTest {
 
 		JsonNode created = ok(comment(commenter, postId, "  저도 같은 문제 겪었어요  ")).data().path("createComment");
 
-		String id = created.path("id").asText();
+		String id = created.path("id").asString();
 		assertThat(id).matches("^[0-9a-f]{24}$");
-		assertThat(created.path("postId").asText()).isEqualTo(postId);
-		assertThat(created.path("authorId").asText()).isEqualTo(Long.toString(commenter));
-		assertThat(created.path("content").asText()).isEqualTo("저도 같은 문제 겪었어요");
-		assertThat(created.path("createdAt").asText()).isEqualTo("2026-10-01T12:00:00");
-		assertThat(created.path("updatedAt").asText()).isEqualTo("2026-10-01T12:00:00");
-		assertThat(created.path("author").path("id").asText()).isEqualTo(Long.toString(commenter));
-		assertThat(created.path("author").path("nickname").asText()).isNotBlank();
+		assertThat(created.path("postId").asString()).isEqualTo(postId);
+		assertThat(created.path("authorId").asString()).isEqualTo(Long.toString(commenter));
+		assertThat(created.path("content").asString()).isEqualTo("저도 같은 문제 겪었어요");
+		assertThat(created.path("createdAt").asString()).isEqualTo("2026-10-01T12:00:00");
+		assertThat(created.path("updatedAt").asString()).isEqualTo("2026-10-01T12:00:00");
+		assertThat(created.path("author").path("id").asString()).isEqualTo(Long.toString(commenter));
+		assertThat(created.path("author").path("nickname").asString()).isNotBlank();
 		assertThat(created.path("author").path("profileImageUrl").isNull()).isTrue();
 		Document doc = mongoComment(id);
 		assertThat(doc.getObjectId("postId").toHexString()).isEqualTo(postId);
@@ -93,15 +93,15 @@ class CommentIntegrationTest extends BoardIntegrationTest {
 
 		JsonNode read = detail(postId).path("comments").path("items").get(0);
 
-		assertThat(read.path("createdAt").asText()).isEqualTo(created.path("createdAt").asText());
-		assertThat(read.path("updatedAt").asText()).isEqualTo(created.path("updatedAt").asText());
+		assertThat(read.path("createdAt").asString()).isEqualTo(created.path("createdAt").asString());
+		assertThat(read.path("updatedAt").asString()).isEqualTo(created.path("updatedAt").asString());
 	}
 
 	@Test
 	void 글_작성자도_자기_글에_댓글을_쓸_수_있다() {
 		JsonNode created = ok(comment(postAuthor, postId, "답글이에요")).data().path("createComment");
 
-		assertThat(created.path("authorId").asText()).isEqualTo(Long.toString(postAuthor));
+		assertThat(created.path("authorId").asString()).isEqualTo(Long.toString(postAuthor));
 	}
 
 	@Test
@@ -116,7 +116,7 @@ class CommentIntegrationTest extends BoardIntegrationTest {
 
 	@Test
 	void 댓글은_500자까지_허용하고_501자부터_INVALID_INPUT이다() {
-		assertThat(ok(comment(commenter, postId, "가".repeat(500))).data().path("createComment").path("content").asText())
+		assertThat(ok(comment(commenter, postId, "가".repeat(500))).data().path("createComment").path("content").asString())
 				.hasSize(500);
 
 		GraphQlResponse response = comment(commenter, postId, "가".repeat(501));
@@ -187,8 +187,8 @@ class CommentIntegrationTest extends BoardIntegrationTest {
 		JsonNode post = detail(postId);
 
 		assertThat(post.path("commentCount").asInt()).isEqualTo(3);
-		assertThat(post.path("comments").path("items")).extracting(c -> c.path("id").asText()).containsExactly(first, second, third);
-		assertThat(post.path("comments").path("items")).extracting(c -> c.path("content").asText())
+		assertThat(post.path("comments").path("items")).extracting(c -> c.path("id").asString()).containsExactly(first, second, third);
+		assertThat(post.path("comments").path("items")).extracting(c -> c.path("content").asString())
 				.containsExactly("첫 댓글", "둘째 댓글", "셋째 댓글");
 	}
 
@@ -201,10 +201,10 @@ class CommentIntegrationTest extends BoardIntegrationTest {
 
 		JsonNode comments = detail(postId).path("comments").path("items");
 
-		assertThat(comments.get(0).path("author").path("id").asText()).isEqualTo(Long.toString(commenter));
-		assertThat(comments.get(1).path("author").path("id").asText()).isEqualTo(Long.toString(other));
-		assertThat(comments.get(0).path("author").path("nickname").asText())
-				.isNotEqualTo(comments.get(1).path("author").path("nickname").asText());
+		assertThat(comments.get(0).path("author").path("id").asString()).isEqualTo(Long.toString(commenter));
+		assertThat(comments.get(1).path("author").path("id").asString()).isEqualTo(Long.toString(other));
+		assertThat(comments.get(0).path("author").path("nickname").asString())
+				.isNotEqualTo(comments.get(1).path("author").path("nickname").asString());
 	}
 
 	@Test
@@ -226,7 +226,7 @@ class CommentIntegrationTest extends BoardIntegrationTest {
 		JsonNode post = detail(postId);
 
 		assertThat(post.path("commentCount").asInt()).isEqualTo(1);
-		assertThat(post.path("comments").path("items")).extracting(c -> c.path("id").asText()).containsExactly(keep);
+		assertThat(post.path("comments").path("items")).extracting(c -> c.path("id").asString()).containsExactly(keep);
 	}
 
 	@Test
@@ -272,14 +272,14 @@ class CommentIntegrationTest extends BoardIntegrationTest {
 
 		JsonNode updated = ok(edit(commenter, id, "  고친 댓글  ")).data().path("updateComment");
 
-		assertThat(updated.path("id").asText()).isEqualTo(id);
-		assertThat(updated.path("content").asText()).isEqualTo("고친 댓글");
-		assertThat(updated.path("createdAt").asText()).isEqualTo("2026-10-01T12:00:00");
-		assertThat(updated.path("updatedAt").asText()).isEqualTo("2026-10-01T13:00:00");
-		assertThat(updated.path("authorId").asText()).isEqualTo(Long.toString(commenter));
-		assertThat(updated.path("postId").asText()).isEqualTo(postId);
+		assertThat(updated.path("id").asString()).isEqualTo(id);
+		assertThat(updated.path("content").asString()).isEqualTo("고친 댓글");
+		assertThat(updated.path("createdAt").asString()).isEqualTo("2026-10-01T12:00:00");
+		assertThat(updated.path("updatedAt").asString()).isEqualTo("2026-10-01T13:00:00");
+		assertThat(updated.path("authorId").asString()).isEqualTo(Long.toString(commenter));
+		assertThat(updated.path("postId").asString()).isEqualTo(postId);
 		assertThat(mongoComment(id).getString("content")).isEqualTo("고친 댓글");
-		assertThat(detail(postId).path("comments").path("items").get(0).path("content").asText()).isEqualTo("고친 댓글");
+		assertThat(detail(postId).path("comments").path("items").get(0).path("content").asString()).isEqualTo("고친 댓글");
 	}
 
 	@Test
@@ -382,7 +382,7 @@ class CommentIntegrationTest extends BoardIntegrationTest {
 
 		ok(remove(commenter, gone));
 
-		assertThat(detail(postId).path("comments").path("items")).extracting(c -> c.path("id").asText()).containsExactly(keep);
+		assertThat(detail(postId).path("comments").path("items")).extracting(c -> c.path("id").asString()).containsExactly(keep);
 		assertThat(mongoComment(gone).get("deletedAt")).isNotNull();
 	}
 

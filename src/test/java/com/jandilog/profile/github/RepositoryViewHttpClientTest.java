@@ -23,8 +23,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.jandilog.common.config.GrassProperties;
 import com.jandilog.profile.github.RepositoryFetchException.Kind;
 import com.sun.net.httpserver.HttpServer;
@@ -93,7 +93,7 @@ class RepositoryViewHttpClientTest {
 		try {
 			return MAPPER.writeValueAsString(body);
 		}
-		catch (JsonProcessingException e) {
+		catch (JacksonException e) {
 			throw new IllegalStateException(e);
 		}
 	}

@@ -65,7 +65,7 @@ class LoginCodeBindingIntegrationTest extends AuthIntegrationTest {
 		GraphQlResponse response = exchange(login.code(), ATTACKER_VERIFIER);
 
 		assertThat(response.hasErrors()).isFalse();
-		assertThat(response.data().path("exchangeAuthCode").path("me").path("githubLogin").asText())
+		assertThat(response.data().path("exchangeAuthCode").path("me").path("githubLogin").asString())
 				.isEqualTo("binding-owner");
 	}
 

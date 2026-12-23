@@ -12,7 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
 import com.jandilog.testsupport.exemption.ExemptionIntegrationTest;
 import com.jandilog.warning.domain.WarningRecalcResult;
@@ -50,9 +50,9 @@ class ExemptionPeriodIntegrationTest extends ExemptionIntegrationTest {
 
 		JsonNode created = createPeriod(week, "  중간고사  ");
 
-		assertThat(created.path("weekStart").asText()).isEqualTo(week.toString());
-		assertThat(created.path("weekEnd").asText()).isEqualTo(week.plusDays(6).toString());
-		assertThat(created.path("reason").asText()).isEqualTo("중간고사");
+		assertThat(created.path("weekStart").asString()).isEqualTo(week.toString());
+		assertThat(created.path("weekEnd").asString()).isEqualTo(week.plusDays(6).toString());
+		assertThat(created.path("reason").asString()).isEqualTo("중간고사");
 		assertThat(created.path("updatedAt").isNull()).isTrue();
 		assertThat(periodCount(week)).isEqualTo(1);
 
@@ -99,18 +99,18 @@ class ExemptionPeriodIntegrationTest extends ExemptionIntegrationTest {
 		assertThat(again).isEqualTo(preview);
 		assertThat(snapshot(penaltyMember, revertMember, streakMember, holdMember)).isEqualTo(before);
 		assertThat(periodCount(week)).isZero();
-		assertThat(preview.path("weekStart").asText()).isEqualTo(week.toString());
+		assertThat(preview.path("weekStart").asString()).isEqualTo(week.toString());
 		assertThat(preview.path("retroactive").asBoolean()).isTrue();
 
 		JsonNode penalty = impactOf(preview, penaltyMember);
-		assertThat(penalty.path("currentStatus").asText()).isEqualTo("FAIL");
+		assertThat(penalty.path("currentStatus").asString()).isEqualTo("FAIL");
 		assertThat(penalty.path("impact").path("warningCountBefore").asInt()).isEqualTo(3);
 		assertThat(penalty.path("impact").path("warningCountAfter").asInt()).isEqualTo(2);
 		assertThat(penalty.path("impact").path("leavesPenalty").asBoolean()).isTrue();
 		assertThat(penalty.path("impact").path("entersPenalty").asBoolean()).isFalse();
 		assertThat(penalty.path("impact").path("recordOnly").asBoolean()).isFalse();
 		JsonNode revert = impactOf(preview, revertMember);
-		assertThat(revert.path("currentStatus").asText()).isEqualTo("PASS");
+		assertThat(revert.path("currentStatus").asString()).isEqualTo("PASS");
 		assertThat(revert.path("impact").path("warningCountBefore").asInt()).isZero();
 		assertThat(revert.path("impact").path("warningCountAfter").asInt()).isEqualTo(1);
 		assertThat(revert.path("impact").path("affectedWeeks").asInt()).isZero();
@@ -217,7 +217,7 @@ class ExemptionPeriodIntegrationTest extends ExemptionIntegrationTest {
 		JsonNode retried = dataOf(asAdmin(RETRY_HOLD, Map.of("memberId", Long.toString(member), "weekStart",
 				week.toString()))).path("retryJudgmentHold");
 
-		assertThat(retried.path("status").asText()).isEqualTo("EXEMPT");
+		assertThat(retried.path("status").asString()).isEqualTo("EXEMPT");
 		assertThat(retried.path("resolved").asBoolean()).isTrue();
 		assertThat(skipReason(history.judgment(0))).isEqualTo("EXEMPTION_PERIOD");
 		assertThat(grassClient.calls()).isZero();
@@ -268,7 +268,7 @@ class ExemptionPeriodIntegrationTest extends ExemptionIntegrationTest {
 
 		// 200자는 경계라 허용한다
 		JsonNode boundary = createPeriod(BASE.plusWeeks(6), "가".repeat(200));
-		assertThat(boundary.path("reason").asText()).hasSize(200);
+		assertThat(boundary.path("reason").asString()).hasSize(200);
 		assertThat(judgmentStatus(history.judgment(0))).isEqualTo("EXEMPT");
 	}
 
@@ -289,16 +289,16 @@ class ExemptionPeriodIntegrationTest extends ExemptionIntegrationTest {
 		JsonNode reasonOnly = dataOf(asAdmin(UPDATE_PERIOD, Map.of("id", Long.toString(periodId), "input",
 				Map.of("weekStart", oldWeek.toString(), "reason", "  바뀐 사유 ")))).path("updateExemptionPeriod");
 		assertThat(reasonOnly.path("id").asLong()).isEqualTo(periodId);
-		assertThat(reasonOnly.path("weekStart").asText()).isEqualTo(oldWeek.toString());
-		assertThat(reasonOnly.path("reason").asText()).isEqualTo("바뀐 사유");
+		assertThat(reasonOnly.path("weekStart").asString()).isEqualTo(oldWeek.toString());
+		assertThat(reasonOnly.path("reason").asString()).isEqualTo("바뀐 사유");
 		assertThat(reasonOnly.path("updatedAt").isNull()).isFalse();
 		assertThat(judgmentStatus(fresh.judgment(0))).isEqualTo("FAIL");
 
 		JsonNode moved = dataOf(asAdmin(UPDATE_PERIOD, Map.of("id", Long.toString(periodId), "input",
 				Map.of("weekStart", newWeek.toString(), "reason", "옮긴 사유")))).path("updateExemptionPeriod");
 
-		assertThat(moved.path("weekStart").asText()).isEqualTo(newWeek.toString());
-		assertThat(moved.path("weekEnd").asText()).isEqualTo(newWeek.plusDays(6).toString());
+		assertThat(moved.path("weekStart").asString()).isEqualTo(newWeek.toString());
+		assertThat(moved.path("weekEnd").asString()).isEqualTo(newWeek.plusDays(6).toString());
 		assertThat(periodCount(oldWeek)).isZero();
 		assertThat(periodCount(newWeek)).isEqualTo(1);
 		assertThat(judgmentStatus(fresh.judgment(0))).isEqualTo("EXEMPT");
@@ -355,7 +355,7 @@ class ExemptionPeriodIntegrationTest extends ExemptionIntegrationTest {
 		assertThat(state(member)).isEqualTo(before);
 		assertThat(asAdmin(DELETE_PERIOD, idVariables(periodId)).errorCode()).isEqualTo("NOT_FOUND");
 		assertThat(asAdmin(DELETE_PERIOD, Map.of("id", "abc")).errorCode()).isEqualTo("NOT_FOUND");
-		assertThat(createPeriod(week, "다시 등록").path("weekStart").asText()).isEqualTo(week.toString());
+		assertThat(createPeriod(week, "다시 등록").path("weekStart").asString()).isEqualTo(week.toString());
 	}
 
 	@Test
@@ -369,16 +369,16 @@ class ExemptionPeriodIntegrationTest extends ExemptionIntegrationTest {
 		JsonNode first = dataOf(asAdmin(LIST_PERIODS, Map.of())).path("exemptionPeriods");
 		assertThat(first.path("items")).hasSize(20);
 		assertThat(first.path("nextCursor").isNull()).isFalse();
-		assertThat(first.path("items").get(0).path("weekStart").asText()).isEqualTo(BASE.plusWeeks(20).toString());
-		assertThat(first.path("items").get(0).path("weekEnd").asText())
+		assertThat(first.path("items").get(0).path("weekStart").asString()).isEqualTo(BASE.plusWeeks(20).toString());
+		assertThat(first.path("items").get(0).path("weekEnd").asString())
 				.isEqualTo(BASE.plusWeeks(20).plusDays(6).toString());
-		assertThat(first.path("items").get(19).path("weekStart").asText()).isEqualTo(BASE.plusWeeks(1).toString());
+		assertThat(first.path("items").get(19).path("weekStart").asString()).isEqualTo(BASE.plusWeeks(1).toString());
 
-		JsonNode second = dataOf(asAdmin(LIST_PERIODS, Map.of("after", first.path("nextCursor").asText())))
+		JsonNode second = dataOf(asAdmin(LIST_PERIODS, Map.of("after", first.path("nextCursor").asString())))
 				.path("exemptionPeriods");
-		assertThat(second.path("items").get(0).path("weekStart").asText()).isEqualTo(BASE.toString());
+		assertThat(second.path("items").get(0).path("weekStart").asString()).isEqualTo(BASE.toString());
 		List<String> weeks = new ArrayList<>();
-		allPeriods().forEach(item -> weeks.add(item.path("weekStart").asText()));
+		allPeriods().forEach(item -> weeks.add(item.path("weekStart").asString()));
 		assertThat(weeks).isSortedAccordingTo((a, b) -> b.compareTo(a));
 
 		assertThat(asAdmin(LIST_PERIODS, Map.of("after", "!!!")).errorCode()).isEqualTo("INVALID_INPUT");
@@ -467,7 +467,7 @@ class ExemptionPeriodIntegrationTest extends ExemptionIntegrationTest {
 			Map<String, Object> variables = cursor == null ? Map.of() : Map.of("after", cursor);
 			JsonNode page = dataOf(asAdmin(LIST_PERIODS, variables)).path("exemptionPeriods");
 			page.path("items").forEach(items::add);
-			cursor = page.path("nextCursor").isNull() ? null : page.path("nextCursor").asText();
+			cursor = page.path("nextCursor").isNull() ? null : page.path("nextCursor").asString();
 		} while (cursor != null);
 		return items;
 	}

@@ -22,8 +22,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.boot.web.embedded.tomcat.TomcatWebServer;
-import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
+import org.springframework.boot.tomcat.TomcatWebServer;
+import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
@@ -197,7 +197,7 @@ class OAuthStartWithoutSessionIntegrationTest extends AuthIntegrationTest {
 		right.put("verifier", VERIFIER);
 		GraphQlResponse exchanged = graphQl.post(null, EXCHANGE, right);
 		assertThat(exchanged.hasErrors()).isFalse();
-		assertThat(exchanged.data().path("exchangeAuthCode").path("me").path("githubLogin").asText())
+		assertThat(exchanged.data().path("exchangeAuthCode").path("me").path("githubLogin").asString())
 				.isEqualTo("cookie-flow-" + githubId);
 	}
 

@@ -17,7 +17,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.judgment.domain.JudgmentWeek;
 import com.jandilog.testsupport.admin.AdminIntegrationTest;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
@@ -73,9 +73,9 @@ class AdminPenaltyIntegrationTest extends AdminIntegrationTest {
 		JsonNode item = item(allTargets(), target);
 
 		assertThat(item.path("warningCount").asInt()).isEqualTo(3);
-		assertThat(item.path("reachedWeek").asText()).isEqualTo(WEEK.toString());
+		assertThat(item.path("reachedWeek").asString()).isEqualTo(WEEK.toString());
 		List<String> names = new ArrayList<>();
-		item.path("teams").forEach(team -> names.add(team.path("name").asText()));
+		item.path("teams").forEach(team -> names.add(team.path("name").asString()));
 		assertThat(names).containsExactlyInAnyOrder(publicName, privateName).doesNotContain(removedName);
 		assertThat(allTargets()).noneMatch(found -> found.path("member").path("id").asLong() == almost);
 	}
@@ -98,7 +98,7 @@ class AdminPenaltyIntegrationTest extends AdminIntegrationTest {
 
 		JsonNode earlyItem = item(all, early);
 		assertThat(earlyItem.path("warningCount").asInt()).isEqualTo(4);
-		assertThat(earlyItem.path("reachedWeek").asText()).isEqualTo(WEEK.minusWeeks(8).toString());
+		assertThat(earlyItem.path("reachedWeek").asString()).isEqualTo(WEEK.minusWeeks(8).toString());
 		assertThat(all.indexOf(earlyItem)).isLessThan(all.indexOf(item(all, late)));
 	}
 
@@ -115,8 +115,8 @@ class AdminPenaltyIntegrationTest extends AdminIntegrationTest {
 		JsonNode result = dataOf(asAdmin(FULFILL, Map.of("memberId", Long.toString(target)))).path("fulfillPenalty");
 
 		assertThat(result.path("member").path("id").asLong()).isEqualTo(target);
-		assertThat(result.path("reachedWeek").asText()).isEqualTo(WEEK.toString());
-		assertThat(result.path("fulfilledAt").asText()).startsWith(WEEK.plusWeeks(6).toString());
+		assertThat(result.path("reachedWeek").asString()).isEqualTo(WEEK.toString());
+		assertThat(result.path("fulfilledAt").asString()).startsWith(WEEK.plusWeeks(6).toString());
 		assertThat(data.countFulfillments(target)).isEqualTo(1);
 		assertThat(data.countLogs("FULFILL_PENALTY", "MEMBER", Long.toString(target))).isEqualTo(1);
 		assertThat(allTargets()).noneMatch(found -> found.path("member").path("id").asLong() == target);
@@ -198,7 +198,7 @@ class AdminPenaltyIntegrationTest extends AdminIntegrationTest {
 			Map<String, Object> variables = cursor == null ? Map.of() : Map.of("after", cursor);
 			JsonNode page = dataOf(asAdmin(TARGETS, variables)).path("adminPenaltyTargets");
 			page.path("items").forEach(items::add);
-			cursor = page.path("nextCursor").isNull() ? null : page.path("nextCursor").asText();
+			cursor = page.path("nextCursor").isNull() ? null : page.path("nextCursor").asString();
 		} while (cursor != null);
 		return items;
 	}

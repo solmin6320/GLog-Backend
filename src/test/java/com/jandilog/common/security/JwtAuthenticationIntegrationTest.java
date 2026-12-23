@@ -66,8 +66,8 @@ class JwtAuthenticationIntegrationTest extends AuthIntegrationTest {
 
 		assertThat(response.status()).isEqualTo(200);
 		assertThat(response.hasErrors()).isFalse();
-		assertThat(response.data().path("me").path("id").asText()).isEqualTo(Long.toString(memberId));
-		assertThat(response.data().path("me").path("status").asText()).isEqualTo("ACTIVE");
+		assertThat(response.data().path("me").path("id").asString()).isEqualTo(Long.toString(memberId));
+		assertThat(response.data().path("me").path("status").asString()).isEqualTo("ACTIVE");
 	}
 
 	@Test
@@ -87,7 +87,7 @@ class JwtAuthenticationIntegrationTest extends AuthIntegrationTest {
 		String code = authCodeService.issue(memberId);
 		String token = graphQl.post(null,
 				"mutation($c: String!) { exchangeAuthCode(code: $c) { accessToken } }", Map.of("c", code))
-				.data().path("exchangeAuthCode").path("accessToken").asText();
+				.data().path("exchangeAuthCode").path("accessToken").asString();
 		clock.reset();
 
 		assertThat(token).isNotBlank();

@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.member.domain.MemberRole;
 import com.jandilog.member.domain.MemberStatus;
@@ -78,8 +78,8 @@ class MemberSearchIntegrationTest extends TeamIntegrationTest {
 		assertGraphQlOk(response);
 		JsonNode row = response.data().path("searchMembers").get(0);
 		assertThat(row.path("id").asLong()).isEqualTo(target);
-		assertThat(row.path("nickname").asText()).isEqualTo("닉네임" + t);
-		assertThat(row.path("githubLogin").asText()).isEqualTo("n" + t + "-one");
+		assertThat(row.path("nickname").asString()).isEqualTo("닉네임" + t);
+		assertThat(row.path("githubLogin").asString()).isEqualTo("n" + t + "-one");
 		assertThat(row.path("profileImageUrl").isNull()).isTrue();
 	}
 

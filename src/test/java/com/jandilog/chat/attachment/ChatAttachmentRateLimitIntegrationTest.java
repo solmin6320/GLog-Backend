@@ -7,7 +7,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.TestPropertySource;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.chat.attachment.support.ChatAttachmentIntegrationTest;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.common.ratelimit.WriteKind;

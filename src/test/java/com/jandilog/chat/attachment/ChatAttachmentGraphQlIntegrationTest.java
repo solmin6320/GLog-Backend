@@ -7,7 +7,7 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.chat.attachment.support.ChatAttachmentIntegrationTest;
 import com.jandilog.chat.attachment.support.ChatImages;
 import com.jandilog.chat.attachment.support.InMemoryChatObjectStorage;
@@ -52,12 +52,12 @@ class ChatAttachmentGraphQlIntegrationTest extends ChatAttachmentIntegrationTest
 
 		assertGraphQlOk(response);
 		JsonNode upload = response.data().path("createChatAttachmentUpload");
-		String attachmentId = upload.path("attachmentId").asText();
+		String attachmentId = upload.path("attachmentId").asString();
 		String key = record(attachmentId).getKey();
-		assertThat(upload.path("uploadUrl").asText()).isEqualTo(InMemoryChatObjectStorage.BASE_URL + key + "?op=put");
-		assertThat(upload.path("requiredHeaders").findValuesAsText("name")).contains("content-type", "content-length");
-		assertThat(upload.path("requiredHeaders").findValuesAsText("value")).contains("image/jpeg", "5000");
-		assertThat(upload.path("expiresAt").asText()).matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*");
+		assertThat(upload.path("uploadUrl").asString()).isEqualTo(InMemoryChatObjectStorage.BASE_URL + key + "?op=put");
+		assertThat(upload.path("requiredHeaders").findValuesAsString("name")).contains("content-type", "content-length");
+		assertThat(upload.path("requiredHeaders").findValuesAsString("value")).contains("image/jpeg", "5000");
+		assertThat(upload.path("expiresAt").asString()).matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*");
 	}
 
 	@Test
@@ -106,7 +106,7 @@ class ChatAttachmentGraphQlIntegrationTest extends ChatAttachmentIntegrationTest
 
 		assertGraphQlError(response, ErrorCode.CHAT_ATTACHMENT_DAILY_LIMIT_EXCEEDED);
 		JsonNode error = response.body().path("errors").path(0);
-		assertThat(error.path("message").asText()).isEqualTo("오늘 올릴 수 있는 이미지 양을 다 썼어요. 내일 다시 올려 주세요.");
+		assertThat(error.path("message").asString()).isEqualTo("오늘 올릴 수 있는 이미지 양을 다 썼어요. 내일 다시 올려 주세요.");
 		assertThat(error.path("extensions").path("retryAfterSeconds").asLong()).isBetween(1L, 86_400L);
 	}
 
@@ -123,24 +123,24 @@ class ChatAttachmentGraphQlIntegrationTest extends ChatAttachmentIntegrationTest
 
 		assertGraphQlOk(sent);
 		JsonNode message = sent.data().path("sendChatMessage");
-		assertThat(message.path("content").asText()).isEmpty();
+		assertThat(message.path("content").asString()).isEmpty();
 		JsonNode attachment = message.path("attachments").path(0);
-		assertThat(attachment.path("id").asText()).isEqualTo(attachmentId);
-		assertThat(attachment.path("contentType").asText()).isEqualTo("image/webp");
+		assertThat(attachment.path("id").asString()).isEqualTo(attachmentId);
+		assertThat(attachment.path("contentType").asString()).isEqualTo("image/webp");
 		assertThat(attachment.path("size").asInt()).isEqualTo(777);
-		assertThat(attachment.path("url").asText()).contains("type=image/webp")
+		assertThat(attachment.path("url").asString()).contains("type=image/webp")
 				.contains("disposition=inline%3B+filename%3D%22image.webp%22").endsWith("&expires=3600");
 
 		JsonNode items = gql(teammate, MESSAGES, Map.of("channelId", Long.toString(general))).data()
 				.path("chatMessages").path("items");
-		assertThat(items.path(0).path("attachments").path(0).path("id").asText()).isEqualTo(attachmentId);
+		assertThat(items.path(0).path("attachments").path(0).path("id").asString()).isEqualTo(attachmentId);
 
 		String replyAttachment = uploadedPng(teammate, general);
 		assertGraphQlOk(gql(teammate, SEND, Map.of("channelId", Long.toString(general), "content", "답",
-				"parentId", message.path("id").asText(), "attachmentIds", List.of(replyAttachment))));
-		JsonNode thread = gql(leader, THREAD, Map.of("messageId", message.path("id").asText())).data()
+				"parentId", message.path("id").asString(), "attachmentIds", List.of(replyAttachment))));
+		JsonNode thread = gql(leader, THREAD, Map.of("messageId", message.path("id").asString())).data()
 				.path("chatThread").path("items");
-		assertThat(thread.path(0).path("attachments").path(0).path("id").asText()).isEqualTo(replyAttachment);
+		assertThat(thread.path(0).path("attachments").path(0).path("id").asString()).isEqualTo(replyAttachment);
 	}
 
 	@Test

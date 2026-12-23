@@ -23,7 +23,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.messaging.converter.MappingJackson2MessageConverter;
+import org.springframework.messaging.converter.JacksonJsonMessageConverter;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompFrameHandler;
 import org.springframework.messaging.simp.stomp.StompHeaders;
@@ -37,7 +37,7 @@ import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.chat.dto.ChatMessageView;
 import com.jandilog.chat.realtime.ChatRealtimePublisher;
 import com.jandilog.chat.realtime.ChatSessionRegistry;
@@ -147,28 +147,28 @@ class ChatStompIntegrationTest extends ChatIntegrationTest {
 
 		ChatMessageView sent = send(leader, general, "실시간 @" + loginOf(teammate));
 		JsonNode created = client.take(received);
-		assertThat(created.path("type").asText()).isEqualTo("MESSAGE_CREATED");
-		assertThat(created.path("message").path("id").asText()).isEqualTo(sent.id());
+		assertThat(created.path("type").asString()).isEqualTo("MESSAGE_CREATED");
+		assertThat(created.path("message").path("id").asString()).isEqualTo(sent.id());
 		assertThat(created.path("message").path("author").path("id").asLong()).isEqualTo(leader);
-		assertThat(created.path("message").path("content").asText()).startsWith("실시간");
+		assertThat(created.path("message").path("content").asString()).startsWith("실시간");
 
 		reply(leader, general, sent.id(), "답글");
 		JsonNode replyCreated = client.take(received);
 		JsonNode threadUpdated = client.take(received);
-		assertThat(replyCreated.path("message").path("parentId").asText()).isEqualTo(sent.id());
-		assertThat(threadUpdated.path("type").asText()).isEqualTo("THREAD_UPDATED");
+		assertThat(replyCreated.path("message").path("parentId").asString()).isEqualTo(sent.id());
+		assertThat(threadUpdated.path("type").asString()).isEqualTo("THREAD_UPDATED");
 		assertThat(threadUpdated.path("replyCount").asInt()).isEqualTo(1);
 
 		messageService.edit(leader, sent.id(), "고친 글");
 		JsonNode updated = client.take(received);
-		assertThat(updated.path("type").asText()).isEqualTo("MESSAGE_UPDATED");
-		assertThat(updated.path("message").path("editedAt").isTextual()).isTrue();
+		assertThat(updated.path("type").asString()).isEqualTo("MESSAGE_UPDATED");
+		assertThat(updated.path("message").path("editedAt").isString()).isTrue();
 
 		messageService.delete(leader, sent.id());
 		JsonNode deleted = client.take(received);
-		assertThat(deleted.path("type").asText()).isEqualTo("MESSAGE_UPDATED");
+		assertThat(deleted.path("type").asString()).isEqualTo("MESSAGE_UPDATED");
 		assertThat(deleted.path("message").path("deleted").asBoolean()).isTrue();
-		assertThat(deleted.path("message").path("content").asText()).isEmpty();
+		assertThat(deleted.path("message").path("content").asString()).isEmpty();
 	}
 
 	@Test
@@ -187,12 +187,12 @@ class ChatStompIntegrationTest extends ChatIntegrationTest {
 		JsonNode created = client.take(received);
 		JsonNode renamed = client.take(received);
 		JsonNode deleted = client.take(received);
-		assertThat(created.path("type").asText()).isEqualTo("CHANNEL_CREATED");
-		assertThat(created.path("name").asText()).isEqualTo("새채널");
-		assertThat(renamed.path("type").asText()).isEqualTo("CHANNEL_RENAMED");
-		assertThat(renamed.path("name").asText()).isEqualTo("바뀐채널");
-		assertThat(deleted.path("type").asText()).isEqualTo("CHANNEL_DELETED");
-		assertThat(deleted.path("channelId").asText()).isEqualTo(channelId);
+		assertThat(created.path("type").asString()).isEqualTo("CHANNEL_CREATED");
+		assertThat(created.path("name").asString()).isEqualTo("새채널");
+		assertThat(renamed.path("type").asString()).isEqualTo("CHANNEL_RENAMED");
+		assertThat(renamed.path("name").asString()).isEqualTo("바뀐채널");
+		assertThat(deleted.path("type").asString()).isEqualTo("CHANNEL_DELETED");
+		assertThat(deleted.path("channelId").asString()).isEqualTo(channelId);
 	}
 
 	@Test
@@ -256,7 +256,7 @@ class ChatStompIntegrationTest extends ChatIntegrationTest {
 
 		publisher.toUser(me, Map.of("type", "TEST"));
 
-		assertThat(mine.take(myQueue).path("type").asText()).isEqualTo("TEST");
+		assertThat(mine.take(myQueue).path("type").asString()).isEqualTo("TEST");
 		assertThat(others.poll(otherQueue, Duration.ofMillis(500))).isNull();
 	}
 
@@ -706,7 +706,7 @@ class ChatStompIntegrationTest extends ChatIntegrationTest {
 
 	private Client connect(String token, WebSocketHttpHeaders handshakeHeaders) {
 		WebSocketStompClient stomp = new WebSocketStompClient(new StandardWebSocketClient());
-		stomp.setMessageConverter(new MappingJackson2MessageConverter());
+		stomp.setMessageConverter(new JacksonJsonMessageConverter());
 		StompHeaders connectHeaders = new StompHeaders();
 		if (token != null) {
 			connectHeaders.add("Authorization", "Bearer " + token);

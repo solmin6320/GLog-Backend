@@ -9,9 +9,10 @@ import java.net.http.HttpResponse;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.MissingNode;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.MissingNode;
 
 // 실제 HTTP로 /graphql을 부른다. 보안 필터 체인까지 거치는 호출을 만들기 위해 MockMvc 대신 쓴다
 public class GraphQlHttpClient {
@@ -70,7 +71,7 @@ public class GraphQlHttpClient {
 			try {
 				body = response.body() == null || response.body().isBlank()
 						? MissingNode.getInstance() : mapper.readTree(response.body());
-			} catch (IOException notJson) {
+			} catch (JacksonException notJson) {
 				body = MissingNode.getInstance();
 			}
 			return new GraphQlResponse(response.statusCode(), body, response.headers(), response.body());
@@ -93,11 +94,11 @@ public class GraphQlHttpClient {
 		}
 
 		public String errorCode() {
-			return body.path("errors").path(0).path("extensions").path("code").asText(null);
+			return body.path("errors").path(0).path("extensions").path("code").asString(null);
 		}
 
 		public String errorClassification() {
-			return body.path("errors").path(0).path("extensions").path("classification").asText(null);
+			return body.path("errors").path(0).path("extensions").path("classification").asString(null);
 		}
 
 		public boolean dataIsNull() {
@@ -105,7 +106,7 @@ public class GraphQlHttpClient {
 		}
 
 		public String errorMessage() {
-			return body.path("errors").path(0).path("message").asText(null);
+			return body.path("errors").path(0).path("message").asString(null);
 		}
 
 		public String header(String name) {

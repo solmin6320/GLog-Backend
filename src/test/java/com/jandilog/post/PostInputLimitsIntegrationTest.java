@@ -117,7 +117,7 @@ class PostInputLimitsIntegrationTest extends AuthIntegrationTest {
 
 	private static String createdId(GraphQlResponse response) {
 		assertThat(response.hasErrors()).as(response.rawBody()).isFalse();
-		return response.data().path("createPost").path("id").asText();
+		return response.data().path("createPost").path("id").asString();
 	}
 
 	private long postCount() {

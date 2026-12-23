@@ -16,7 +16,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.post.domain.PostType;
 import com.jandilog.post.repository.PostRepository;
@@ -180,8 +180,8 @@ class PostListIntegrationTest extends BoardIntegrationTest {
 		assertThat(dev.ids()).containsExactlyElementsOf(newestFirst(devlogs));
 		assertThat(ts.totalCount()).isEqualTo(3);
 		assertThat(dev.totalCount()).isEqualTo(2);
-		assertThat(ts.items()).allSatisfy(item -> assertThat(item.path("type").asText()).isEqualTo(TS));
-		assertThat(dev.items()).allSatisfy(item -> assertThat(item.path("type").asText()).isEqualTo(DEV));
+		assertThat(ts.items()).allSatisfy(item -> assertThat(item.path("type").asString()).isEqualTo(TS));
+		assertThat(dev.items()).allSatisfy(item -> assertThat(item.path("type").asString()).isEqualTo(DEV));
 	}
 
 	@Test
@@ -253,12 +253,12 @@ class PostListIntegrationTest extends BoardIntegrationTest {
 
 		JsonNode item = postsPage(reader, TS, mark, null, null).items().get(0);
 
-		assertThat(item.path("id").asText()).isEqualTo(id);
-		assertThat(item.path("authorId").asText()).isEqualTo(Long.toString(writer));
-		assertThat(item.path("type").asText()).isEqualTo(TS);
-		assertThat(item.path("title").asText()).isEqualTo("목록 확인");
-		assertThat(item.path("tags")).extracting(JsonNode::asText).containsExactly(mark, "extra");
-		assertThat(item.path("writtenDate").asText()).isEqualTo("2026-10-04");
+		assertThat(item.path("id").asString()).isEqualTo(id);
+		assertThat(item.path("authorId").asString()).isEqualTo(Long.toString(writer));
+		assertThat(item.path("type").asString()).isEqualTo(TS);
+		assertThat(item.path("title").asString()).isEqualTo("목록 확인");
+		assertThat(item.path("tags")).extracting(JsonNode::asString).containsExactly(mark, "extra");
+		assertThat(item.path("writtenDate").asString()).isEqualTo("2026-10-04");
 		assertThat(item.path("commentCount").asInt()).isZero();
 	}
 
@@ -274,19 +274,19 @@ class PostListIntegrationTest extends BoardIntegrationTest {
 
 		JsonNode items = ok(gql(bearerFor(reader), listQuery, vars("tag", mark))).data().path("posts").path("items");
 
-		assertThat(items).extracting(item -> item.path("id").asText()).containsExactly(secondPost, firstPost);
+		assertThat(items).extracting(item -> item.path("id").asString()).containsExactly(secondPost, firstPost);
 		JsonNode secondAuthor = items.get(0).path("author");
 		JsonNode firstAuthor = items.get(1).path("author");
-		assertThat(secondAuthor.path("id").asText()).isEqualTo(Long.toString(second));
-		assertThat(secondAuthor.path("nickname").asText()).isEqualTo("라마바" + members.tag());
+		assertThat(secondAuthor.path("id").asString()).isEqualTo(Long.toString(second));
+		assertThat(secondAuthor.path("nickname").asString()).isEqualTo("라마바" + members.tag());
 		assertThat(secondAuthor.path("profileImageUrl").isNull()).isTrue();
-		assertThat(firstAuthor.path("id").asText()).isEqualTo(Long.toString(first));
-		assertThat(firstAuthor.path("nickname").asText()).isEqualTo("가나다" + members.tag());
-		assertThat(firstAuthor.path("profileImageUrl").asText()).isEqualTo("https://example.com/a.png");
+		assertThat(firstAuthor.path("id").asString()).isEqualTo(Long.toString(first));
+		assertThat(firstAuthor.path("nickname").asString()).isEqualTo("가나다" + members.tag());
+		assertThat(firstAuthor.path("profileImageUrl").asString()).isEqualTo("https://example.com/a.png");
 		JsonNode detail = ok(gql(bearerFor(reader), "query($id: ID!) { post(id: $id) { author { id nickname } } }",
 				vars("id", firstPost))).data().path("post").path("author");
-		assertThat(detail.path("id").asText()).isEqualTo(Long.toString(first));
-		assertThat(detail.path("nickname").asText()).isEqualTo("가나다" + members.tag());
+		assertThat(detail.path("id").asString()).isEqualTo(Long.toString(first));
+		assertThat(detail.path("nickname").asString()).isEqualTo("가나다" + members.tag());
 	}
 
 	// ----- 팀·작성자 필터 없음 (Q-12) -----
@@ -388,7 +388,7 @@ class PostListIntegrationTest extends BoardIntegrationTest {
 		for (JsonNode tags : List.of(all, troubleshooting)) {
 			assertThat(tags.size()).isLessThanOrEqualTo(10);
 			List<String> names = new ArrayList<>();
-			tags.forEach(t -> names.add(t.path("tag").asText()));
+			tags.forEach(t -> names.add(t.path("tag").asString()));
 			assertThat(names).doesNotHaveDuplicates().doesNotContain(p + "d");
 		}
 	}
@@ -396,7 +396,7 @@ class PostListIntegrationTest extends BoardIntegrationTest {
 	private static List<String> firstTags(JsonNode tags, int n) {
 		List<String> result = new ArrayList<>();
 		for (int i = 0; i < Math.min(n, tags.size()); i++) {
-			result.add(tags.get(i).path("tag").asText() + "=" + tags.get(i).path("count").asInt());
+			result.add(tags.get(i).path("tag").asString() + "=" + tags.get(i).path("count").asInt());
 		}
 		return result;
 	}

@@ -21,7 +21,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.admin.domain.AdminActionLog;
 import com.jandilog.admin.domain.AdminActionType;
 import com.jandilog.admin.repository.AdminActionLogRepository;
@@ -223,19 +223,19 @@ class TeamAdminScenarioIntegrationTest extends TeamIntegrationTest {
 		JsonNode inB = teamField(run(admin, "team", teamB.id(), mate));
 
 		assertThat(mine).hasSize(1);
-		assertThat(mine.get(0).path("id").asText()).isEqualTo(Long.toString(teamA.id()));
-		assertThat(mine.get(0).path("joinedAt").asText()).isNotBlank();
-		assertThat(inA.path("joinedAt").asText()).isEqualTo(mine.get(0).path("joinedAt").asText());
+		assertThat(mine.get(0).path("id").asString()).isEqualTo(Long.toString(teamA.id()));
+		assertThat(mine.get(0).path("joinedAt").asString()).isNotBlank();
+		assertThat(inA.path("joinedAt").asString()).isEqualTo(mine.get(0).path("joinedAt").asString());
 		assertThat(inA.path("memberCount").asInt()).isEqualTo(3);
 		// 소속이 아닌 팀: 값은 null이고 나머지 필드는 실제 값이다
 		assertJoinedAtNull(inB);
-		assertThat(inB.path("id").asText()).isEqualTo(Long.toString(teamB.id()));
-		assertThat(inB.path("name").asText()).isEqualTo("시나리오 팀 B");
+		assertThat(inB.path("id").asString()).isEqualTo(Long.toString(teamB.id()));
+		assertThat(inB.path("name").asString()).isEqualTo("시나리오 팀 B");
 		assertThat(inB.path("isPublic").asBoolean()).isFalse();
 		assertThat(inB.path("isLeader").asBoolean()).isFalse();
 		assertThat(inB.path("memberCount").asInt()).isEqualTo(2);
-		assertThat(inB.path("createdAt").asText()).isNotBlank();
-		assertThat(inB.path("leader").path("id").asText()).isEqualTo(Long.toString(otherLeader));
+		assertThat(inB.path("createdAt").asString()).isNotBlank();
+		assertThat(inB.path("leader").path("id").asString()).isEqualTo(Long.toString(otherLeader));
 	}
 
 	@Test
@@ -248,11 +248,11 @@ class TeamAdminScenarioIntegrationTest extends TeamIntegrationTest {
 
 		assertGraphQlOk(response);
 		assertThat(response.rawBody()).doesNotContain("\"errors\"");
-		assertThat(response.data().path("mine").path("joinedAt").asText()).isNotBlank();
+		assertThat(response.data().path("mine").path("joinedAt").asString()).isNotBlank();
 		assertJoinedAtNull(response.data().path("other"));
 		assertThat(response.data().path("myTeams")).hasSize(1);
-		assertThat(response.data().path("myTeams").get(0).path("joinedAt").asText())
-				.isEqualTo(response.data().path("mine").path("joinedAt").asText());
+		assertThat(response.data().path("myTeams").get(0).path("joinedAt").asString())
+				.isEqualTo(response.data().path("mine").path("joinedAt").asString());
 	}
 
 	@Test
@@ -261,7 +261,7 @@ class TeamAdminScenarioIntegrationTest extends TeamIntegrationTest {
 		assertThat(myTeams(admin)).isEmpty();
 
 		joinService.joinByCode(admin, teamA.inviteCode());
-		assertThat(teamField(run(admin, "team", teamA.id(), mate)).path("joinedAt").asText()).isNotBlank();
+		assertThat(teamField(run(admin, "team", teamA.id(), mate)).path("joinedAt").asString()).isNotBlank();
 		assertThat(myTeams(admin)).hasSize(1);
 
 		leaveService.leave(admin, teamA.id());
@@ -296,7 +296,7 @@ class TeamAdminScenarioIntegrationTest extends TeamIntegrationTest {
 
 		JsonNode before = teamField(run(admin, "team", own.id(), ownMate));
 		assertThat(before.path("isLeader").asBoolean()).isTrue();
-		String joinedAt = before.path("joinedAt").asText();
+		String joinedAt = before.path("joinedAt").asString();
 		assertThat(joinedAt).isNotBlank();
 		assertThat(myTeams(admin)).hasSize(1);
 
@@ -304,8 +304,8 @@ class TeamAdminScenarioIntegrationTest extends TeamIntegrationTest {
 
 		JsonNode after = teamField(run(admin, "team", own.id(), ownMate));
 		assertThat(after.path("isLeader").asBoolean()).isFalse();
-		assertThat(after.path("joinedAt").asText()).isEqualTo(joinedAt);
-		assertThat(myTeams(admin).get(0).path("joinedAt").asText()).isEqualTo(joinedAt);
+		assertThat(after.path("joinedAt").asString()).isEqualTo(joinedAt);
+		assertThat(myTeams(admin).get(0).path("joinedAt").asString()).isEqualTo(joinedAt);
 	}
 
 	// ----- admin_action_log 기록의 경계 -----

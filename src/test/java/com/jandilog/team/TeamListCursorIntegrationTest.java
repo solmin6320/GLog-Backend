@@ -9,7 +9,7 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.common.pagination.CursorPage;
 import com.jandilog.team.dto.ReceivedInvitationResponse;
@@ -332,16 +332,16 @@ class TeamListCursorIntegrationTest extends TeamIntegrationTest {
 		assertGraphQlOk(first);
 		JsonNode firstPage = first.data().path("teamMembers");
 		assertThat(firstPage.path("items")).hasSize(PAGE);
-		assertThat(firstPage.path("items").get(0).path("id").asText()).isEqualTo(Long.toString(leader));
+		assertThat(firstPage.path("items").get(0).path("id").asString()).isEqualTo(Long.toString(leader));
 		assertThat(firstPage.path("items").get(0).path("isLeader").asBoolean()).isTrue();
 		assertThat(firstPage.path("nextCursor").isNull()).isFalse();
 
 		GraphQlResponse second = gql(leader, TeamGql.TEAM_MEMBERS,
-				Map.of("id", teamId, "after", firstPage.path("nextCursor").asText()));
+				Map.of("id", teamId, "after", firstPage.path("nextCursor").asString()));
 		assertGraphQlOk(second);
 		JsonNode secondPage = second.data().path("teamMembers");
 		assertThat(secondPage.path("items")).hasSize(1);
-		assertThat(secondPage.path("items").get(0).path("id").asText()).isEqualTo(Long.toString(joined.get(PAGE - 1)));
+		assertThat(secondPage.path("items").get(0).path("id").asString()).isEqualTo(Long.toString(joined.get(PAGE - 1)));
 		assertThat(secondPage.path("nextCursor").isNull()).isTrue();
 	}
 
@@ -356,10 +356,10 @@ class TeamListCursorIntegrationTest extends TeamIntegrationTest {
 		GraphQlResponse received = gql(invitee, TeamGql.RECEIVED);
 		assertGraphQlOk(received);
 		assertThat(received.data().path("receivedTeamInvitations").path("items")).hasSize(PAGE);
-		String receivedCursor = received.data().path("receivedTeamInvitations").path("nextCursor").asText();
+		String receivedCursor = received.data().path("receivedTeamInvitations").path("nextCursor").asString();
 		GraphQlResponse receivedLast = gql(invitee, TeamGql.RECEIVED, Map.of("after", receivedCursor));
 		assertThat(receivedLast.data().path("receivedTeamInvitations").path("items")).hasSize(1);
-		assertThat(receivedLast.data().path("receivedTeamInvitations").path("items").get(0).path("id").asText())
+		assertThat(receivedLast.data().path("receivedTeamInvitations").path("items").get(0).path("id").asString())
 				.isEqualTo(Long.toString(sent.invitationIds().get(0)));
 		assertThat(receivedLast.data().path("receivedTeamInvitations").path("nextCursor").isNull()).isTrue();
 
@@ -367,7 +367,7 @@ class TeamListCursorIntegrationTest extends TeamIntegrationTest {
 		GraphQlResponse sentFirst = gql(leader, TeamGql.SENT, Map.of("id", teamId));
 		assertGraphQlOk(sentFirst);
 		assertThat(sentFirst.data().path("sentTeamInvitations").path("items")).hasSize(PAGE);
-		String sentCursor = sentFirst.data().path("sentTeamInvitations").path("nextCursor").asText();
+		String sentCursor = sentFirst.data().path("sentTeamInvitations").path("nextCursor").asString();
 		GraphQlResponse sentLast = gql(leader, TeamGql.SENT, Map.of("id", teamId, "after", sentCursor));
 		assertThat(sentLast.data().path("sentTeamInvitations").path("items")).hasSize(1);
 		assertThat(sentLast.data().path("sentTeamInvitations").path("nextCursor").isNull()).isTrue();

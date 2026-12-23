@@ -71,7 +71,7 @@ class UrlAccessIntegrationTest extends AuthIntegrationTest {
 	void 헬스체크_응답에_상세_정보가_없다() {
 		GraphQlResponse response = graphQl.get("/actuator/health", null);
 
-		assertThat(response.body().fieldNames()).toIterable().containsExactly("status");
+		assertThat(response.body().propertyNames()).containsExactly("status");
 	}
 
 }

@@ -9,7 +9,7 @@ import org.bson.Document;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
 import com.jandilog.testsupport.board.BoardIntegrationTest;
 
@@ -69,10 +69,10 @@ class PostTeamLinkIntegrationTest extends BoardIntegrationTest {
 
 		JsonNode post = ok(createPost(author, linked(recordPost("팀 글"), team))).data().path("createPost");
 
-		String id = post.path("id").asText();
-		assertThat(post.path("teamId").asText()).isEqualTo(Long.toString(team));
+		String id = post.path("id").asString();
+		assertThat(post.path("teamId").asString()).isEqualTo(Long.toString(team));
 		assertLinkedTo(id, team);
-		assertThat(teamOf(other, id).path("teamId").asText()).isEqualTo(Long.toString(team));
+		assertThat(teamOf(other, id).path("teamId").asString()).isEqualTo(Long.toString(team));
 	}
 
 	@Test
@@ -132,7 +132,7 @@ class PostTeamLinkIntegrationTest extends BoardIntegrationTest {
 		String id = newPost(author, linked(recordPost("팀 글"), first));
 
 		JsonNode changed = ok(update(author, id, linked(updateInput("팀 글"), second))).data().path("updatePost");
-		assertThat(changed.path("teamId").asText()).isEqualTo(Long.toString(second));
+		assertThat(changed.path("teamId").asString()).isEqualTo(Long.toString(second));
 		assertLinkedTo(id, second);
 
 		JsonNode cleared = ok(update(author, id, updateInput("팀 글"))).data().path("updatePost");
@@ -150,8 +150,8 @@ class PostTeamLinkIntegrationTest extends BoardIntegrationTest {
 
 		JsonNode updated = ok(update(author, id, linked(updateInput("나간 뒤 고친 글"), team))).data().path("updatePost");
 
-		assertThat(updated.path("title").asText()).isEqualTo("나간 뒤 고친 글");
-		assertThat(updated.path("teamId").asText()).isEqualTo(Long.toString(team));
+		assertThat(updated.path("title").asString()).isEqualTo("나간 뒤 고친 글");
+		assertThat(updated.path("teamId").asString()).isEqualTo(Long.toString(team));
 		assertLinkedTo(id, team);
 	}
 
@@ -192,7 +192,7 @@ class PostTeamLinkIntegrationTest extends BoardIntegrationTest {
 		long team = teams.create(author, true);
 		String id = newPost(author, linked(recordPost("공개 팀 글"), team));
 
-		assertThat(teamOf(other, id).path("teamName").asText()).isEqualTo(teams.name(team));
+		assertThat(teamOf(other, id).path("teamName").asString()).isEqualTo(teams.name(team));
 	}
 
 	@Test

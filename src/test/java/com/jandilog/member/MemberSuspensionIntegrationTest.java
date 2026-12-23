@@ -12,7 +12,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.member.domain.MemberRole;
 import com.jandilog.member.domain.MemberStatus;
@@ -73,11 +73,11 @@ class MemberSuspensionIntegrationTest extends TeamIntegrationTest {
 
 		assertGraphQlOk(response);
 		JsonNode body = response.data().path("suspendMember");
-		assertThat(body.path("id").asText()).isEqualTo(Long.toString(target));
-		assertThat(body.path("status").asText()).isEqualTo("SUSPENDED");
-		assertThat(body.path("role").asText()).isEqualTo("MEMBER");
-		assertThat(body.path("suspendedAt").asText()).isEqualTo("2026-12-14T10:20:30");
-		assertThat(body.path("suspendReason").asText()).isEqualTo("도배 신고 3건");
+		assertThat(body.path("id").asString()).isEqualTo(Long.toString(target));
+		assertThat(body.path("status").asString()).isEqualTo("SUSPENDED");
+		assertThat(body.path("role").asString()).isEqualTo("MEMBER");
+		assertThat(body.path("suspendedAt").asString()).isEqualTo("2026-12-14T10:20:30");
+		assertThat(body.path("suspendReason").asString()).isEqualTo("도배 신고 3건");
 		assertThat(statusOf(target)).isEqualTo(MemberStatus.SUSPENDED);
 
 		List<Map<String, Object>> rows = suspensionRows(target);
@@ -180,7 +180,7 @@ class MemberSuspensionIntegrationTest extends TeamIntegrationTest {
 
 		assertGraphQlOk(released);
 		JsonNode body = released.data().path("unsuspendMember");
-		assertThat(body.path("status").asText()).isEqualTo("ACTIVE");
+		assertThat(body.path("status").asString()).isEqualTo("ACTIVE");
 		assertThat(body.path("suspendedAt").isNull()).isTrue();
 		assertThat(body.path("suspendReason").isNull()).isTrue();
 		assertThat(statusOf(target)).isEqualTo(MemberStatus.ACTIVE);
@@ -206,12 +206,12 @@ class MemberSuspensionIntegrationTest extends TeamIntegrationTest {
 		GraphQlResponse again = suspend(admin, target, "두 번째 사유");
 
 		assertGraphQlOk(again);
-		assertThat(again.data().path("suspendMember").path("suspendReason").asText()).isEqualTo("두 번째 사유");
+		assertThat(again.data().path("suspendMember").path("suspendReason").asString()).isEqualTo("두 번째 사유");
 		List<Map<String, Object>> rows = suspensionRows(target);
 		assertThat(rows).hasSize(2);
 		assertThat(rows.get(0).get("released_at")).isNotNull();
 		assertThat(rows.get(1).get("released_at")).isNull();
-		assertThat(gql(target, ME).data().path("me").path("suspendReason").asText()).isEqualTo("두 번째 사유");
+		assertThat(gql(target, ME).data().path("me").path("suspendReason").asString()).isEqualTo("두 번째 사유");
 	}
 
 	@Test
@@ -238,9 +238,9 @@ class MemberSuspensionIntegrationTest extends TeamIntegrationTest {
 
 		GraphQlResponse me = graphQl.post(token, ME);
 		assertGraphQlOk(me);
-		assertThat(me.data().path("me").path("status").asText()).isEqualTo("SUSPENDED");
-		assertThat(me.data().path("me").path("suspendReason").asText()).isEqualTo("운영 정책 위반");
-		assertThat(me.data().path("me").path("suspendedAt").isTextual()).isTrue();
+		assertThat(me.data().path("me").path("status").asString()).isEqualTo("SUSPENDED");
+		assertThat(me.data().path("me").path("suspendReason").asString()).isEqualTo("운영 정책 위반");
+		assertThat(me.data().path("me").path("suspendedAt").isString()).isTrue();
 		assertGraphQlError(graphQl.post(token, TeamGql.MY_TEAMS), ErrorCode.ACCOUNT_SUSPENDED);
 		assertGraphQlError(graphQl.post(token, TeamGql.CREATE, Map.of("input", Map.of("name", "정지팀"))),
 				ErrorCode.ACCOUNT_SUSPENDED);
@@ -255,7 +255,7 @@ class MemberSuspensionIntegrationTest extends TeamIntegrationTest {
 		assertGraphQlOk(unsuspend(admin, target));
 		assertGraphQlOk(graphQl.post(token, TeamGql.MY_TEAMS));
 		JsonNode active = graphQl.post(token, ME).data().path("me");
-		assertThat(active.path("status").asText()).isEqualTo("ACTIVE");
+		assertThat(active.path("status").asString()).isEqualTo("ACTIVE");
 		assertThat(active.path("suspendReason").isNull()).isTrue();
 	}
 
@@ -281,9 +281,9 @@ class MemberSuspensionIntegrationTest extends TeamIntegrationTest {
 
 		assertGraphQlOk(response);
 		JsonNode payload = response.data().path("exchangeAuthCode");
-		assertThat(payload.path("me").path("status").asText()).isEqualTo("SUSPENDED");
-		assertThat(payload.path("me").path("suspendReason").asText()).isEqualTo("사유 확인");
-		String token = payload.path("accessToken").asText();
+		assertThat(payload.path("me").path("status").asString()).isEqualTo("SUSPENDED");
+		assertThat(payload.path("me").path("suspendReason").asString()).isEqualTo("사유 확인");
+		String token = payload.path("accessToken").asString();
 		assertGraphQlOk(graphQl.post(token, ME));
 		assertGraphQlError(graphQl.post(token, TeamGql.MY_TEAMS), ErrorCode.ACCOUNT_SUSPENDED);
 	}
@@ -315,8 +315,8 @@ class MemberSuspensionIntegrationTest extends TeamIntegrationTest {
 
 		JsonNode body = suspend(admin, target, "정지").data().path("suspendMember");
 
-		assertThat(body.path("suspendedAt").asText()).isEqualTo(DateTimeFormatter.ISO_LOCAL_DATE_TIME.format(at));
-		assertThat(gql(target, ME).data().path("me").path("suspendedAt").asText()).isEqualTo("2026-12-14T23:59:59");
+		assertThat(body.path("suspendedAt").asString()).isEqualTo(DateTimeFormatter.ISO_LOCAL_DATE_TIME.format(at));
+		assertThat(gql(target, ME).data().path("me").path("suspendedAt").asString()).isEqualTo("2026-12-14T23:59:59");
 	}
 
 }

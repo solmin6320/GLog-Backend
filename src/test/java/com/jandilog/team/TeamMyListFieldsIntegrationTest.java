@@ -15,7 +15,7 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.member.domain.MemberRole;
 import com.jandilog.member.domain.MemberStatus;
 import com.jandilog.team.support.TeamGql;
@@ -56,19 +56,19 @@ class TeamMyListFieldsIntegrationTest extends TeamIntegrationTest {
 				assertThat(team.has(field)).as("필드 %s: %s", field, response.rawBody()).isTrue();
 			}
 			JsonNode leader = team.path("leader");
-			result.add(new Listed(team.path("id").asLong(), team.path("name").asText(), textOrNull(team, "description"),
+			result.add(new Listed(team.path("id").asLong(), team.path("name").asString(), textOrNull(team, "description"),
 					team.path("isPublic").asBoolean(), team.path("isLeader").asBoolean(), team.path("memberCount").asInt(),
-					LocalDateTime.parse(team.path("joinedAt").asText(), ISO),
-					LocalDateTime.parse(team.path("createdAt").asText(), ISO), leader.path("id").asLong(),
-					leader.path("nickname").asText(), leader.path("githubLogin").asText(),
-					textOrNull(leader, "profileImageUrl"), LocalDate.parse(team.path("weekSummary").path("weekStart").asText())));
+					LocalDateTime.parse(team.path("joinedAt").asString(), ISO),
+					LocalDateTime.parse(team.path("createdAt").asString(), ISO), leader.path("id").asLong(),
+					leader.path("nickname").asString(), leader.path("githubLogin").asString(),
+					textOrNull(leader, "profileImageUrl"), LocalDate.parse(team.path("weekSummary").path("weekStart").asString())));
 		}
 		return result;
 	}
 
 	private static String textOrNull(JsonNode parent, String field) {
 		JsonNode node = parent.path(field);
-		return node.isNull() || node.isMissingNode() ? null : node.asText();
+		return node.isNull() || node.isMissingNode() ? null : node.asString();
 	}
 
 	private static List<Long> ids(List<Listed> teams) {
@@ -95,7 +95,7 @@ class TeamMyListFieldsIntegrationTest extends TeamIntegrationTest {
 		JsonNode payload = created.data().path("createTeam");
 		long teamId = payload.path("team").path("id").asLong();
 		trackTeam(teamId);
-		return new CreatedTeam(teamId, payload.path("inviteCode").asText());
+		return new CreatedTeam(teamId, payload.path("inviteCode").asString());
 	}
 
 	private CreatedTeam create(long creator, String name) {

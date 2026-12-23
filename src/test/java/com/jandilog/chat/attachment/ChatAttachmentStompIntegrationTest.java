@@ -16,7 +16,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.messaging.converter.MappingJackson2MessageConverter;
+import org.springframework.messaging.converter.JacksonJsonMessageConverter;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompFrameHandler;
 import org.springframework.messaging.simp.stomp.StompHeaders;
@@ -26,7 +26,7 @@ import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.chat.attachment.support.ChatAttachmentIntegrationTest;
 import com.jandilog.chat.attachment.support.ChatImages;
 import com.jandilog.chat.dto.ChatMessageView;
@@ -68,17 +68,17 @@ class ChatAttachmentStompIntegrationTest extends ChatAttachmentIntegrationTest {
 		ChatMessageView sent = sendWith(leader, general, "", List.of(attachmentId));
 
 		JsonNode created = client.take(received);
-		assertThat(created.path("type").asText()).isEqualTo("MESSAGE_CREATED");
+		assertThat(created.path("type").asString()).isEqualTo("MESSAGE_CREATED");
 		JsonNode attachment = created.path("message").path("attachments").path(0);
-		assertThat(attachment.path("id").asText()).isEqualTo(attachmentId);
-		assertThat(attachment.path("contentType").asText()).isEqualTo("image/jpeg");
+		assertThat(attachment.path("id").asString()).isEqualTo(attachmentId);
+		assertThat(attachment.path("contentType").asString()).isEqualTo("image/jpeg");
 		assertThat(attachment.path("size").asLong()).isEqualTo(321);
-		assertThat(attachment.path("url").asText()).endsWith("&expires=3600");
+		assertThat(attachment.path("url").asString()).endsWith("&expires=3600");
 
 		messageService.edit(leader, sent.id(), "설명 추가");
 		JsonNode updated = client.take(received);
-		assertThat(updated.path("type").asText()).isEqualTo("MESSAGE_UPDATED");
-		assertThat(updated.path("message").path("attachments").path(0).path("id").asText()).isEqualTo(attachmentId);
+		assertThat(updated.path("type").asString()).isEqualTo("MESSAGE_UPDATED");
+		assertThat(updated.path("message").path("attachments").path(0).path("id").asString()).isEqualTo(attachmentId);
 
 		reply(teammate, general, sent.id(), "답글");
 		client.take(received);
@@ -107,7 +107,7 @@ class ChatAttachmentStompIntegrationTest extends ChatAttachmentIntegrationTest {
 
 	private Client connected(long memberId) {
 		WebSocketStompClient stomp = new WebSocketStompClient(new StandardWebSocketClient());
-		stomp.setMessageConverter(new MappingJackson2MessageConverter());
+		stomp.setMessageConverter(new JacksonJsonMessageConverter());
 		StompHeaders connectHeaders = new StompHeaders();
 		connectHeaders.add("Authorization", "Bearer " + bearerFor(memberId));
 		Client client = new Client(stomp);

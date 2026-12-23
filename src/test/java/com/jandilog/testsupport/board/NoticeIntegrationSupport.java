@@ -8,7 +8,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
 
 // 공지 통합 테스트 공통: 공지 호출 도우미와 목록 읽기. 정리는 BoardIntegrationTest가 작성자(관리자) 기준으로 한다
@@ -37,7 +37,7 @@ public abstract class NoticeIntegrationSupport extends BoardIntegrationTest {
 	public record NoticePage(List<JsonNode> items, String nextCursor) {
 
 		public List<String> titles() {
-			return items.stream().map(item -> item.path("title").asText()).toList();
+			return items.stream().map(item -> item.path("title").asString()).toList();
 		}
 
 	}
@@ -58,7 +58,7 @@ public abstract class NoticeIntegrationSupport extends BoardIntegrationTest {
 
 	// 공지를 만들고 id를 돌려준다
 	protected String newNotice(long adminId, String title, boolean pinned) {
-		return ok(createNotice(adminId, title, title + " 내용", pinned)).data().path("createNotice").path("id").asText();
+		return ok(createNotice(adminId, title, title + " 내용", pinned)).data().path("createNotice").path("id").asString();
 	}
 
 	protected NoticePage noticesPage(long memberId, String after) {
@@ -68,7 +68,7 @@ public abstract class NoticeIntegrationSupport extends BoardIntegrationTest {
 		JsonNode node = response.data().path("notices");
 		List<JsonNode> items = new ArrayList<>();
 		node.path("items").forEach(items::add);
-		return new NoticePage(items, node.path("nextCursor").isNull() ? null : node.path("nextCursor").asText());
+		return new NoticePage(items, node.path("nextCursor").isNull() ? null : node.path("nextCursor").asString());
 	}
 
 	// nextCursor가 null일 때까지 모든 페이지를 읽는다

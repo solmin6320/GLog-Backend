@@ -288,7 +288,7 @@ class TeamLeaveTransferIntegrationTest extends TeamIntegrationTest {
 				Map.of("teamId", teamId, "newLeaderId", Long.toString(successor)));
 		assertGraphQlOk(transferred);
 		assertThat(transferred.data().path("transferTeamLeadership").path("isLeader").asBoolean()).isFalse();
-		assertThat(transferred.data().path("transferTeamLeadership").path("leader").path("id").asText())
+		assertThat(transferred.data().path("transferTeamLeadership").path("leader").path("id").asString())
 				.isEqualTo(Long.toString(successor));
 		GraphQlResponse left = gql(leader, TeamGql.LEAVE, Map.of("teamId", teamId));
 

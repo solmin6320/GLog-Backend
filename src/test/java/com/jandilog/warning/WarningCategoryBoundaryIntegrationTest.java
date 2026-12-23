@@ -12,7 +12,7 @@ import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.judgment.domain.JudgmentWeek;
 import com.jandilog.testsupport.admin.AdminIntegrationTest;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
@@ -85,7 +85,7 @@ class WarningCategoryBoundaryIntegrationTest extends AdminIntegrationTest {
 
 		JsonNode items = history(member).path("items");
 		assertThat(items).hasSize(1);
-		assertThat(items.get(0).path("status").asText()).isEqualTo("ACTIVE");
+		assertThat(items.get(0).path("status").asString()).isEqualTo("ACTIVE");
 		assertThat(categories(items.get(0))).containsExactly("삭제된 팀");
 		JsonNode profile = profile(activeMember(), member);
 		assertThat(profile.path("warning").path("warningCount").asInt()).isEqualTo(1);
@@ -191,19 +191,19 @@ class WarningCategoryBoundaryIntegrationTest extends AdminIntegrationTest {
 
 	private static List<String> categories(JsonNode item) {
 		List<String> categories = new ArrayList<>();
-		item.path("categories").forEach(category -> categories.add(category.asText()));
+		item.path("categories").forEach(category -> categories.add(category.asString()));
 		return categories;
 	}
 
 	private static List<String> names(JsonNode teams) {
 		List<String> names = new ArrayList<>();
-		teams.forEach(team -> names.add(team.path("name").asText()));
+		teams.forEach(team -> names.add(team.path("name").asString()));
 		return names;
 	}
 
 	private static Map<String, Integer> teamCounts(JsonNode teams) {
 		Map<String, Integer> counts = new LinkedHashMap<>();
-		teams.forEach(team -> counts.put(team.path("name").asText(), team.path("count").asInt()));
+		teams.forEach(team -> counts.put(team.path("name").asString(), team.path("count").asInt()));
 		return counts;
 	}
 

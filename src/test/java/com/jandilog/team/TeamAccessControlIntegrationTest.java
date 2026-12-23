@@ -12,7 +12,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.team.dto.SentInvitationResponse;
 import com.jandilog.team.support.TeamGql;
@@ -130,13 +130,13 @@ class TeamAccessControlIntegrationTest extends TeamIntegrationTest {
 
 		assertGraphQlOk(response);
 		JsonNode info = response.data().path("team");
-		assertThat(info.path("id").asText()).isEqualTo(Long.toString(team.id()));
-		assertThat(info.path("name").asText()).isEqualTo("접근 팀");
+		assertThat(info.path("id").asString()).isEqualTo(Long.toString(team.id()));
+		assertThat(info.path("name").asString()).isEqualTo("접근 팀");
 		assertThat(info.path("isPublic").asBoolean()).isTrue();
 		assertThat(info.path("isLeader").asBoolean()).isFalse();
 		assertThat(info.path("memberCount").asInt()).isEqualTo(2);
-		assertThat(info.path("leader").path("id").asText()).isEqualTo(Long.toString(leader));
-		assertThat(info.path("createdAt").asText()).isNotBlank();
+		assertThat(info.path("leader").path("id").asString()).isEqualTo(Long.toString(leader));
+		assertThat(info.path("createdAt").asString()).isNotBlank();
 		assertThat(info.path("joinedAt").isNull()).isTrue();
 	}
 
@@ -155,7 +155,7 @@ class TeamAccessControlIntegrationTest extends TeamIntegrationTest {
 		assertGraphQlOk(gql(leader, TeamGql.TEAM, Map.of("id", id)));
 		GraphQlResponse byAdmin = gql(admin, TeamGql.TEAM, Map.of("id", id));
 		assertGraphQlOk(byAdmin);
-		assertThat(byAdmin.data().path("team").path("name").asText()).isEqualTo("비공개 접근 팀");
+		assertThat(byAdmin.data().path("team").path("name").asString()).isEqualTo("비공개 접근 팀");
 	}
 
 	@Test
@@ -165,7 +165,7 @@ class TeamAccessControlIntegrationTest extends TeamIntegrationTest {
 		GraphQlResponse mine = run(admin, "team");
 		assertGraphQlOk(mine);
 		assertThat(mine.data().path("team").path("isLeader").asBoolean()).isFalse();
-		assertThat(mine.data().path("team").path("joinedAt").asText()).isNotBlank();
+		assertThat(mine.data().path("team").path("joinedAt").asString()).isNotBlank();
 		assertGraphQlOk(run(admin, "teamMembers"));
 		assertGraphQlOk(run(admin, "teamInviteCode"));
 		assertGraphQlOk(run(admin, "deleteTeam"));

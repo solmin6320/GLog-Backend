@@ -11,7 +11,7 @@ import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.judgment.domain.JudgmentWeek;
 import com.jandilog.testsupport.admin.AdminIntegrationTest;
 
@@ -93,7 +93,7 @@ class WarningHistoryIntegrationTest extends AdminIntegrationTest {
 				Map.of("id", Long.toString(scenario.member())))).path("profile");
 		long activeRows = 0;
 		for (JsonNode item : items) {
-			activeRows += "ACTIVE".equals(item.path("status").asText()) ? 1 : 0;
+			activeRows += "ACTIVE".equals(item.path("status").asString()) ? 1 : 0;
 		}
 		assertThat(profile.path("warning").path("warningCount").asLong()).isEqualTo(activeRows);
 	}
@@ -164,28 +164,28 @@ class WarningHistoryIntegrationTest extends AdminIntegrationTest {
 
 		JsonNode first = dataOf(asMember(member, HISTORY, Map.of())).path("myWarningHistory");
 		assertThat(first.path("items")).hasSize(20);
-		assertThat(first.path("items").get(0).path("weekStart").asText()).isEqualTo(weeks.get(20).toString());
-		assertThat(first.path("items").get(19).path("weekStart").asText()).isEqualTo(weeks.get(1).toString());
-		String cursor = first.path("nextCursor").asText();
+		assertThat(first.path("items").get(0).path("weekStart").asString()).isEqualTo(weeks.get(20).toString());
+		assertThat(first.path("items").get(19).path("weekStart").asString()).isEqualTo(weeks.get(1).toString());
+		String cursor = first.path("nextCursor").asString();
 		assertThat(cursor).isNotBlank();
 
 		JsonNode second = dataOf(asMember(member, HISTORY, Map.of("after", cursor))).path("myWarningHistory");
 		assertThat(second.path("items")).hasSize(1);
-		assertThat(second.path("items").get(0).path("weekStart").asText()).isEqualTo(weeks.get(0).toString());
+		assertThat(second.path("items").get(0).path("weekStart").asString()).isEqualTo(weeks.get(0).toString());
 		assertThat(second.path("nextCursor").isNull()).isTrue();
 	}
 
 	private static void assertRow(JsonNode row, LocalDate week, String status, String... categories) {
-		assertThat(row.path("weekStart").asText()).isEqualTo(week.toString());
-		assertThat(row.path("weekEnd").asText()).isEqualTo(week.plusDays(6).toString());
-		assertThat(row.path("status").asText()).isEqualTo(status);
+		assertThat(row.path("weekStart").asString()).isEqualTo(week.toString());
+		assertThat(row.path("weekEnd").asString()).isEqualTo(week.plusDays(6).toString());
+		assertThat(row.path("status").asString()).isEqualTo(status);
 		List<String> actual = new ArrayList<>();
-		row.path("categories").forEach(category -> actual.add(category.asText()));
+		row.path("categories").forEach(category -> actual.add(category.asString()));
 		assertThat(actual).containsExactly(categories);
 	}
 
 	private static void assertCount(JsonNode team, String name, int count) {
-		assertThat(team.path("name").asText()).isEqualTo(name);
+		assertThat(team.path("name").asString()).isEqualTo(name);
 		assertThat(team.path("count").asInt()).isEqualTo(count);
 	}
 

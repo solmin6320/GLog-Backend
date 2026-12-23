@@ -33,8 +33,8 @@ import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.jandilog.judgment.domain.HoldReason;
 import com.jandilog.judgment.dto.GrassDay;
 import com.jandilog.judgment.dto.GrassSnapshot;
@@ -211,11 +211,11 @@ class GrassCacheServiceTest extends JudgmentIntegrationTest {
 		JsonNode node = objectMapper.readTree(json);
 
 		assertThat(node.path("memberId").asLong()).isEqualTo(memberId);
-		assertThat(node.path("from").asText()).isEqualTo("2026-09-28");
-		assertThat(node.path("to").asText()).isEqualTo("2026-10-05");
-		assertThat(node.path("fetchedAt").asText()).isEqualTo("2026-10-05T08:30");
+		assertThat(node.path("from").asString()).isEqualTo("2026-09-28");
+		assertThat(node.path("to").asString()).isEqualTo("2026-10-05");
+		assertThat(node.path("fetchedAt").asString()).isEqualTo("2026-10-05T08:30");
 		assertThat(node.path("days")).hasSize(8);
-		assertThat(node.path("days").get(0).path("date").asText()).isEqualTo("2026-09-28");
+		assertThat(node.path("days").get(0).path("date").asString()).isEqualTo("2026-09-28");
 		assertThat(node.path("days").get(0).path("count").asInt()).isEqualTo(1);
 		assertThat(json).doesNotContain(LOGIN);
 	}
