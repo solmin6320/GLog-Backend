@@ -100,7 +100,7 @@ class GrassAutoRefreshServiceTest {
 	}
 
 	private GrassAutoRefreshService service() {
-		return service(1500, manual);
+		return service(3000, manual);
 	}
 
 	private static LocalDateTime minutesAgo(long minutes) {
@@ -378,7 +378,7 @@ class GrassAutoRefreshServiceTest {
 		assertThat(store).doesNotContainKey(GrassHistoryCacheService.key(MEMBER_ID));
 	}
 
-	// ----- 본인 화면 (2026-12-22 사용자 결정): 10분 기준과 갱신 중 표시 -----
+	// ----- 본인 (2026-12-22·12-23 사용자 결정): 2분 기준, 오늘 없는 캐시, 갱신 중 표시 -----
 
 	// 오늘 grass: 캐시를 fetchedAt에 받은 것으로 넣는다
 	private void storeGrass(LocalDateTime fetchedAt) {
@@ -398,12 +398,12 @@ class GrassAutoRefreshServiceTest {
 	}
 
 	@Test
-	void 본인은_10분이_지나면_맡기고_남의_것은_1시간_그대로다() {
+	void 본인은_2분이_지나면_맡기고_남의_것은_1시간_그대로다() {
 		GrassAutoRefreshService service = service();
 
-		storeGrass(minutesAgo(10));
+		storeGrass(minutesAgo(2));
 		assertThat(service.offerOwn(MEMBER_ID, cache.findLatest(MEMBER_ID))).isFalse();
-		storeGrass(minutesAgo(11));
+		storeGrass(minutesAgo(2).minusSeconds(1));
 		assertThat(service.offer(MEMBER_ID, cache.findLatest(MEMBER_ID))).isFalse();
 		assertThat(manual.pending()).isZero();
 		assertThat(service.offerOwn(MEMBER_ID, cache.findLatest(MEMBER_ID))).isTrue();
@@ -430,7 +430,7 @@ class GrassAutoRefreshServiceTest {
 		assertThat(service.offerOwn(MEMBER_ID, cache.findLatest(MEMBER_ID))).isTrue();
 		manual.runAll();
 
-		advanceMinutes(3);
+		advanceMinutes(2);
 		assertThat(service.offerOwn(MEMBER_ID, cache.findLatest(MEMBER_ID))).isFalse();
 
 		assertThat(storedFetchedAt()).isEqualTo(NOW);
@@ -507,30 +507,108 @@ class GrassAutoRefreshServiceTest {
 		assertThat(manual.pending()).isZero();
 	}
 
-	@Test
-	void 남은_상한이_20퍼센트보다_적으면_본인도_1시간_기준이다() {
-		GrassAutoRefreshService service = service(10, manual);
-		storeGrass(minutesAgo(30));
-		// 9번 쓰면 1번(10%) 남는다
-		assertThat(service.reserveCalls(9)).isTrue();
-		assertThat(service.offerOwn(MEMBER_ID, cache.findLatest(MEMBER_ID))).isFalse();
+	// 상한 100에서 used번 쓴 뒤 seconds초 지난 본인 캐시를 맡기는가
+	private boolean offeredOwn(int used, long seconds) {
+		GrassAutoRefreshService service = service(100, new ManualExecutor());
+		assertThat(service.reserveCalls(used)).isTrue();
+		storeGrass(NOW.minusSeconds(seconds));
+		return service.offerOwn(MEMBER_ID, cache.findLatest(MEMBER_ID));
+	}
 
-		storeGrass(minutesAgo(61));
+	@Test
+	void 남은_상한이_정확히_40퍼센트면_2분이고_그보다_적으면_10분_기준이다() {
+		assertThat(offeredOwn(60, 120)).isFalse();
+		assertThat(offeredOwn(60, 121)).isTrue();
+
+		assertThat(offeredOwn(61, 121)).isFalse();
+		assertThat(offeredOwn(61, 600)).isFalse();
+		assertThat(offeredOwn(61, 601)).isTrue();
+	}
+
+	@Test
+	void 남은_상한이_정확히_20퍼센트면_10분이고_그보다_적으면_1시간_기준이다() {
+		assertThat(offeredOwn(80, 600)).isFalse();
+		assertThat(offeredOwn(80, 601)).isTrue();
+
+		assertThat(offeredOwn(81, 601)).isFalse();
+		assertThat(offeredOwn(81, 3600)).isFalse();
+		assertThat(offeredOwn(81, 3601)).isTrue();
+	}
+
+	@Test
+	void 새_시간이_되면_다시_2분_기준이다() {
+		GrassAutoRefreshService service = service(100, manual);
+		service.reserveCalls(100);
+		advanceMinutes(60);
+		storeGrass(NOW.plusMinutes(57));
+
 		assertThat(service.offerOwn(MEMBER_ID, cache.findLatest(MEMBER_ID))).isTrue();
 	}
 
 	@Test
-	void 남은_상한이_정확히_20퍼센트거나_새_시간이_되면_10분_기준이다() {
-		GrassAutoRefreshService service = service(10, manual);
-		storeGrass(minutesAgo(30));
-		service.reserveCalls(8);
-		assertThat(service.offerOwn(MEMBER_ID, cache.findLatest(MEMBER_ID))).isTrue();
+	void 자정이_지나_오늘이_없으면_2분이_안_됐어도_맡기고_남의_것은_그대로다() {
+		GrassAutoRefreshService service = service();
+		storeGrass(TODAY.atTime(23, 59, 30));
+		fixAt(TODAY.atTime(23, 59, 59));
+		assertThat(service.offerOwn(MEMBER_ID, cache.findLatest(MEMBER_ID))).isFalse();
 
-		GrassAutoRefreshService nextHour = service(10, manual);
-		nextHour.reserveCalls(10);
-		advanceMinutes(60);
-		storeGrass(NOW.plusMinutes(45));
-		assertThat(nextHour.offerOwn(MEMBER_ID, cache.findLatest(MEMBER_ID))).isTrue();
+		fixAt(TODAY.plusDays(1).atStartOfDay());
+		assertThat(service.offer(MEMBER_ID, cache.findLatest(MEMBER_ID))).isFalse();
+		assertThat(service.offerOwn(MEMBER_ID, cache.findLatest(MEMBER_ID))).isTrue();
+		manual.runAll();
+
+		assertThat(cache.findLatest(MEMBER_ID).orElseThrow().to()).isEqualTo(TODAY.plusDays(1));
+		assertThat(service.offerOwn(MEMBER_ID, cache.findLatest(MEMBER_ID))).isFalse();
+		assertThat(fakeGrass.callCount()).isEqualTo(1);
+	}
+
+	@Test
+	void 오늘이_없으면_남은_상한이_적어도_맡기고_상한이_바닥이면_맡기지_않는다() {
+		storeGrass(TODAY.atTime(23, 59, 30));
+		fixAt(TODAY.plusDays(1).atTime(0, 0, 1));
+		Optional<GrassSnapshot> yesterday = cache.findLatest(MEMBER_ID);
+
+		GrassAutoRefreshService low = service(100, manual);
+		low.reserveCalls(99);
+		assertThat(low.offerOwn(MEMBER_ID, yesterday)).isTrue();
+
+		GrassAutoRefreshService empty = service(100, manual);
+		empty.reserveCalls(100);
+		assertThat(empty.offerOwn(MEMBER_ID, yesterday)).isFalse();
+	}
+
+	// 실제 클라이언트는 응답에 빠진 날이 있으면 API_ERROR로 끝낸다(GitHubGrassClient.daysBetween)
+	@Test
+	void 받은_값에도_오늘이_없으면_실패로_세어_10분_쉰다() {
+		GrassAutoRefreshService service = service();
+		storeGrass(TODAY.atTime(23, 59, 30));
+		LocalDateTime midnight = TODAY.plusDays(1).atStartOfDay();
+		fixAt(midnight);
+		fakeGrass.respondWith((login, from, to, call) -> FakeGrassClient.uniform(from, to.minusDays(1), 1));
+		assertThat(service.offerOwn(MEMBER_ID, cache.findLatest(MEMBER_ID))).isTrue();
+		manual.runAll();
+
+		for (int second = 0; second < 600; second += 30) {
+			fixAt(midnight.plusSeconds(second));
+			assertThat(service.offerOwn(MEMBER_ID, cache.findLatest(MEMBER_ID))).isFalse();
+		}
+		assertThat(fakeGrass.callCount()).isEqualTo(1);
+		fixAt(midnight.plusMinutes(10));
+		assertThat(service.offerOwn(MEMBER_ID, cache.findLatest(MEMBER_ID))).isTrue();
+	}
+
+	@Test
+	void 월요일_자정에는_오늘이_없어도_판정_40분_뒤까지_맡기지_않는다() {
+		GrassAutoRefreshService service = service();
+		// 2026-10-18 일요일에 받은 캐시
+		LocalDate sunday = LocalDate.of(2026, 10, 18);
+		fixAt(sunday.atTime(23, 59));
+		cache.refresh(MEMBER_ID, 1007L, "user7");
+
+		fixAt(sunday.plusDays(1).atStartOfDay());
+		assertThat(service.offerOwn(MEMBER_ID, cache.findLatest(MEMBER_ID))).isFalse();
+		fixAt(sunday.plusDays(1).atTime(7, 40));
+		assertThat(service.offerOwn(MEMBER_ID, cache.findLatest(MEMBER_ID))).isTrue();
 	}
 
 	// 맡긴 작업을 테스트가 runAll로 돌릴 때까지 쥐고 있는 실행기
