@@ -2,7 +2,7 @@ package com.jandilog.common.config;
 
 import java.util.Locale;
 
-import org.springframework.boot.autoconfigure.web.ServerProperties;
+import org.springframework.boot.web.server.autoconfigure.ServerProperties;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
@@ -17,7 +17,7 @@ public class ProdProfileValidator {
 	private static final String REDIRECT_URI_KEY = "spring.security.oauth2.client.registration.github.redirect-uri";
 	private static final String GRASS_URL_KEY = "jandilog.grass.github-graphql-url";
 	private static final String REDIS_SSL_KEY = "spring.data.redis.ssl.enabled";
-	private static final String MONGO_URI_KEY = "spring.data.mongodb.uri";
+	private static final String MONGO_URI_KEY = "spring.mongodb.uri";
 	private static final String DB_PASSWORD_KEY = "spring.datasource.password";
 	private static final String DB_URL_KEY = "spring.datasource.url";
 

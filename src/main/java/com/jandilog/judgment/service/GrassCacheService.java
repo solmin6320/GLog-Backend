@@ -24,8 +24,8 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.jandilog.judgment.domain.HoldReason;
 import com.jandilog.judgment.dto.GrassDay;
 import com.jandilog.judgment.dto.GrassSnapshot;
@@ -216,7 +216,7 @@ public class GrassCacheService {
 		try {
 			return Optional.of(codec.read(json));
 		}
-		catch (JsonProcessingException | DateTimeParseException | IllegalArgumentException e) {
+		catch (JacksonException | DateTimeParseException | IllegalArgumentException e) {
 			// 깨진 캐시는 없는 것으로 보고 다음 조회가 덮어쓴다
 			log.warn("잔디 캐시를 읽지 못했어요 key={}", key(memberId, date));
 			return Optional.empty();
@@ -300,7 +300,7 @@ public class GrassCacheService {
 		try {
 			redis.opsForValue().set(key(snapshot.memberId(), today), codec.write(snapshot), TTL);
 		}
-		catch (JsonProcessingException | DataAccessException e) {
+		catch (JacksonException | DataAccessException e) {
 			log.warn("잔디 캐시를 저장하지 못했어요 memberId={} type={}", snapshot.memberId(), e.getClass().getSimpleName());
 		}
 	}

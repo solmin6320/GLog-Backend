@@ -20,9 +20,9 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.jandilog.common.config.GrassProperties;
 import com.jandilog.common.time.KstFormats;
 import com.jandilog.judgment.domain.HoldReason;
@@ -154,7 +154,7 @@ public class GitHubProfileHttpClient implements GitHubProfileClient {
 			if (hasErrorType(errors, "NOT_FOUND")) {
 				throw new GrassFetchException(HoldReason.IDENTITY_MISMATCH, "GitHub에서 사용자를 찾지 못했어요");
 			}
-			log.warn("GitHub 프로필 조회 GraphQL 오류 type={}", errors.get(0).path("type").asText("unknown"));
+			log.warn("GitHub 프로필 조회 GraphQL 오류 type={}", errors.get(0).path("type").asString("unknown"));
 			throw new GrassFetchException(HoldReason.API_ERROR, "GitHub가 오류를 돌려줬어요");
 		}
 		JsonNode user = root.path("data").path("user");
@@ -204,7 +204,7 @@ public class GitHubProfileHttpClient implements GitHubProfileClient {
 				log.warn("GitHub Projects 조회 권한이 없어요(서버 토큰에 read:project 필요)");
 				return Section.failed(GitHubSectionStatus.NO_PERMISSION);
 			}
-			log.warn("GitHub Projects 조회 GraphQL 오류 type={}", errors.get(0).path("type").asText("unknown"));
+			log.warn("GitHub Projects 조회 GraphQL 오류 type={}", errors.get(0).path("type").asString("unknown"));
 			return Section.failed(GitHubSectionStatus.ERROR);
 		}
 		JsonNode user = root.path("data").path("user");
@@ -315,7 +315,7 @@ public class GitHubProfileHttpClient implements GitHubProfileClient {
 	static boolean isPublic(JsonNode repository) {
 		JsonNode isPrivate = repository.path("isPrivate");
 		return isPrivate.isBoolean() && !isPrivate.asBoolean()
-				&& "PUBLIC".equals(repository.path("visibility").asText(null));
+				&& "PUBLIC".equals(repository.path("visibility").asString(null));
 	}
 
 	// 확인할 수 없으면(회원 숫자 id나 응답 databaseId가 없음) 다른 계정으로 본다(fail-closed)
@@ -331,7 +331,7 @@ public class GitHubProfileHttpClient implements GitHubProfileClient {
 
 	private static boolean hasErrorType(JsonNode errors, String type) {
 		for (JsonNode error : errors) {
-			if (type.equals(error.path("type").asText())) {
+			if (type.equals(error.path("type").asString())) {
 				return true;
 			}
 		}
@@ -345,13 +345,13 @@ public class GitHubProfileHttpClient implements GitHubProfileClient {
 		try {
 			return OBJECT_MAPPER.readTree(body);
 		}
-		catch (JsonProcessingException e) {
+		catch (JacksonException e) {
 			throw new GrassFetchException(HoldReason.API_ERROR, "GitHub 응답을 읽지 못했어요", e);
 		}
 	}
 
 	private static String text(JsonNode node) {
-		return node.isTextual() ? node.asText() : null;
+		return node.isString() ? node.asString() : null;
 	}
 
 	private static String githubUrl(JsonNode node) {

@@ -1,6 +1,5 @@
 package com.jandilog.common.security;
 
-import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -23,7 +22,8 @@ import org.springframework.security.oauth2.client.web.AuthorizationRequestReposi
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
 import org.springframework.security.oauth2.core.endpoint.OAuth2ParameterNames;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -117,7 +117,7 @@ public class EncryptedCookieAuthorizationRequestRepository
 				}
 				try {
 					return fromJson(decrypt(value));
-				} catch (GeneralSecurityException | RuntimeException | IOException e) {
+				} catch (GeneralSecurityException | RuntimeException e) {
 					return null;
 				}
 			}
@@ -138,7 +138,7 @@ public class EncryptedCookieAuthorizationRequestRepository
 		body.put("authorizationRequestUri", request.getAuthorizationRequestUri());
 		try {
 			return JSON.writeValueAsString(body);
-		} catch (IOException e) {
+		} catch (JacksonException e) {
 			throw new IllegalStateException("OAuth 인증 요청을 쿠키로 만들지 못했어요", e);
 		}
 	}
@@ -155,7 +155,7 @@ public class EncryptedCookieAuthorizationRequestRepository
 	}
 
 	@SuppressWarnings("unchecked")
-	private OAuth2AuthorizationRequest fromJson(String json) throws IOException {
+	private OAuth2AuthorizationRequest fromJson(String json) {
 		Map<String, Object> body = JSON.readValue(json, Map.class);
 		if (!(body.get("exp") instanceof Number exp) || clock.instant().getEpochSecond() > exp.longValue()) {
 			return null;

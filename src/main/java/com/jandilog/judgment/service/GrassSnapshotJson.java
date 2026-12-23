@@ -4,13 +4,13 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.jandilog.judgment.dto.GrassDay;
 import com.jandilog.judgment.dto.GrassSnapshot;
 
 // 잔디 스냅샷과 Redis JSON의 변환. 날짜는 문자열로 두어 ObjectMapper 설정과 무관하게 같은 JSON이 나온다.
-// 읽을 때 JSON이 깨졌거나 빈 값·잘못된 날짜가 있으면 JsonProcessingException, DateTimeParseException, IllegalArgumentException
+// 읽을 때 JSON이 깨졌거나 빈 값·잘못된 날짜가 있으면 JacksonException, DateTimeParseException, IllegalArgumentException
 final class GrassSnapshotJson {
 
 	private final ObjectMapper objectMapper;
@@ -19,11 +19,11 @@ final class GrassSnapshotJson {
 		this.objectMapper = objectMapper;
 	}
 
-	String write(GrassSnapshot snapshot) throws JsonProcessingException {
+	String write(GrassSnapshot snapshot) throws JacksonException {
 		return objectMapper.writeValueAsString(toEntry(snapshot));
 	}
 
-	GrassSnapshot read(String json) throws JsonProcessingException {
+	GrassSnapshot read(String json) throws JacksonException {
 		return toSnapshot(objectMapper.readValue(json, CacheEntry.class));
 	}
 

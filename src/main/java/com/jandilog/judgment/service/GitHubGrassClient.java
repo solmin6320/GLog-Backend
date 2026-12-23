@@ -20,9 +20,9 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.jandilog.common.config.GrassProperties;
 import com.jandilog.judgment.domain.GrassLookupLimit;
 import com.jandilog.judgment.domain.HoldReason;
@@ -144,7 +144,7 @@ public class GitHubGrassClient implements GrassClient {
 		try {
 			root = OBJECT_MAPPER.readTree(body);
 		}
-		catch (JsonProcessingException e) {
+		catch (JacksonException e) {
 			throw new GrassFetchException(HoldReason.API_ERROR, "GitHub 응답을 읽지 못했어요", e);
 		}
 
@@ -153,14 +153,14 @@ public class GitHubGrassClient implements GrassClient {
 			// 없는 사용자는 재시도해도 풀리지 않는다. 레이트리밋(RATE_LIMITED) 등 나머지는 재시도 대상
 			boolean notFound = false;
 			for (JsonNode error : errors) {
-				if (NOT_FOUND.equals(error.path("type").asText())) {
+				if (NOT_FOUND.equals(error.path("type").asString())) {
 					notFound = true;
 				}
 			}
 			if (notFound) {
 				throw new GrassFetchException(HoldReason.IDENTITY_MISMATCH, "GitHub에서 사용자를 찾지 못했어요");
 			}
-			log.warn("GitHub 잔디 조회 GraphQL 오류 type={}", errors.get(0).path("type").asText("unknown"));
+			log.warn("GitHub 잔디 조회 GraphQL 오류 type={}", errors.get(0).path("type").asString("unknown"));
 			throw new GrassFetchException(HoldReason.API_ERROR, "GitHub가 오류를 돌려줬어요");
 		}
 
@@ -199,7 +199,7 @@ public class GitHubGrassClient implements GrassClient {
 		JsonNode createdAt = userOf(body, githubId).path("createdAt");
 		LocalDate joined;
 		try {
-			joined = OffsetDateTime.parse(createdAt.asText("")).toLocalDate();
+			joined = OffsetDateTime.parse(createdAt.asString("")).toLocalDate();
 		}
 		catch (DateTimeParseException e) {
 			throw new GrassFetchException(HoldReason.API_ERROR, "GitHub 응답의 가입일을 읽지 못했어요");
@@ -257,7 +257,7 @@ public class GitHubGrassClient implements GrassClient {
 
 	private static LocalDate parseDate(JsonNode node) {
 		try {
-			return LocalDate.parse(node.asText(""));
+			return LocalDate.parse(node.asString(""));
 		}
 		catch (DateTimeParseException e) {
 			// 원인 예외 메시지에 응답 문자열이 담기므로 붙이지 않는다
