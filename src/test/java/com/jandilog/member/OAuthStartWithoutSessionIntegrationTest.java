@@ -9,9 +9,13 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.apache.catalina.Context;
 import org.apache.catalina.Manager;
@@ -37,11 +41,13 @@ import com.sun.net.httpserver.HttpServer;
 
 // 비로그인 OAuth 시작 요청이 서버 세션을 만들지 않는다 (S2-02). 없는 registrationId는 404 (S1-04)
 // 가짜 GitHub 서버를 두고 실제 필터 체인으로 시작 → 콜백 → 코드 교환까지 PKCE가 이어지는지 본다
+// 가짜 GitHub도 실제처럼 시작 주소의 code_challenge와 토큰 요청의 code_verifier가 맞을 때만 토큰을 준다
 @ExtendWith(OutputCaptureExtension.class)
 @TestPropertySource(properties = "jandilog.auth.require-code-verifier=true")
 class OAuthStartWithoutSessionIntegrationTest extends AuthIntegrationTest {
 
 	private static final String TOKEN_PREFIX = "gho_test_";
+	private static final Map<String, String> GITHUB_CHALLENGES = new ConcurrentHashMap<>();
 	private static final HttpServer GITHUB = startFakeGithub();
 	private static final String VERIFIER = "dBjftJeZ4CVP-mJ92K27uhbUJU1p1r_wW1gFWFOEjXk";
 	private static final String CHALLENGE = "ngF5GsXcbwljx6u133FFr3Xht9xooA_DuaX_3QwODtc";
@@ -77,13 +83,18 @@ class OAuthStartWithoutSessionIntegrationTest extends AuthIntegrationTest {
 			HttpServer server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
 			server.createContext("/login/oauth/access_token", exchange -> {
 				String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-				String code = body.replaceAll(".*(?:^|&)code=([^&]*).*", "$1");
-				respondJson(exchange, "{\"access_token\":\"" + TOKEN_PREFIX + code
+				String code = formParam(body, "code");
+				String verifier = formParam(body, "code_verifier");
+				if (verifier == null || !s256(verifier).equals(GITHUB_CHALLENGES.get(code))) {
+					respondJson(exchange, 400, "{\"error\":\"bad_verification_code\"}");
+					return;
+				}
+				respondJson(exchange, 200, "{\"access_token\":\"" + TOKEN_PREFIX + code
 						+ "\",\"token_type\":\"bearer\",\"scope\":\"read:user\"}");
 			});
 			server.createContext("/user", exchange -> {
 				String id = exchange.getRequestHeaders().getFirst("Authorization").substring(("Bearer " + TOKEN_PREFIX).length());
-				respondJson(exchange, "{\"id\":" + id + ",\"login\":\"cookie-flow-" + id + "\",\"name\":\"쿠키\"}");
+				respondJson(exchange, 200, "{\"id\":" + id + ",\"login\":\"cookie-flow-" + id + "\",\"name\":\"쿠키\"}");
 			});
 			server.start();
 			return server;
@@ -92,12 +103,36 @@ class OAuthStartWithoutSessionIntegrationTest extends AuthIntegrationTest {
 		}
 	}
 
-	private static void respondJson(HttpExchange exchange, String json) throws IOException {
+	private static void respondJson(HttpExchange exchange, int status, String json) throws IOException {
 		byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
 		exchange.getResponseHeaders().set("Content-Type", "application/json");
-		exchange.sendResponseHeaders(200, bytes.length);
+		exchange.sendResponseHeaders(status, bytes.length);
 		exchange.getResponseBody().write(bytes);
 		exchange.close();
+	}
+
+	private static String formParam(String body, String name) {
+		return UriComponentsBuilder.fromUriString("?" + body).build().getQueryParams().getFirst(name);
+	}
+
+	private static String s256(String verifier) {
+		try {
+			byte[] digest = MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.US_ASCII));
+			return Base64.getUrlEncoder().withoutPadding().encodeToString(digest);
+		} catch (NoSuchAlgorithmException e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
+	// GitHub 승인 화면 대신 시작 주소의 code_challenge를 가짜 GitHub에 맡기고 콜백 경로를 준다
+	private static String approve(HttpResponse<?> start, long githubId) {
+		String authorize = start.headers().firstValue("Location").orElseThrow();
+		assertThat(queryParam(authorize, "code_challenge_method")).isEqualTo("S256");
+		String challenge = queryParam(authorize, "code_challenge");
+		// 프론트가 보낸 code_challenge와 섞이지 않는다
+		assertThat(challenge).isNotBlank().isNotEqualTo(CHALLENGE);
+		GITHUB_CHALLENGES.put(Long.toString(githubId), challenge);
+		return "/login/oauth2/code/github?code=" + githubId + "&state=" + queryParam(authorize, "state");
 	}
 
 	private Manager sessionManager() {
@@ -118,11 +153,6 @@ class OAuthStartWithoutSessionIntegrationTest extends AuthIntegrationTest {
 		return response.headers().allValues("Set-Cookie").stream()
 				.filter(c -> c.startsWith(EncryptedCookieAuthorizationRequestRepository.COOKIE_NAME + "="))
 				.findFirst().orElseThrow().split(";")[0];
-	}
-
-	private static String stateOf(HttpResponse<?> start) {
-		URI authorize = URI.create(start.headers().firstValue("Location").orElseThrow());
-		return UriComponentsBuilder.fromUri(authorize).build().getQueryParams().getFirst("state");
 	}
 
 	private static String queryParam(String location, String name) {
@@ -171,8 +201,7 @@ class OAuthStartWithoutSessionIntegrationTest extends AuthIntegrationTest {
 		HttpResponse<String> start = send("GET", "/oauth2/authorization/github?client=web&code_challenge=" + CHALLENGE, null);
 		assertThat(start.statusCode()).isEqualTo(302);
 
-		HttpResponse<String> callback = send("GET",
-				"/login/oauth2/code/github?code=" + githubId + "&state=" + stateOf(start), cookiePair(start));
+		HttpResponse<String> callback = send("GET", approve(start, githubId), cookiePair(start));
 
 		assertThat(callback.statusCode()).isEqualTo(302);
 		String location = callback.headers().firstValue("Location").orElseThrow();
@@ -190,8 +219,7 @@ class OAuthStartWithoutSessionIntegrationTest extends AuthIntegrationTest {
 
 		// 틀린 verifier로 코드가 소모되므로 다시 로그인해 자기 verifier로 교환한다
 		HttpResponse<String> again = send("GET", "/oauth2/authorization/github?client=web&code_challenge=" + CHALLENGE, null);
-		HttpResponse<String> againCallback = send("GET",
-				"/login/oauth2/code/github?code=" + githubId + "&state=" + stateOf(again), cookiePair(again));
+		HttpResponse<String> againCallback = send("GET", approve(again, githubId), cookiePair(again));
 		Map<String, Object> right = new HashMap<>();
 		right.put("code", queryParam(againCallback.headers().firstValue("Location").orElseThrow(), "code"));
 		right.put("verifier", VERIFIER);
@@ -206,10 +234,11 @@ class OAuthStartWithoutSessionIntegrationTest extends AuthIntegrationTest {
 		long githubId = members.nextGithubId();
 		HttpResponse<String> start = send("GET", "/oauth2/authorization/github?client=app&code_challenge=" + CHALLENGE, null);
 
-		HttpResponse<String> callback = send("GET",
-				"/login/oauth2/code/github?code=" + githubId + "&state=" + stateOf(start), cookiePair(start));
+		HttpResponse<String> callback = send("GET", approve(start, githubId), cookiePair(start));
 
-		assertThat(callback.headers().firstValue("Location").orElseThrow()).startsWith(authProperties.appDeepLink());
+		String location = callback.headers().firstValue("Location").orElseThrow();
+		assertThat(location).startsWith(authProperties.appDeepLink());
+		assertThat(queryParam(location, "code")).isNotBlank();
 	}
 
 	@Test
@@ -218,10 +247,12 @@ class OAuthStartWithoutSessionIntegrationTest extends AuthIntegrationTest {
 		HttpResponse<String> mine = send("GET", "/oauth2/authorization/github?client=web", null);
 		HttpResponse<String> other = send("GET", "/oauth2/authorization/github?client=web", null);
 
-		HttpResponse<String> noCookie = send("GET",
-				"/login/oauth2/code/github?code=" + githubId + "&state=" + stateOf(mine), null);
-		HttpResponse<String> otherState = send("GET",
-				"/login/oauth2/code/github?code=" + githubId + "&state=" + stateOf(other), cookiePair(mine));
+		// 쿠키의 verifier가 mine 것이라 mine을 나중에 맡긴다. code_verifier 불일치가 아니라 state로 막히는지 본다
+		String otherCallback = approve(other, githubId);
+		String mineCallback = approve(mine, githubId);
+
+		HttpResponse<String> noCookie = send("GET", mineCallback, null);
+		HttpResponse<String> otherState = send("GET", otherCallback, cookiePair(mine));
 
 		for (HttpResponse<String> response : List.of(noCookie, otherState)) {
 			assertThat(response.statusCode()).isEqualTo(302);

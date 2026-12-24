@@ -269,6 +269,47 @@ class RepositoryViewHttpClientTest {
 	}
 
 	@Test
+	void fork가_불리언이_아니면_0이_아닌_정수와_true_문자열만_포크로_본다() {
+		for (Object fork : List.of(Map.of(), List.of(1), "", "abc", "1", 0, 1.5, "false")) {
+			reply(REPO, 200, repo(Map.of("fork", fork)));
+			assertThat(fetch().defaultBranch()).as("%s", fork).isEqualTo("main");
+		}
+		for (Object fork : List.of(1, "true")) {
+			reply(REPO, 200, repo(Map.of("fork", fork)));
+			assertThat(failure()).as("%s", fork).isEqualTo(Kind.GONE);
+		}
+	}
+
+	@Test
+	void 파일_mode가_문자열이_아니면_일반_파일이고_숫자는_글자로_읽는다() {
+		for (Object mode : List.of(Map.of(), List.of("120000"), true)) {
+			reply(TREE, 200, tree(List.of(nodeWithMode(mode))));
+			assertThat(fetch().entries()).as("%s", mode).extracting(RepositoryEntry::type)
+					.containsExactly(RepositoryEntryType.FILE);
+		}
+		reply(TREE, 200, tree(List.of(nodeWithMode(120000))));
+		assertThat(fetch().entries()).extracting(RepositoryEntry::type).containsExactly(RepositoryEntryType.SYMLINK);
+	}
+
+	private static Map<String, Object> nodeWithMode(Object mode) {
+		Map<String, Object> node = node("link", "blob", 3);
+		node.put("mode", mode);
+		return node;
+	}
+
+	@Test
+	void README의_type이나_encoding이_문자열이_아니면_없음_또는_빈_글이다() {
+		for (Object value : List.of(Map.of(), List.of("file"), 1)) {
+			reply(README, 200, Map.of("type", value, "path", "README.md", "encoding", "base64", "content", ""));
+			assertThat(fetch().readme()).as("type %s", value).isNull();
+
+			reply(README, 200, Map.of("type", "file", "path", "README.md", "encoding", value, "content", ""));
+			assertThat(fetch().readme()).as("encoding %s", value)
+					.isEqualTo(new RepositoryReadme("README.md", "", true));
+		}
+	}
+
+	@Test
 	void 이름_형식이_틀리면_부르지_않는다() {
 		for (String name : new String[] { "..", ".", "a/b", "a b", "" }) {
 			RepositoryFetchException e = catchThrowableOfType(RepositoryFetchException.class,

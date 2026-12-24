@@ -1,6 +1,7 @@
 package com.jandilog.common.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
 
@@ -16,6 +17,9 @@ import org.springframework.security.oauth2.server.resource.InvalidBearerTokenExc
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+
+import jakarta.servlet.ServletOutputStream;
+import jakarta.servlet.WriteListener;
 
 // 필터 단계 인증·권한 오류를 GraphQL 오류 모양 JSON으로 내린다. 토큰 오류 사유는 알리지 않는다 (E-03)
 class SecurityErrorResponderTest {
@@ -58,6 +62,45 @@ class SecurityErrorResponderTest {
 
 		assertThat(response.getContentAsString()).doesNotContain("expired", "Jwt", "2026-01-01");
 		assertThat(response.getHeader("WWW-Authenticate")).doesNotContain("error", "invalid_token");
+	}
+
+	// Tomcat은 끊긴 연결의 IOException만 조용히 넘긴다. 다른 예외로 감싸면 오류 로그가 남는다
+	@Test
+	void 연결이_끊겨_쓰지_못하면_IOException을_그대로_던진다() {
+		IOException disconnected = new IOException("Broken pipe");
+		MockHttpServletResponse response = new MockHttpServletResponse() {
+			@Override
+			public ServletOutputStream getOutputStream() {
+				return new DisconnectedStream(disconnected);
+			}
+		};
+
+		assertThatThrownBy(() -> responder.commence(new MockHttpServletRequest(), response,
+				new InvalidBearerTokenException("expired"))).isSameAs(disconnected);
+	}
+
+	private static class DisconnectedStream extends ServletOutputStream {
+
+		private final IOException failure;
+
+		DisconnectedStream(IOException failure) {
+			this.failure = failure;
+		}
+
+		@Override
+		public void write(int b) throws IOException {
+			throw failure;
+		}
+
+		@Override
+		public boolean isReady() {
+			return true;
+		}
+
+		@Override
+		public void setWriteListener(WriteListener listener) {
+		}
+
 	}
 
 	@Test

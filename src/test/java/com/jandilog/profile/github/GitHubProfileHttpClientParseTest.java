@@ -216,6 +216,16 @@ class GitHubProfileHttpClientParseTest {
 	}
 
 	@Test
+	void 오류_type이_문자열이_아니어도_API_ERROR() {
+		for (Object type : List.of(Map.of(), Map.of("a", 1), List.of(), List.of("NOT_FOUND"), 404, true)) {
+			String body = write(Map.of("errors", List.of(Map.of("type", type))));
+
+			assertThat(failure(() -> GitHubProfileHttpClient.parseRepositories(body, GITHUB_ID)).getReason())
+					.as("%s", type).isEqualTo(HoldReason.API_ERROR);
+		}
+	}
+
+	@Test
 	void Projects는_public이_true인_것만_남긴다() {
 		Map<String, Object> missingFlag = project("no-flag", true);
 		missingFlag.remove("public");
