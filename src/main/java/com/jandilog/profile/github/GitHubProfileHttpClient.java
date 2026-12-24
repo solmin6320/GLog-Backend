@@ -331,7 +331,7 @@ public class GitHubProfileHttpClient implements GitHubProfileClient {
 
 	private static boolean hasErrorType(JsonNode errors, String type) {
 		for (JsonNode error : errors) {
-			if (type.equals(error.path("type").asString())) {
+			if (type.equals(error.path("type").asString(""))) {
 				return true;
 			}
 		}

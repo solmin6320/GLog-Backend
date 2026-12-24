@@ -21,6 +21,8 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.server.resource.web.OAuth2ProtectedResourceMetadataFilter;
+import org.springframework.security.web.DefaultSecurityFilterChain;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -88,7 +90,10 @@ public class SecurityConfig {
 				.exceptionHandling(handling -> handling
 						.authenticationEntryPoint(errorResponder)
 						.accessDeniedHandler(errorResponder));
-		return http.build();
+		DefaultSecurityFilterChain chain = http.build();
+		// 권한 검사 전에 /.well-known/oauth-protected-resource를 여는 필터를 뺀다. Security 7에는 끄는 설정이 없다
+		chain.getFilters().removeIf(OAuth2ProtectedResourceMetadataFilter.class::isInstance);
+		return chain;
 	}
 
 	// CORS는 웹 도메인 하나만 허용한다. 앱은 출처 개념이 없어 해당 없음 (기능명세서 10장)

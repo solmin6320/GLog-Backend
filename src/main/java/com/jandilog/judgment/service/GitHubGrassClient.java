@@ -153,7 +153,7 @@ public class GitHubGrassClient implements GrassClient {
 			// 없는 사용자는 재시도해도 풀리지 않는다. 레이트리밋(RATE_LIMITED) 등 나머지는 재시도 대상
 			boolean notFound = false;
 			for (JsonNode error : errors) {
-				if (NOT_FOUND.equals(error.path("type").asString())) {
+				if (NOT_FOUND.equals(error.path("type").asString(""))) {
 					notFound = true;
 				}
 			}

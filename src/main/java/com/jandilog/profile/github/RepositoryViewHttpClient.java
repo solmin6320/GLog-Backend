@@ -137,7 +137,7 @@ public class RepositoryViewHttpClient implements RepositoryViewClient {
 		boolean isPublic = isPrivate.isBoolean() && !isPrivate.asBoolean()
 				&& "public".equals(root.path("visibility").asString(null));
 		boolean isOwner = githubId != null && ownerId.isIntegralNumber() && ownerId.asLong() == githubId;
-		if (!isPublic || !isOwner || root.path("fork").asBoolean() != repository.isFork()) {
+		if (!isPublic || !isOwner || root.path("fork").asBoolean(false) != repository.isFork()) {
 			throw new RepositoryFetchException(Kind.GONE, "본인 소유 공개 레포가 아니에요");
 		}
 		String branch = root.path("default_branch").asString("");
@@ -194,7 +194,7 @@ public class RepositoryViewHttpClient implements RepositoryViewClient {
 		return switch (node.path("type").asString("")) {
 			case "tree" -> RepositoryEntryType.DIRECTORY;
 			case "commit" -> RepositoryEntryType.SUBMODULE;
-			case "blob" -> "120000".equals(node.path("mode").asString()) ? RepositoryEntryType.SYMLINK
+			case "blob" -> "120000".equals(node.path("mode").asString("")) ? RepositoryEntryType.SYMLINK
 					: RepositoryEntryType.FILE;
 			default -> null;
 		};
@@ -207,10 +207,10 @@ public class RepositoryViewHttpClient implements RepositoryViewClient {
 		}
 		JsonNode root = json(reply, "README");
 		String path = root.path("path").asString("");
-		if (path.isEmpty() || !"file".equals(root.path("type").asString())) {
+		if (path.isEmpty() || !"file".equals(root.path("type").asString(""))) {
 			return null;
 		}
-		if (!"base64".equals(root.path("encoding").asString())) {
+		if (!"base64".equals(root.path("encoding").asString(""))) {
 			return new RepositoryReadme(path, "", true);
 		}
 		byte[] content;
