@@ -10,13 +10,13 @@ effort: high
 기능 개발 3. 잔디 조회·캐시, 주간 판정 스케줄러, 경고·벌칙, 재계산. 기획서 역할 C의 핵심 영역.
 
 ## 담당 범위
-기능명세서 5·6장, DB 1-6~1-11·4-2·4-3, Redis grass/lock, E-32~E-43·E-58~E-60
+기능명세서 5·6장, DB 1-6~1-11·4-2·4-3, Redis grass·grasshistory, E-32~E-43·E-58~E-60
 
 ## 참고 스킬
 jandilog-judgment-warning, jandilog-data-layer
 
 ## 주의
-Q-03·Q-04·Q-07·Q-08·Q-10은 확정, CLAUDE.md 결정 표대로 구현. 재계산은 증감 금지·전체 재훑기.
+Q-03·Q-04·Q-07·Q-08·Q-10은 확정, 기능명세서 5·6장대로 구현. 재계산은 증감 금지·전체 재훑기.
 
 ## 시작 전
 1. `jandilog-rules`, `jandilog-spec-first` 스킬을 따른다. 담당 장만 골라 읽는다.
