@@ -16,7 +16,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.post.domain.Comment;
 import com.jandilog.post.domain.Post;
 import com.jandilog.post.domain.PostSections;
@@ -70,21 +70,21 @@ class AdminPostIntegrationTest extends AdminIntegrationTest {
 
 		List<JsonNode> all = items(Map.of("keyword", token));
 		assertThat(all).hasSize(3);
-		assertThat(all.stream().map(item -> item.path("kind").asText()).toList())
+		assertThat(all.stream().map(item -> item.path("kind").asString()).toList())
 				.containsExactlyInAnyOrder("POST", "POST", "COMMENT");
 
-		JsonNode comment = all.stream().filter(item -> item.path("kind").asText().equals("COMMENT")).findFirst().orElseThrow();
-		assertThat(comment.path("id").asText()).isEqualTo(byContent.getId().toHexString());
-		assertThat(comment.path("postId").asText()).isEqualTo(byTitle.getId().toHexString());
+		JsonNode comment = all.stream().filter(item -> item.path("kind").asString().equals("COMMENT")).findFirst().orElseThrow();
+		assertThat(comment.path("id").asString()).isEqualTo(byContent.getId().toHexString());
+		assertThat(comment.path("postId").asString()).isEqualTo(byTitle.getId().toHexString());
 		// 댓글 행에는 글 제목과 댓글 내용이 함께 실린다
-		assertThat(comment.path("title").asText()).isEqualTo(byTitle.getTitle());
-		assertThat(comment.path("content").asText()).contains(token);
+		assertThat(comment.path("title").asString()).isEqualTo(byTitle.getTitle());
+		assertThat(comment.path("content").asString()).contains(token);
 		assertThat(comment.path("author").path("id").asLong()).isEqualTo(other);
 
 		assertThat(items(Map.of("keyword", token, "filter", "POSTS"))).hasSize(2)
-				.allMatch(item -> item.path("kind").asText().equals("POST"));
+				.allMatch(item -> item.path("kind").asString().equals("POST"));
 		assertThat(items(Map.of("keyword", token, "filter", "COMMENTS"))).hasSize(1)
-				.allMatch(item -> item.path("kind").asText().equals("COMMENT"));
+				.allMatch(item -> item.path("kind").asString().equals("COMMENT"));
 
 		// 작성자는 닉네임 · GitHub 아이디로 찾는다 (글과 댓글 모두)
 		String otherLogin = members.find(other).orElseThrow().githubLogin();
@@ -127,13 +127,13 @@ class AdminPostIntegrationTest extends AdminIntegrationTest {
 		JsonNode first = page(Map.of("keyword", token));
 		assertThat(first.path("items")).hasSize(20);
 		assertThat(first.path("nextCursor").isNull()).isFalse();
-		JsonNode second = page(Map.of("keyword", token, "after", first.path("nextCursor").asText()));
+		JsonNode second = page(Map.of("keyword", token, "after", first.path("nextCursor").asString()));
 		assertThat(second.path("items")).hasSize(4);
 		assertThat(second.path("nextCursor").isNull()).isTrue();
 
 		List<String> seen = new ArrayList<>();
-		first.path("items").forEach(item -> seen.add(item.path("id").asText()));
-		second.path("items").forEach(item -> seen.add(item.path("id").asText()));
+		first.path("items").forEach(item -> seen.add(item.path("id").asString()));
+		second.path("items").forEach(item -> seen.add(item.path("id").asString()));
 		List<String> newestFirst = new ArrayList<>(expected.stream().map(ObjectId::toHexString).toList());
 		Collections.reverse(newestFirst);
 		assertThat(seen).containsExactlyElementsOf(newestFirst);
@@ -185,7 +185,7 @@ class AdminPostIntegrationTest extends AdminIntegrationTest {
 		assertThat(commentRepository.findById(new ObjectId(kept)).orElseThrow().getDeletedAt()).isNull();
 		List<JsonNode> left = items(Map.of("keyword", commenterLogin, "filter", "COMMENTS"));
 		assertThat(left).hasSize(1);
-		assertThat(left.get(0).path("id").asText()).isEqualTo(kept);
+		assertThat(left.get(0).path("id").asString()).isEqualTo(kept);
 		// 댓글은 관리자 로그를 따로 남기지 않는다
 		assertThat(data.countLogs("DELETE_COMMENT", "COMMENT", first)).isZero();
 		assertThat(data.countLogs("DELETE_POST", "POST", postId)).isEqualTo(1);
@@ -255,7 +255,7 @@ class AdminPostIntegrationTest extends AdminIntegrationTest {
 			if (page.path("nextCursor").isNull()) {
 				return items;
 			}
-			current.put("after", page.path("nextCursor").asText());
+			current.put("after", page.path("nextCursor").asString());
 		}
 	}
 

@@ -15,7 +15,7 @@ import org.bson.types.ObjectId;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.post.domain.Comment;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
@@ -64,8 +64,8 @@ class CommentCursorIntegrationTest extends BoardIntegrationTest {
 		JsonNode post = ok(gql(bearerFor(other), PAGE, vars("id", id, "after", after))).data().path("post");
 		JsonNode comments = post.path("comments");
 		List<String> ids = new ArrayList<>();
-		comments.path("items").forEach(item -> ids.add(item.path("id").asText()));
-		String next = comments.path("nextCursor").isNull() ? null : comments.path("nextCursor").asText();
+		comments.path("items").forEach(item -> ids.add(item.path("id").asString()));
+		String next = comments.path("nextCursor").isNull() ? null : comments.path("nextCursor").asString();
 		return new CommentPage(ids, next, post.path("commentCount").asInt());
 	}
 
@@ -268,16 +268,16 @@ class CommentCursorIntegrationTest extends BoardIntegrationTest {
 		assertThat(items).hasSize(2);
 		JsonNode fewNode = items.get(0);
 		JsonNode manyNode = items.get(1);
-		assertThat(fewNode.path("id").asText()).isEqualTo(few);
+		assertThat(fewNode.path("id").asString()).isEqualTo(few);
 		assertThat(fewNode.path("commentCount").asInt()).isEqualTo(2);
-		assertThat(fewNode.path("comments").path("items")).extracting(c -> c.path("id").asText())
+		assertThat(fewNode.path("comments").path("items")).extracting(c -> c.path("id").asString())
 				.containsExactly(fewFirst, fewSecond);
-		assertThat(fewNode.path("comments").path("items")).extracting(c -> c.path("author").path("id").asText())
+		assertThat(fewNode.path("comments").path("items")).extracting(c -> c.path("author").path("id").asString())
 				.containsExactly(Long.toString(commenter), Long.toString(other));
 		assertThat(fewNode.path("comments").path("nextCursor").isNull()).isTrue();
-		assertThat(manyNode.path("id").asText()).isEqualTo(many);
+		assertThat(manyNode.path("id").asString()).isEqualTo(many);
 		assertThat(manyNode.path("commentCount").asInt()).isEqualTo(21);
-		assertThat(manyNode.path("comments").path("items")).extracting(c -> c.path("id").asText())
+		assertThat(manyNode.path("comments").path("items")).extracting(c -> c.path("id").asString())
 				.containsExactlyElementsOf(manyIds.subList(0, 20));
 		assertThat(manyNode.path("comments").path("nextCursor").isNull()).isFalse();
 	}
@@ -298,8 +298,8 @@ class CommentCursorIntegrationTest extends BoardIntegrationTest {
 			JsonNode comments = ok(gql(bearerFor(postAuthor), PAGE, vars("id", postId, "after", cursor))).data().path("post")
 					.path("comments");
 			comments.path("items").forEach(item -> actual
-					.add(item.path("id").asText() + ":" + item.path("author").path("id").asText()));
-			cursor = comments.path("nextCursor").isNull() ? null : comments.path("nextCursor").asText();
+					.add(item.path("id").asString() + ":" + item.path("author").path("id").asString()));
+			cursor = comments.path("nextCursor").isNull() ? null : comments.path("nextCursor").asString();
 		} while (cursor != null);
 
 		assertThat(actual).isEqualTo(seen);

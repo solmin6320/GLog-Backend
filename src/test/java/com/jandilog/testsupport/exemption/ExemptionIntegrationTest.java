@@ -21,7 +21,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.judgment.domain.JudgmentWeek;
 import com.jandilog.testsupport.admin.AdminIntegrationTest;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;

@@ -156,7 +156,7 @@ class PostIndexOrderIntegrationTest extends BoardIntegrationTest {
 		assertInternalError(response);
 		assertThat(mongoPost(id).get("deletedAt")).isNull();
 		assertThat(indexRow(id).orElseThrow().deletedAt()).isNull();
-		assertThat(ok(gql(bearerFor(author), GET_POST, vars("id", id))).data().path("post").path("title").asText())
+		assertThat(ok(gql(bearerFor(author), GET_POST, vars("id", id))).data().path("post").path("title").asString())
 				.isEqualTo("남아야 할 글");
 	}
 

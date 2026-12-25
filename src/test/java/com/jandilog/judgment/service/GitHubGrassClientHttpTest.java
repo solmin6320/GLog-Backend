@@ -22,8 +22,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.jandilog.common.config.GrassProperties;
 import com.jandilog.judgment.domain.HoldReason;
 import com.jandilog.judgment.dto.GrassDay;
@@ -171,8 +171,8 @@ class GitHubGrassClientHttpTest {
 		client().fetchDailyContributions(null, hostile, FROM, TO);
 
 		JsonNode payload = JSON.readTree(requests.get(0).body());
-		assertThat(payload.path("variables").path("login").asText()).isEqualTo(hostile);
-		assertThat(payload.path("query").asText()).doesNotContain("viewer").doesNotContain("email")
+		assertThat(payload.path("variables").path("login").asString()).isEqualTo(hostile);
+		assertThat(payload.path("query").asString()).doesNotContain("viewer").doesNotContain("email")
 				.contains("user(login: $login)");
 	}
 
@@ -180,7 +180,7 @@ class GitHubGrassClientHttpTest {
 	void 요청_구간은_시작일_0시부터_종료일_23시_59분_59초까지_UTC_일자_경계로_한_번에_보낸다() throws IOException {
 		client().fetchDailyContributions(null, "octocat", FROM, TO);
 
-		String query = JSON.readTree(requests.get(0).body()).path("query").asText();
+		String query = JSON.readTree(requests.get(0).body()).path("query").asString();
 		assertThat(query).contains("from: \"2026-09-28T00:00:00Z\", to: \"2026-10-04T23:59:59Z\"");
 		assertThat(query.split("contributionsCollection", -1)).hasSize(2);
 	}

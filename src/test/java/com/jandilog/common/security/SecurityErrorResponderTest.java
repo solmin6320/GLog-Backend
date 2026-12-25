@@ -1,6 +1,7 @@
 package com.jandilog.common.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
 
@@ -14,8 +15,11 @@ import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+import jakarta.servlet.ServletOutputStream;
+import jakarta.servlet.WriteListener;
 
 // 필터 단계 인증·권한 오류를 GraphQL 오류 모양 JSON으로 내린다. 토큰 오류 사유는 알리지 않는다 (E-03)
 class SecurityErrorResponderTest {
@@ -44,9 +48,9 @@ class SecurityErrorResponderTest {
 		assertThat(response.getHeader("WWW-Authenticate")).isEqualTo("Bearer");
 		assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
 		JsonNode error = firstError(response);
-		assertThat(error.path("message").asText()).isEqualTo("로그인이 만료됐어요. 다시 로그인해 주세요.");
-		assertThat(error.path("extensions").path("code").asText()).isEqualTo("UNAUTHENTICATED");
-		assertThat(error.path("extensions").path("classification").asText()).isEqualTo("UNAUTHORIZED");
+		assertThat(error.path("message").asString()).isEqualTo("로그인이 만료됐어요. 다시 로그인해 주세요.");
+		assertThat(error.path("extensions").path("code").asString()).isEqualTo("UNAUTHENTICATED");
+		assertThat(error.path("extensions").path("classification").asString()).isEqualTo("UNAUTHORIZED");
 	}
 
 	@Test
@@ -60,6 +64,45 @@ class SecurityErrorResponderTest {
 		assertThat(response.getHeader("WWW-Authenticate")).doesNotContain("error", "invalid_token");
 	}
 
+	// Tomcat은 끊긴 연결의 IOException만 조용히 넘긴다. 다른 예외로 감싸면 오류 로그가 남는다
+	@Test
+	void 연결이_끊겨_쓰지_못하면_IOException을_그대로_던진다() {
+		IOException disconnected = new IOException("Broken pipe");
+		MockHttpServletResponse response = new MockHttpServletResponse() {
+			@Override
+			public ServletOutputStream getOutputStream() {
+				return new DisconnectedStream(disconnected);
+			}
+		};
+
+		assertThatThrownBy(() -> responder.commence(new MockHttpServletRequest(), response,
+				new InvalidBearerTokenException("expired"))).isSameAs(disconnected);
+	}
+
+	private static class DisconnectedStream extends ServletOutputStream {
+
+		private final IOException failure;
+
+		DisconnectedStream(IOException failure) {
+			this.failure = failure;
+		}
+
+		@Override
+		public void write(int b) throws IOException {
+			throw failure;
+		}
+
+		@Override
+		public boolean isReady() {
+			return true;
+		}
+
+		@Override
+		public void setWriteListener(WriteListener listener) {
+		}
+
+	}
+
 	@Test
 	void 활성_회원의_권한_거부는_403_E09다() throws IOException {
 		SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated("p", "c",
@@ -70,8 +113,8 @@ class SecurityErrorResponderTest {
 
 		assertThat(response.getStatus()).isEqualTo(403);
 		JsonNode error = firstError(response);
-		assertThat(error.path("extensions").path("code").asText()).isEqualTo("FORBIDDEN");
-		assertThat(error.path("message").asText()).isEqualTo("이 페이지에 들어올 권한이 없어요.");
+		assertThat(error.path("extensions").path("code").asString()).isEqualTo("FORBIDDEN");
+		assertThat(error.path("message").asString()).isEqualTo("이 페이지에 들어올 권한이 없어요.");
 	}
 
 	@Test
@@ -82,7 +125,7 @@ class SecurityErrorResponderTest {
 
 		assertThat(response.getStatus()).isEqualTo(401);
 		assertThat(response.getHeader("WWW-Authenticate")).isEqualTo("Bearer");
-		assertThat(firstError(response).path("extensions").path("code").asText()).isEqualTo("UNAUTHENTICATED");
+		assertThat(firstError(response).path("extensions").path("code").asString()).isEqualTo("UNAUTHENTICATED");
 	}
 
 }

@@ -12,7 +12,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.judgment.domain.JudgmentWeek;
 import com.jandilog.judgment.service.GrassCacheService;
 import com.jandilog.testsupport.admin.AdminIntegrationTest;
@@ -90,7 +90,7 @@ class ProfileJudgmentHistoryIntegrationTest extends AdminIntegrationTest {
 		}
 		assertThat(page.path("nextCursor").isNull()).isTrue();
 		// 사유는 제외 주(첫 참가 주)만 싣고 개인 면제 주는 면제 종류를 드러내지 않는다 (PM 결정 D-g)
-		assertThat(items.get(4).path("skipReason").asText()).isEqualTo("FIRST_WEEK");
+		assertThat(items.get(4).path("skipReason").asString()).isEqualTo("FIRST_WEEK");
 		for (int i : new int[] {0, 1, 2, 3, 5}) {
 			assertThat(items.get(i).path("skipReason").isNull()).isTrue();
 		}
@@ -142,7 +142,7 @@ class ProfileJudgmentHistoryIntegrationTest extends AdminIntegrationTest {
 		assertThat(first.path("items")).hasSize(20);
 		assertRow(first.path("items").get(0), thisWeek.minusWeeks(1), "PASS");
 		assertRow(first.path("items").get(19), thisWeek.minusWeeks(20), "PASS");
-		String cursor = first.path("nextCursor").asText();
+		String cursor = first.path("nextCursor").asString();
 		assertThat(cursor).isNotBlank();
 
 		JsonNode second = history(viewer, member, cursor);
@@ -186,7 +186,7 @@ class ProfileJudgmentHistoryIntegrationTest extends AdminIntegrationTest {
 		assertRow(firstItems.get(1), thisWeek.minusWeeks(3), "PASS");
 		assertRow(firstItems.get(18), thisWeek.minusWeeks(20), "PASS");
 		assertRow(firstItems.get(19), thisWeek.minusWeeks(23), "PASS");
-		String cursor = first.path("nextCursor").asText();
+		String cursor = first.path("nextCursor").asString();
 		assertThat(cursor).isNotBlank();
 
 		JsonNode second = history(viewer, member, cursor);
@@ -205,8 +205,8 @@ class ProfileJudgmentHistoryIntegrationTest extends AdminIntegrationTest {
 		assertThat(empty.path("nextCursor").isNull()).isTrue();
 		JsonNode mine = dataOf(asMember(neverInTeam, MY_HISTORY, Map.of())).path("myJudgmentHistory");
 		assertThat(mine.path("items")).hasSize(3);
-		assertThat(mine.path("items").get(0).path("status").asText()).isEqualTo("EXCLUDED");
-		assertThat(mine.path("items").get(0).path("skipReason").asText()).isEqualTo("NO_TEAM");
+		assertThat(mine.path("items").get(0).path("status").asString()).isEqualTo("EXCLUDED");
+		assertThat(mine.path("items").get(0).path("skipReason").asString()).isEqualTo("NO_TEAM");
 	}
 
 	private void noTeamWeek(long memberId, LocalDate week) {
@@ -214,9 +214,9 @@ class ProfileJudgmentHistoryIntegrationTest extends AdminIntegrationTest {
 	}
 
 	private static void assertRow(JsonNode row, LocalDate weekStart, String result) {
-		assertThat(row.path("weekStart").asText()).isEqualTo(weekStart.toString());
-		assertThat(row.path("weekEnd").asText()).isEqualTo(weekStart.plusDays(6).toString());
-		assertThat(row.path("result").asText()).isEqualTo(result);
+		assertThat(row.path("weekStart").asString()).isEqualTo(weekStart.toString());
+		assertThat(row.path("weekEnd").asString()).isEqualTo(weekStart.plusDays(6).toString());
+		assertThat(row.path("result").asString()).isEqualTo(result);
 	}
 
 	private JsonNode history(long viewerId, long targetId, String after) {

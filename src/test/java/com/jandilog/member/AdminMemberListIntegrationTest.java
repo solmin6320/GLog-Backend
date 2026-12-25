@@ -11,7 +11,7 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.member.domain.MemberRole;
 import com.jandilog.member.domain.MemberStatus;
@@ -81,9 +81,9 @@ class AdminMemberListIntegrationTest extends AuthIntegrationTest {
 		assertThat(ids(result)).containsExactly(newest, sameLarge, sameSmall, oldest);
 		assertThat(result.path("nextCursor").isNull()).isTrue();
 		JsonNode first = result.path("items").get(0);
-		assertThat(first.path("status").asText()).isEqualTo("ACTIVE");
-		assertThat(first.path("role").asText()).isEqualTo("MEMBER");
-		assertThat(first.path("createdAt").asText()).isEqualTo("2030-09-01T09:00:00");
+		assertThat(first.path("status").asString()).isEqualTo("ACTIVE");
+		assertThat(first.path("role").asString()).isEqualTo("MEMBER");
+		assertThat(first.path("createdAt").asString()).isEqualTo("2030-09-01T09:00:00");
 		assertThat(first.path("suspendedAt").isNull()).isTrue();
 	}
 
@@ -101,7 +101,7 @@ class AdminMemberListIntegrationTest extends AuthIntegrationTest {
 			JsonNode result = page(mark(), null, cursor);
 			sizes.add(result.path("items").size());
 			seen.addAll(ids(result));
-			cursor = result.path("nextCursor").isNull() ? null : result.path("nextCursor").asText();
+			cursor = result.path("nextCursor").isNull() ? null : result.path("nextCursor").asString();
 		} while (cursor != null);
 
 		assertThat(sizes).containsExactly(20, 20, 5);
@@ -121,9 +121,9 @@ class AdminMemberListIntegrationTest extends AuthIntegrationTest {
 
 		assertThat(ids(onlySuspended)).containsExactly(suspended);
 		JsonNode row = onlySuspended.path("items").get(0);
-		assertThat(row.path("status").asText()).isEqualTo("SUSPENDED");
-		assertThat(row.path("suspendReason").asText()).isEqualTo("신고 누적");
-		assertThat(row.path("suspendedAt").isTextual()).isTrue();
+		assertThat(row.path("status").asString()).isEqualTo("SUSPENDED");
+		assertThat(row.path("suspendReason").asString()).isEqualTo("신고 누적");
+		assertThat(row.path("suspendedAt").isString()).isTrue();
 		assertThat(ids(onlyActive)).containsExactly(active);
 		assertThat(ids(all)).containsExactly(suspended, active);
 	}

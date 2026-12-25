@@ -26,7 +26,7 @@ import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.chat.realtime.ChatRealtimePublisher;
 import com.jandilog.chat.service.ChatChannelService;
 import com.jandilog.chat.service.ChatMessageService;
@@ -295,8 +295,8 @@ class NotificationIntegrationTest extends ChatNotifyIntegrationTest {
 		assertThat(previewsOf(leader, messageId)).containsOnly(edited.substring(0, 100));
 		assertThat(previewsOf(leader, other)).containsOnly("다른 메시지");
 		JsonNode items = gql(leader, PAGE, mapOf("after", null)).data().path("myNotifications").path("items");
-		assertThat(items.path(1).path("messageId").asText()).isEqualTo(messageId);
-		assertThat(items.path(1).path("preview").asText()).isEqualTo(edited.substring(0, 100));
+		assertThat(items.path(1).path("messageId").asString()).isEqualTo(messageId);
+		assertThat(items.path(1).path("preview").asString()).isEqualTo(edited.substring(0, 100));
 	}
 
 	@Test
@@ -370,19 +370,19 @@ class NotificationIntegrationTest extends ChatNotifyIntegrationTest {
 		assertGraphQlOk(first);
 		JsonNode items = first.data().path("myNotifications").path("items");
 		assertThat(items).hasSize(20);
-		assertThat(items.path(0).path("preview").asText()).isEqualTo("메시지 20");
+		assertThat(items.path(0).path("preview").asString()).isEqualTo("메시지 20");
 		assertThat(items.path(0).path("accessible").asBoolean()).isTrue();
 		assertThat(items.path(0).path("teamId").asLong()).isEqualTo(team.id());
-		assertThat(items.path(0).path("teamName").asText()).isNotBlank();
-		assertThat(items.path(0).path("channelName").asText()).startsWith("일반-");
+		assertThat(items.path(0).path("teamName").asString()).isNotBlank();
+		assertThat(items.path(0).path("channelName").asString()).startsWith("일반-");
 		assertThat(items.path(0).path("actor").path("id").asLong()).isEqualTo(a);
 		assertThat(items.path(0).path("read").asBoolean()).isFalse();
-		String cursor = first.data().path("myNotifications").path("nextCursor").asText();
+		String cursor = first.data().path("myNotifications").path("nextCursor").asString();
 
 		GraphQlResponse second = gql(leader, PAGE, mapOf("after", cursor));
 		assertGraphQlOk(second);
 		assertThat(second.data().path("myNotifications").path("items")).hasSize(1);
-		assertThat(second.data().path("myNotifications").path("items").path(0).path("preview").asText())
+		assertThat(second.data().path("myNotifications").path("items").path(0).path("preview").asString())
 				.isEqualTo("메시지 0");
 		assertThat(second.data().path("myNotifications").path("nextCursor").isNull()).isTrue();
 	}
@@ -399,7 +399,7 @@ class NotificationIntegrationTest extends ChatNotifyIntegrationTest {
 		assertGraphQlOk(page);
 		JsonNode item = page.data().path("myNotifications").path("items").path(0);
 		assertThat(item.path("accessible").asBoolean()).isFalse();
-		assertThat(item.path("type").asText()).isEqualTo("CHANNEL_MESSAGE");
+		assertThat(item.path("type").asString()).isEqualTo("CHANNEL_MESSAGE");
 		for (String field : List.of("teamId", "teamName", "channelId", "channelName", "messageId", "parentId", "actor",
 				"preview")) {
 			assertThat(item.path(field).isNull()).as(field).isTrue();

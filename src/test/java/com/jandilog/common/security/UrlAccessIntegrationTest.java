@@ -61,6 +61,16 @@ class UrlAccessIntegrationTest extends AuthIntegrationTest {
 		assertThat(graphQl.get(path, bearerFor(memberId)).status()).isEqualTo(404);
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = {"/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/graphql"})
+	void 리소스_메타데이터_주소는_열리지_않는다(String path) {
+		GraphQlResponse response = graphQl.get(path, null);
+
+		assertDenied(response, ErrorCode.UNAUTHENTICATED);
+		assertThat(response.header("WWW-Authenticate")).isEqualTo("Bearer");
+		assertThat(graphQl.get(path, bearerFor(memberId)).status()).isEqualTo(404);
+	}
+
 	@Test
 	void 헬스체크는_비로그인과_회원에게_열려_있다() {
 		assertThat(graphQl.get("/actuator/health", null).status()).isNotIn(401, 403, 404);
@@ -71,7 +81,7 @@ class UrlAccessIntegrationTest extends AuthIntegrationTest {
 	void 헬스체크_응답에_상세_정보가_없다() {
 		GraphQlResponse response = graphQl.get("/actuator/health", null);
 
-		assertThat(response.body().fieldNames()).toIterable().containsExactly("status");
+		assertThat(response.body().propertyNames()).containsExactly("status");
 	}
 
 }

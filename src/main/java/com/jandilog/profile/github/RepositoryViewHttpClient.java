@@ -16,8 +16,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.jandilog.common.config.GrassProperties;
 import com.jandilog.profile.github.RepositoryFetchException.Kind;
 
@@ -134,12 +135,12 @@ public class RepositoryViewHttpClient implements RepositoryViewClient {
 		JsonNode isPrivate = root.path("private");
 		JsonNode ownerId = root.path("owner").path("id");
 		boolean isPublic = isPrivate.isBoolean() && !isPrivate.asBoolean()
-				&& "public".equals(root.path("visibility").asText(null));
+				&& "public".equals(root.path("visibility").asString(null));
 		boolean isOwner = githubId != null && ownerId.isIntegralNumber() && ownerId.asLong() == githubId;
-		if (!isPublic || !isOwner || root.path("fork").asBoolean() != repository.isFork()) {
+		if (!isPublic || !isOwner || root.path("fork").asBoolean(false) != repository.isFork()) {
 			throw new RepositoryFetchException(Kind.GONE, "본인 소유 공개 레포가 아니에요");
 		}
-		String branch = root.path("default_branch").asText("");
+		String branch = root.path("default_branch").asString("");
 		if (branch.isEmpty()) {
 			throw new RepositoryFetchException(Kind.FAILED, "기본 브랜치를 읽지 못했어요");
 		}
@@ -151,7 +152,7 @@ public class RepositoryViewHttpClient implements RepositoryViewClient {
 		if (reply.status() == 409) {
 			return null;
 		}
-		String sha = json(reply, "기본 브랜치").path("object").path("sha").asText("");
+		String sha = json(reply, "기본 브랜치").path("object").path("sha").asString("");
 		if (!SHA.matcher(sha).matches()) {
 			throw new RepositoryFetchException(Kind.FAILED, "기본 브랜치 커밋을 읽지 못했어요");
 		}
@@ -168,7 +169,7 @@ public class RepositoryViewHttpClient implements RepositoryViewClient {
 		}
 		List<RepositoryEntry> items = new ArrayList<>();
 		for (JsonNode node : root.path("tree")) {
-			String name = node.path("path").asText("");
+			String name = node.path("path").asString("");
 			RepositoryEntryType type = entryType(node);
 			if (name.isEmpty() || type == null) {
 				continue;
@@ -190,10 +191,10 @@ public class RepositoryViewHttpClient implements RepositoryViewClient {
 	}
 
 	private static RepositoryEntryType entryType(JsonNode node) {
-		return switch (node.path("type").asText("")) {
+		return switch (node.path("type").asString("")) {
 			case "tree" -> RepositoryEntryType.DIRECTORY;
 			case "commit" -> RepositoryEntryType.SUBMODULE;
-			case "blob" -> "120000".equals(node.path("mode").asText()) ? RepositoryEntryType.SYMLINK
+			case "blob" -> "120000".equals(node.path("mode").asString("")) ? RepositoryEntryType.SYMLINK
 					: RepositoryEntryType.FILE;
 			default -> null;
 		};
@@ -205,16 +206,16 @@ public class RepositoryViewHttpClient implements RepositoryViewClient {
 			return null;
 		}
 		JsonNode root = json(reply, "README");
-		String path = root.path("path").asText("");
-		if (path.isEmpty() || !"file".equals(root.path("type").asText())) {
+		String path = root.path("path").asString("");
+		if (path.isEmpty() || !"file".equals(root.path("type").asString(""))) {
 			return null;
 		}
-		if (!"base64".equals(root.path("encoding").asText())) {
+		if (!"base64".equals(root.path("encoding").asString(""))) {
 			return new RepositoryReadme(path, "", true);
 		}
 		byte[] content;
 		try {
-			content = Base64.getMimeDecoder().decode(root.path("content").asText(""));
+			content = Base64.getMimeDecoder().decode(root.path("content").asString(""));
 		}
 		catch (IllegalArgumentException e) {
 			throw new RepositoryFetchException(Kind.FAILED, "README를 읽지 못했어요", e);
@@ -240,7 +241,7 @@ public class RepositoryViewHttpClient implements RepositoryViewClient {
 		try {
 			return OBJECT_MAPPER.readTree(reply.body());
 		}
-		catch (IOException e) {
+		catch (JacksonException e) {
 			throw new RepositoryFetchException(Kind.FAILED, what + " 응답을 읽지 못했어요", e);
 		}
 	}

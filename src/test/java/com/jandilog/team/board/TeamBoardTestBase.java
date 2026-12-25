@@ -23,8 +23,8 @@ import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.judgment.service.GrassCacheService;
 import com.jandilog.judgment.service.GrassClient;
@@ -239,7 +239,7 @@ abstract class TeamBoardTestBase extends AuthIntegrationTest {
 			redis.opsForValue().set(GrassCacheService.key(memberId, keyDate), objectMapper.writeValueAsString(cache),
 					Duration.ofHours(1));
 		}
-		catch (JsonProcessingException e) {
+		catch (JacksonException e) {
 			throw new IllegalStateException(e);
 		}
 	}
@@ -344,7 +344,7 @@ abstract class TeamBoardTestBase extends AuthIntegrationTest {
 
 	protected static List<String> titlesOf(JsonNode board) {
 		List<String> titles = new ArrayList<>();
-		board.path("recentPosts").forEach(post -> titles.add(post.path("title").asText()));
+		board.path("recentPosts").forEach(post -> titles.add(post.path("title").asString()));
 		return titles;
 	}
 

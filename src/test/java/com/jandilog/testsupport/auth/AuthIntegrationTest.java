@@ -14,7 +14,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.jandilog.common.config.AuthProperties;
 
 // 로컬 docker-compose DB(PostgreSQL·Redis)와 실제 HTTP 서버를 쓰는 통합 테스트 공통 바탕

@@ -12,7 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.common.time.KstFormats;
 import com.jandilog.judgment.domain.JudgmentWeek;
 import com.jandilog.testsupport.admin.AdminIntegrationTest;
@@ -48,7 +48,7 @@ class AdminDashboardIntegrationTest extends AdminIntegrationTest {
 	@DisplayName("요약은 이번 주 미달 · 벌칙 대상 · 면제 요청 대기 건수를 센다")
 	void summaryCountsPendingWork() {
 		JsonNode before = dataOf(asAdmin(SUMMARY)).path("adminDashboardSummary");
-		assertThat(before.path("judgedWeekStart").asText()).isEqualTo(WEEK.toString());
+		assertThat(before.path("judgedWeekStart").asString()).isEqualTo(WEEK.toString());
 
 		long failedA = activeMember();
 		long failedB = activeMember();
@@ -96,8 +96,8 @@ class AdminDashboardIntegrationTest extends AdminIntegrationTest {
 
 		JsonNode page = dataOf(asAdmin(JUDGMENTS, Map.of("weekStart", WEEK.toString()))).path("adminJudgments");
 
-		assertThat(page.path("weekStart").asText()).isEqualTo(WEEK.toString());
-		assertThat(page.path("weekEnd").asText()).isEqualTo(WEEK.plusDays(6).toString());
+		assertThat(page.path("weekStart").asString()).isEqualTo(WEEK.toString());
+		assertThat(page.path("weekEnd").asString()).isEqualTo(WEEK.plusDays(6).toString());
 		assertThat(page.path("passCount").asInt()).isEqualTo(2);
 		assertThat(page.path("failCount").asInt()).isEqualTo(1);
 		assertThat(page.path("exemptCount").asInt()).isEqualTo(1);
@@ -105,22 +105,22 @@ class AdminDashboardIntegrationTest extends AdminIntegrationTest {
 		// 자동 재시도가 남은 보류는 세지 않는다
 		assertThat(page.path("holdCount").asInt()).isEqualTo(1);
 		// 확정된 마지막 시각 (다음 월요일 07:00)
-		assertThat(page.path("executedAt").asText()).isEqualTo(KstFormats.of(WEEK.plusDays(7).atTime(7, 0)));
+		assertThat(page.path("executedAt").asString()).isEqualTo(KstFormats.of(WEEK.plusDays(7).atTime(7, 0)));
 		assertThat(page.path("nextCursor").isNull()).isTrue();
 		assertThat(page.path("items")).hasSize(7);
 
 		JsonNode failedRow = row(page, failed);
-		assertThat(failedRow.path("status").asText()).isEqualTo("FAIL");
+		assertThat(failedRow.path("status").asString()).isEqualTo("FAIL");
 		assertThat(failedRow.path("warningCount").asInt()).isEqualTo(1);
 		assertThat(failedRow.path("manualHold").asBoolean()).isFalse();
 		assertThat(row(page, passA).path("warningCount").asInt()).isZero();
-		assertThat(row(page, exempt).path("skipReason").asText()).isEqualTo("EXEMPTION_PERIOD");
-		assertThat(row(page, first).path("skipReason").asText()).isEqualTo("FIRST_WEEK");
+		assertThat(row(page, exempt).path("skipReason").asString()).isEqualTo("EXEMPTION_PERIOD");
+		assertThat(row(page, first).path("skipReason").asString()).isEqualTo("FIRST_WEEK");
 
 		// 보류 주가 남은 회원은 경고를 계산하지 않아 null이다 (Q-03)
 		JsonNode mismatchRow = row(page, mismatch);
-		assertThat(mismatchRow.path("status").asText()).isEqualTo("HOLD");
-		assertThat(mismatchRow.path("holdReason").asText()).isEqualTo("IDENTITY_MISMATCH");
+		assertThat(mismatchRow.path("status").asString()).isEqualTo("HOLD");
+		assertThat(mismatchRow.path("holdReason").asString()).isEqualTo("IDENTITY_MISMATCH");
 		assertThat(mismatchRow.path("warningCount").isNull()).isTrue();
 		assertThat(mismatchRow.path("manualHold").asBoolean()).isTrue();
 		assertThat(row(page, autoRetry).path("manualHold").asBoolean()).isFalse();
@@ -167,7 +167,7 @@ class AdminDashboardIntegrationTest extends AdminIntegrationTest {
 		data.fail(failed, WEEK);
 
 		JsonNode page = dataOf(asAdmin(JUDGMENTS, Map.of())).path("adminJudgments");
-		assertThat(page.path("weekStart").asText()).isEqualTo(WEEK.toString());
+		assertThat(page.path("weekStart").asString()).isEqualTo(WEEK.toString());
 		assertThat(ids(page)).contains(failed);
 
 		GraphQlResponse notMonday = asAdmin(JUDGMENTS, Map.of("weekStart", WEEK.plusDays(1).toString()));
@@ -195,7 +195,7 @@ class AdminDashboardIntegrationTest extends AdminIntegrationTest {
 		assertThat(first.path("passCount").asInt()).isEqualTo(23);
 
 		JsonNode second = dataOf(asAdmin(JUDGMENTS,
-				Map.of("weekStart", week.toString(), "after", first.path("nextCursor").asText())))
+				Map.of("weekStart", week.toString(), "after", first.path("nextCursor").asString())))
 				.path("adminJudgments");
 		assertThat(second.path("items")).hasSize(3);
 		assertThat(second.path("nextCursor").isNull()).isTrue();

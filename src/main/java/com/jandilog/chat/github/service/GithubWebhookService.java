@@ -1,6 +1,5 @@
 package com.jandilog.chat.github.service;
 
-import java.io.IOException;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
@@ -9,8 +8,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.jandilog.chat.domain.ChatBot;
 import com.jandilog.chat.domain.TeamRepoLink;
 import com.jandilog.chat.github.service.GithubEventParser.Accepted;
@@ -130,7 +130,7 @@ public class GithubWebhookService {
 		try {
 			JsonNode node = objectMapper.readTree(body);
 			return node != null && node.isObject() ? node : null;
-		} catch (IOException e) {
+		} catch (JacksonException e) {
 			return null;
 		}
 	}

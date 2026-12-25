@@ -20,7 +20,7 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.member.domain.MemberRole;
 import com.jandilog.member.domain.MemberStatus;
 import com.jandilog.team.service.TeamJoinService;
@@ -70,7 +70,7 @@ public abstract class BoardIntegrationTest extends AuthIntegrationTest {
 	public record PostPage(List<JsonNode> items, String nextCursor, int totalCount) {
 
 		public List<String> ids() {
-			return items.stream().map(item -> item.path("id").asText()).toList();
+			return items.stream().map(item -> item.path("id").asString()).toList();
 		}
 
 	}
@@ -210,12 +210,12 @@ public abstract class BoardIntegrationTest extends AuthIntegrationTest {
 	// 글을 만들고 id를 돌려준다
 	protected String newPost(long memberId, Map<String, Object> input) {
 		GraphQlResponse response = ok(createPost(memberId, input));
-		return response.data().path("createPost").path("id").asText();
+		return response.data().path("createPost").path("id").asString();
 	}
 
 	protected String newComment(long memberId, String postId, String content) {
 		GraphQlResponse response = ok(gql(bearerFor(memberId), CREATE_COMMENT, vars("postId", postId, "content", content)));
-		return response.data().path("createComment").path("id").asText();
+		return response.data().path("createComment").path("id").asString();
 	}
 
 	// ----- 목록 읽기 -----
@@ -225,7 +225,7 @@ public abstract class BoardIntegrationTest extends AuthIntegrationTest {
 		JsonNode node = response.data().path("posts");
 		List<JsonNode> items = new ArrayList<>();
 		node.path("items").forEach(items::add);
-		String next = node.path("nextCursor").isNull() ? null : node.path("nextCursor").asText();
+		String next = node.path("nextCursor").isNull() ? null : node.path("nextCursor").asString();
 		return new PostPage(items, next, node.path("totalCount").asInt());
 	}
 

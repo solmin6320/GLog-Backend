@@ -30,8 +30,7 @@ import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import tools.jackson.databind.ObjectMapper;
 import com.jandilog.judgment.domain.HoldReason;
 import com.jandilog.judgment.dto.GrassDay;
 import com.jandilog.testsupport.auth.MutableClock;
@@ -52,7 +51,7 @@ class GrassViewFillCacheTest {
 	private final Map<String, String> store = new ConcurrentHashMap<>();
 	private final MutableClock clock = new MutableClock();
 	private final FakeGrassClient fakeGrass = new FakeGrassClient();
-	private final ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
+	private final ObjectMapper objectMapper = new ObjectMapper();
 	private StringRedisTemplate redis;
 	private ValueOperations<String, String> operations;
 	private GrassFetchFailures failures;

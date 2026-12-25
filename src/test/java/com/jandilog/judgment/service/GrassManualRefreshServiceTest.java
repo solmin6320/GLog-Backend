@@ -32,8 +32,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import tools.jackson.databind.ObjectMapper;
 import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.judgment.domain.HoldReason;
@@ -58,7 +57,7 @@ class GrassManualRefreshServiceTest {
 	private final MutableClock clock = new MutableClock();
 	private final FakeGrassClient fakeGrass = new FakeGrassClient();
 	private final List<Object> events = new java.util.concurrent.CopyOnWriteArrayList<>();
-	private final ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
+	private final ObjectMapper objectMapper = new ObjectMapper();
 	private StringRedisTemplate redis;
 	private ValueOperations<String, String> operations;
 	private GrassHistoryClient historyClient;

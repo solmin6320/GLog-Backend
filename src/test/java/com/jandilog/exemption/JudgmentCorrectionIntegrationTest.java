@@ -12,7 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
 import com.jandilog.testsupport.exemption.ExemptionIntegrationTest;
 import com.jandilog.warning.domain.WarningRecalcResult;
@@ -61,9 +61,9 @@ class JudgmentCorrectionIntegrationTest extends ExemptionIntegrationTest {
 
 		assertThat(preview.path("judgmentId").asLong()).isEqualTo(judgment);
 		assertThat(preview.path("member").path("id").asLong()).isEqualTo(member);
-		assertThat(preview.path("weekStart").asText()).isEqualTo(history.week(1).toString());
-		assertThat(preview.path("currentStatus").asText()).isEqualTo("PASS");
-		assertThat(preview.path("targetStatus").asText()).isEqualTo("FAIL");
+		assertThat(preview.path("weekStart").asString()).isEqualTo(history.week(1).toString());
+		assertThat(preview.path("currentStatus").asString()).isEqualTo("PASS");
+		assertThat(preview.path("targetStatus").asString()).isEqualTo("FAIL");
 		assertThat(preview.path("impact").path("warningCountBefore").asInt()).isZero();
 		assertThat(preview.path("impact").path("warningCountAfter").asInt()).isEqualTo(1);
 		assertThat(preview.path("impact").path("entersPenalty").asBoolean()).isFalse();
@@ -77,7 +77,7 @@ class JudgmentCorrectionIntegrationTest extends ExemptionIntegrationTest {
 		JsonNode corrected = correct(judgment, "FAIL", "  빈 커밋만 있음  ");
 
 		assertThat(corrected.path("judgmentId").asLong()).isEqualTo(judgment);
-		assertThat(corrected.path("status").asText()).isEqualTo("FAIL");
+		assertThat(corrected.path("status").asString()).isEqualTo("FAIL");
 		assertThat(corrected.path("onHold").asBoolean()).isFalse();
 		assertThat(corrected.path("warningCount").asInt()).isEqualTo(1);
 		assertThat(corrected.path("penaltyTarget").asBoolean()).isFalse();
@@ -98,7 +98,7 @@ class JudgmentCorrectionIntegrationTest extends ExemptionIntegrationTest {
 
 		// 대시보드 목록도 정정 결과와 표시를 따른다
 		JsonNode row = dashboardRow(history.week(1), member);
-		assertThat(row.path("status").asText()).isEqualTo("FAIL");
+		assertThat(row.path("status").asString()).isEqualTo("FAIL");
 		assertThat(row.path("corrected").asBoolean()).isTrue();
 		assertThat(row.path("warningCount").asInt()).isEqualTo(1);
 	}
@@ -313,15 +313,15 @@ class JudgmentCorrectionIntegrationTest extends ExemptionIntegrationTest {
 		JsonNode firstResult = correct(first.judgment(0), "EXEMPT", "첫 참가 주 면제 처리");
 		JsonNode noTeamResult = correct(noTeam.judgment(0), "EXEMPT", "팀 없음 면제 처리");
 
-		assertThat(firstResult.path("status").asText()).isEqualTo("EXEMPT");
-		assertThat(noTeamResult.path("status").asText()).isEqualTo("EXEMPT");
+		assertThat(firstResult.path("status").asString()).isEqualTo("EXEMPT");
+		assertThat(noTeamResult.path("status").asString()).isEqualTo("EXEMPT");
 		assertThat(judgmentStatus(first.judgment(0))).isEqualTo("EXEMPT");
 		assertThat(skipReason(first.judgment(0))).isEqualTo("PERSONAL_EXEMPTION");
 		assertThat(jdbc.queryForObject("select before_status from judgment_correction where judgment_id = ?",
 				String.class, first.judgment(0))).isEqualTo("EXCLUDED");
 
 		// 면제를 통과로, 다시 미달로 정정할 수 있다 (소속 스냅샷이 있을 때)
-		assertThat(correct(exempt.judgment(0), "PASS", "면제 취소").path("status").asText()).isEqualTo("PASS");
+		assertThat(correct(exempt.judgment(0), "PASS", "면제 취소").path("status").asString()).isEqualTo("PASS");
 		assertThat(skipReason(exempt.judgment(0))).isNull();
 		assertThat(correct(exempt.judgment(0), "FAIL", "미달로").path("warningCount").asInt()).isEqualTo(1);
 		assertThat(correctionCount(exempt.judgment(0))).isEqualTo(2);
@@ -409,7 +409,7 @@ class JudgmentCorrectionIntegrationTest extends ExemptionIntegrationTest {
 		assertThat(actionLogCount(adminId)).isZero();
 
 		GraphQlResponse fresh = asAdmin(CORRECT, correctionInput(judgment, "FAIL", "최신 화면", "PASS"));
-		assertThat(dataOf(fresh).path("correctJudgment").path("status").asText()).isEqualTo("FAIL");
+		assertThat(dataOf(fresh).path("correctJudgment").path("status").asString()).isEqualTo("FAIL");
 		assertThat(correctionCount(judgment)).isEqualTo(1);
 	}
 
@@ -517,7 +517,7 @@ class JudgmentCorrectionIntegrationTest extends ExemptionIntegrationTest {
 			Map<String, Object> variables = cursor == null ? Map.of() : Map.of("after", cursor);
 			JsonNode page = dataOf(asAdmin(PENALTY_TARGETS, variables)).path("adminPenaltyTargets");
 			page.path("items").forEach(item -> ids.add(item.path("member").path("id").asLong()));
-			cursor = page.path("nextCursor").isNull() ? null : page.path("nextCursor").asText();
+			cursor = page.path("nextCursor").isNull() ? null : page.path("nextCursor").asString();
 		} while (cursor != null);
 		return ids;
 	}

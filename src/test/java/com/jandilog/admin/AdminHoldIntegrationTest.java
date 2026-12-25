@@ -13,7 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.judgment.domain.HoldReason;
 import com.jandilog.judgment.domain.JudgmentWeek;
 import com.jandilog.testsupport.admin.AdminIntegrationTest;
@@ -64,11 +64,11 @@ class AdminHoldIntegrationTest extends AdminIntegrationTest {
 		// 공유 DB에 다른 보류가 많을 수 있어 끝 페이지까지 읽는다
 		List<JsonNode> items = allItems();
 		JsonNode mismatchItem = item(items, mismatch);
-		assertThat(mismatchItem.path("reason").asText()).isEqualTo("IDENTITY_MISMATCH");
-		assertThat(mismatchItem.path("weekStart").asText()).isEqualTo(WEEK.toString());
+		assertThat(mismatchItem.path("reason").asString()).isEqualTo("IDENTITY_MISMATCH");
+		assertThat(mismatchItem.path("weekStart").asString()).isEqualTo(WEEK.toString());
 		assertThat(mismatchItem.path("retriesExhausted").asBoolean()).isFalse();
 		JsonNode exhaustedItem = item(items, exhausted);
-		assertThat(exhaustedItem.path("reason").asText()).isEqualTo("API_ERROR");
+		assertThat(exhaustedItem.path("reason").asString()).isEqualTo("API_ERROR");
 		assertThat(exhaustedItem.path("retryCount").asInt()).isEqualTo(3);
 		assertThat(exhaustedItem.path("retriesExhausted").asBoolean()).isTrue();
 		assertThat(items).noneMatch(item -> item.path("member").path("id").asLong() == autoRetry);
@@ -86,12 +86,12 @@ class AdminHoldIntegrationTest extends AdminIntegrationTest {
 		data.postIndexRecord(member, WEEK.plusDays(1));
 
 		JsonNode first = dataOf(asAdmin(RETRY, retryVariables(member))).path("retryJudgmentHold");
-		assertThat(first.path("status").asText()).isEqualTo("PASS");
+		assertThat(first.path("status").asString()).isEqualTo("PASS");
 		assertThat(first.path("resolved").asBoolean()).isTrue();
 		assertThat(data.judgmentStatus(judgmentId)).isEqualTo("PASS");
 
 		JsonNode second = dataOf(asAdmin(RETRY, retryVariables(member))).path("retryJudgmentHold");
-		assertThat(second.path("status").asText()).isEqualTo("PASS");
+		assertThat(second.path("status").asString()).isEqualTo("PASS");
 		assertThat(second.path("resolved").asBoolean()).isFalse();
 	}
 
@@ -107,8 +107,8 @@ class AdminHoldIntegrationTest extends AdminIntegrationTest {
 
 		JsonNode result = dataOf(asAdmin(RETRY, retryVariables(member))).path("retryJudgmentHold");
 
-		assertThat(result.path("status").asText()).isEqualTo("HOLD");
-		assertThat(result.path("holdReason").asText()).isEqualTo("IDENTITY_MISMATCH");
+		assertThat(result.path("status").asString()).isEqualTo("HOLD");
+		assertThat(result.path("holdReason").asString()).isEqualTo("IDENTITY_MISMATCH");
 		assertThat(result.path("resolved").asBoolean()).isFalse();
 		assertThat(data.judgmentStatus(judgmentId)).isEqualTo("HOLD");
 	}
@@ -152,7 +152,7 @@ class AdminHoldIntegrationTest extends AdminIntegrationTest {
 			Map<String, Object> variables = cursor == null ? Map.of() : Map.of("after", cursor);
 			JsonNode page = dataOf(asAdmin(HOLDS, variables)).path("adminJudgmentHolds");
 			page.path("items").forEach(items::add);
-			cursor = page.path("nextCursor").isNull() ? null : page.path("nextCursor").asText();
+			cursor = page.path("nextCursor").isNull() ? null : page.path("nextCursor").asString();
 		} while (cursor != null);
 		return items;
 	}

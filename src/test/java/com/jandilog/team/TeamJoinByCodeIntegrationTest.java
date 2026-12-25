@@ -12,7 +12,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.team.dto.TeamResponse;
 import com.jandilog.team.support.TeamGql;
@@ -196,8 +196,8 @@ class TeamJoinByCodeIntegrationTest extends TeamIntegrationTest {
 
 		assertGraphQlOk(response);
 		JsonNode joined = response.data().path("joinTeamByCode");
-		assertThat(joined.path("id").asText()).isEqualTo(Long.toString(team.id()));
-		assertThat(joined.path("name").asText()).isEqualTo("그래프큐엘 참가");
+		assertThat(joined.path("id").asString()).isEqualTo(Long.toString(team.id()));
+		assertThat(joined.path("name").asString()).isEqualTo("그래프큐엘 참가");
 		assertThat(joined.path("isLeader").asBoolean()).isFalse();
 		assertThat(joined.path("memberCount").asInt()).isEqualTo(2);
 		assertThat(isActiveMember(team.id(), joiner)).isTrue();

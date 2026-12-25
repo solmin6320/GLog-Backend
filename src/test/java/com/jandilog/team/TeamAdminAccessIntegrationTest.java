@@ -21,7 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.member.domain.MemberRole;
 import com.jandilog.post.domain.PostType;
@@ -279,13 +279,13 @@ class TeamAdminAccessIntegrationTest extends TeamIntegrationTest {
 
 			GraphQlResponse code = gql(admin, TeamGql.INVITE_CODE, Map.of("id", id));
 			assertGraphQlOk(code);
-			assertThat(code.data().path("teamInviteCode").asText()).isEqualTo(team.inviteCode());
+			assertThat(code.data().path("teamInviteCode").asString()).isEqualTo(team.inviteCode());
 
 			assertGraphQlOk(gql(admin, TeamGql.SENT, Map.of("id", id)));
 		}
 		GraphQlResponse sent = gql(admin, TeamGql.SENT, Map.of("id", Long.toString(teamA.id())));
 		assertThat(sent.data().path("sentTeamInvitations").path("items")).hasSize(1);
-		assertThat(sent.data().path("sentTeamInvitations").path("items").get(0).path("invitee").path("githubLogin").asText())
+		assertThat(sent.data().path("sentTeamInvitations").path("items").get(0).path("invitee").path("githubLogin").asString())
 				.isEqualTo(loginOf(invitee));
 	}
 
@@ -297,7 +297,7 @@ class TeamAdminAccessIntegrationTest extends TeamIntegrationTest {
 				Map.of("id", Long.toString(teamA.id()), "login", loginOf(another)));
 
 		assertGraphQlOk(response);
-		long sentId = Long.parseLong(response.data().path("inviteToTeam").path("id").asText());
+		long sentId = Long.parseLong(response.data().path("inviteToTeam").path("id").asString());
 		assertThat(allReceived(another)).hasSize(1);
 		assertThat(invitationRows(teamA.id(), another)).extracting(r -> r.get("status")).containsExactly("PENDING");
 		// 일반 초대와 같은 규칙: 이미 팀원, 대기 중인 초대 중복, 없는 아이디
@@ -505,15 +505,15 @@ class TeamAdminAccessIntegrationTest extends TeamIntegrationTest {
 
 			assertGraphQlOk(response);
 			JsonNode info = response.data().path("team");
-			assertThat(info.path("id").asText()).isEqualTo(Long.toString(team.id()));
+			assertThat(info.path("id").asString()).isEqualTo(Long.toString(team.id()));
 			assertThat(info.path("isLeader").asBoolean()).isFalse();
 			assertThat(info.path("memberCount").asInt()).isEqualTo(2);
-			assertThat(info.path("leader").path("githubLogin").asText()).isNotBlank();
-			assertThat(info.path("createdAt").asText()).isNotBlank();
+			assertThat(info.path("leader").path("githubLogin").asString()).isNotBlank();
+			assertThat(info.path("createdAt").asString()).isNotBlank();
 			assertThat(info.path("joinedAt").isNull()).isTrue();
 		}
 		// 비공개 팀도 실제 이름이다
-		assertThat(run(admin, "team", teamB.id(), mate).data().path("team").path("name").asText())
+		assertThat(run(admin, "team", teamB.id(), mate).data().path("team").path("name").asString())
 				.isEqualTo("관리자 확인 팀 B");
 		// 조회는 서버 로그에만 남고 DB 기록은 없다
 		assertThat(logs.list).hasSize(3)
@@ -529,9 +529,9 @@ class TeamAdminAccessIntegrationTest extends TeamIntegrationTest {
 		JsonNode updated = run(admin, "updateTeam", teamA.id(), mate).data().path("updateTeam");
 
 		assertThat(info.path("isLeader").asBoolean()).isFalse();
-		assertThat(info.path("joinedAt").asText()).isNotBlank();
+		assertThat(info.path("joinedAt").asString()).isNotBlank();
 		assertThat(updated.path("isLeader").asBoolean()).isFalse();
-		assertThat(updated.path("joinedAt").asText()).isEqualTo(info.path("joinedAt").asText());
+		assertThat(updated.path("joinedAt").asString()).isEqualTo(info.path("joinedAt").asString());
 		assertThat(updated.path("isPublic").asBoolean()).isFalse();
 	}
 
@@ -570,7 +570,7 @@ class TeamAdminAccessIntegrationTest extends TeamIntegrationTest {
 
 		assertGraphQlOk(response);
 		JsonNode moved = response.data().path("transferTeamLeadership");
-		assertThat(moved.path("leader").path("id").asText()).isEqualTo(Long.toString(mate));
+		assertThat(moved.path("leader").path("id").asString()).isEqualTo(Long.toString(mate));
 		assertThat(moved.path("isLeader").asBoolean()).isFalse();
 		assertThat(moved.path("joinedAt").isNull()).isTrue();
 		assertThat(((Number) teamRow(teamA.id()).get("leader_id")).longValue()).isEqualTo(mate);
@@ -595,9 +595,9 @@ class TeamAdminAccessIntegrationTest extends TeamIntegrationTest {
 		JsonNode moved = run(admin, "transferTeamLeadership", own.id(), ownMate).data().path("transferTeamLeadership");
 
 		assertThat(updated.path("isLeader").asBoolean()).isTrue();
-		assertThat(updated.path("joinedAt").asText()).isNotBlank();
+		assertThat(updated.path("joinedAt").asString()).isNotBlank();
 		assertThat(moved.path("isLeader").asBoolean()).isFalse();
-		assertThat(moved.path("joinedAt").asText()).isNotBlank();
+		assertThat(moved.path("joinedAt").asString()).isNotBlank();
 		assertThat(logs.list).isEmpty();
 	}
 

@@ -20,7 +20,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
 import com.jandilog.testsupport.board.BoardIntegrationTest;
@@ -73,23 +73,23 @@ class PostWriteIntegrationTest extends BoardIntegrationTest {
 
 		JsonNode post = ok(createPost(author, input)).data().path("createPost");
 
-		String id = post.path("id").asText();
+		String id = post.path("id").asString();
 		assertThat(id).matches("^[0-9a-f]{24}$");
-		assertThat(post.path("authorId").asText()).isEqualTo(Long.toString(author));
-		assertThat(post.path("type").asText()).isEqualTo("TROUBLESHOOTING");
-		assertThat(post.path("title").asText()).isEqualTo("Redis TTL 문제");
-		assertThat(post.path("sections").path("problem").asText()).isEqualTo("문제");
-		assertThat(post.path("sections").path("cause").asText()).isEqualTo("원인");
-		assertThat(post.path("sections").path("solution").asText()).isEqualTo("해결");
+		assertThat(post.path("authorId").asString()).isEqualTo(Long.toString(author));
+		assertThat(post.path("type").asString()).isEqualTo("TROUBLESHOOTING");
+		assertThat(post.path("title").asString()).isEqualTo("Redis TTL 문제");
+		assertThat(post.path("sections").path("problem").asString()).isEqualTo("문제");
+		assertThat(post.path("sections").path("cause").asString()).isEqualTo("원인");
+		assertThat(post.path("sections").path("solution").asString()).isEqualTo("해결");
 		assertThat(post.path("sections").path("did").isNull()).isTrue();
-		assertThat(post.path("tags")).extracting(JsonNode::asText).containsExactly("redis", "spring");
-		assertThat(post.path("commitUrls")).extracting(JsonNode::asText)
+		assertThat(post.path("tags")).extracting(JsonNode::asString).containsExactly("redis", "spring");
+		assertThat(post.path("commitUrls")).extracting(JsonNode::asString)
 				.containsExactly("https://github.com/octo/repo/commit/abc1234");
 		assertThat(post.path("teamId").isNull()).isTrue();
 		assertThat(post.path("isRecord").asBoolean()).isTrue();
-		assertThat(post.path("writtenDate").asText()).isEqualTo("2026-10-01");
-		assertThat(post.path("createdAt").asText()).isEqualTo("2026-10-01T12:00:00");
-		assertThat(post.path("updatedAt").asText()).isEqualTo("2026-10-01T12:00:00");
+		assertThat(post.path("writtenDate").asString()).isEqualTo("2026-10-01");
+		assertThat(post.path("createdAt").asString()).isEqualTo("2026-10-01T12:00:00");
+		assertThat(post.path("updatedAt").asString()).isEqualTo("2026-10-01T12:00:00");
 
 		Document doc = mongoPost(id);
 		assertThat(doc).isNotNull();
@@ -124,15 +124,15 @@ class PostWriteIntegrationTest extends BoardIntegrationTest {
 
 		JsonNode post = ok(createPost(author, input)).data().path("createPost");
 
-		assertThat(post.path("type").asText()).isEqualTo("DEVLOG");
-		assertThat(post.path("sections").path("did").asText()).isEqualTo("API 설계");
-		assertThat(post.path("sections").path("learned").asText()).isEqualTo("커서 페이지네이션");
+		assertThat(post.path("type").asString()).isEqualTo("DEVLOG");
+		assertThat(post.path("sections").path("did").asString()).isEqualTo("API 설계");
+		assertThat(post.path("sections").path("learned").asString()).isEqualTo("커서 페이지네이션");
 		assertThat(post.path("sections").path("problem").isNull()).isTrue();
 		assertThat(post.path("isRecord").asBoolean()).isTrue();
-		Document sections = mongoPost(post.path("id").asText()).get("sections", Document.class);
+		Document sections = mongoPost(post.path("id").asString()).get("sections", Document.class);
 		assertThat(sections.get("problem")).isNull();
 		assertThat(sections.getString("did")).isEqualTo("API 설계");
-		assertThat(indexRow(post.path("id").asText()).orElseThrow().postType()).isEqualTo("DEVLOG");
+		assertThat(indexRow(post.path("id").asString()).orElseThrow().postType()).isEqualTo("DEVLOG");
 	}
 
 	@Test
@@ -165,7 +165,7 @@ class PostWriteIntegrationTest extends BoardIntegrationTest {
 	void 필수_항목이_비면_저장은_되지만_기록글로_인정되지_않는다(String label, Map<String, Object> input) {
 		JsonNode post = ok(createPost(author, input)).data().path("createPost");
 
-		String id = post.path("id").asText();
+		String id = post.path("id").asString();
 		assertThat(post.path("isRecord").asBoolean()).isFalse();
 		assertThat(mongoPost(id).getBoolean("isRecord")).isFalse();
 		// 색인에도 기록글이 아님으로 남아 판정이 인증으로 세지 않는다
@@ -178,9 +178,9 @@ class PostWriteIntegrationTest extends BoardIntegrationTest {
 		JsonNode post = ok(createPost(author, troubleshooting("제목", "  문제  ", "\n원인\n", " 해결 "))).data()
 				.path("createPost");
 
-		assertThat(post.path("sections").path("problem").asText()).isEqualTo("문제");
-		assertThat(post.path("sections").path("cause").asText()).isEqualTo("원인");
-		assertThat(post.path("sections").path("solution").asText()).isEqualTo("해결");
+		assertThat(post.path("sections").path("problem").asString()).isEqualTo("문제");
+		assertThat(post.path("sections").path("cause").asString()).isEqualTo("원인");
+		assertThat(post.path("sections").path("solution").asString()).isEqualTo("해결");
 	}
 
 	// ----- 작성: 작성일 (E-27, Q-11) -----
@@ -198,9 +198,9 @@ class PostWriteIntegrationTest extends BoardIntegrationTest {
 
 		JsonNode post = ok(createPost(author, recordPost("경계"))).data().path("createPost");
 
-		assertThat(post.path("writtenDate").asText()).isEqualTo(expectedDate);
-		assertThat(mongoPost(post.path("id").asText()).getString("writtenDate")).isEqualTo(expectedDate);
-		assertThat(indexRow(post.path("id").asText()).orElseThrow().writtenDate()).isEqualTo(LocalDate.parse(expectedDate));
+		assertThat(post.path("writtenDate").asString()).isEqualTo(expectedDate);
+		assertThat(mongoPost(post.path("id").asString()).getString("writtenDate")).isEqualTo(expectedDate);
+		assertThat(indexRow(post.path("id").asString()).orElseThrow().writtenDate()).isEqualTo(LocalDate.parse(expectedDate));
 	}
 
 	@Test
@@ -210,10 +210,10 @@ class PostWriteIntegrationTest extends BoardIntegrationTest {
 		clock.fixAt(Instant.parse("2026-10-04T15:00:00Z"));
 		JsonNode monday = ok(createPost(author, recordPost("월요일"))).data().path("createPost");
 
-		assertThat(sunday.path("writtenDate").asText()).isEqualTo("2026-10-04");
-		assertThat(sunday.path("createdAt").asText()).isEqualTo("2026-10-04T23:59:59");
-		assertThat(monday.path("writtenDate").asText()).isEqualTo("2026-10-05");
-		assertThat(monday.path("createdAt").asText()).isEqualTo("2026-10-05T00:00:00");
+		assertThat(sunday.path("writtenDate").asString()).isEqualTo("2026-10-04");
+		assertThat(sunday.path("createdAt").asString()).isEqualTo("2026-10-04T23:59:59");
+		assertThat(monday.path("writtenDate").asString()).isEqualTo("2026-10-05");
+		assertThat(monday.path("createdAt").asString()).isEqualTo("2026-10-05T00:00:00");
 	}
 
 	@Test
@@ -233,11 +233,11 @@ class PostWriteIntegrationTest extends BoardIntegrationTest {
 		clock.reset();
 		JsonNode created = ok(createPost(author, recordPost("시각 확인"))).data().path("createPost");
 
-		JsonNode read = ok(detail(author, created.path("id").asText())).data().path("post");
+		JsonNode read = ok(detail(author, created.path("id").asString())).data().path("post");
 
-		assertThat(read.path("createdAt").asText()).isEqualTo(created.path("createdAt").asText());
-		assertThat(read.path("updatedAt").asText()).isEqualTo(created.path("updatedAt").asText());
-		assertThat(created.path("updatedAt").asText()).isEqualTo(created.path("createdAt").asText());
+		assertThat(read.path("createdAt").asString()).isEqualTo(created.path("createdAt").asString());
+		assertThat(read.path("updatedAt").asString()).isEqualTo(created.path("updatedAt").asString());
+		assertThat(created.path("updatedAt").asString()).isEqualTo(created.path("createdAt").asString());
 	}
 
 	// ----- 작성: 입력 검사 -----
@@ -253,7 +253,7 @@ class PostWriteIntegrationTest extends BoardIntegrationTest {
 
 	@Test
 	void 제목은_60자까지_허용하고_61자부터_INVALID_INPUT이다() {
-		assertThat(ok(createPost(author, recordPost("가".repeat(60)))).data().path("createPost").path("title").asText())
+		assertThat(ok(createPost(author, recordPost("가".repeat(60)))).data().path("createPost").path("title").asString())
 				.hasSize(60);
 		assertError(createPost(author, recordPost("가".repeat(61))), ErrorCode.INVALID_INPUT.name());
 		assertThat(mongoPostCount(author)).isEqualTo(1);
@@ -264,7 +264,7 @@ class PostWriteIntegrationTest extends BoardIntegrationTest {
 		JsonNode post = ok(createPost(author, recordPost("제목", "Redis", " redis ", "SPRING", "", "Spring"))).data()
 				.path("createPost");
 
-		assertThat(post.path("tags")).extracting(JsonNode::asText).containsExactly("redis", "spring");
+		assertThat(post.path("tags")).extracting(JsonNode::asString).containsExactly("redis", "spring");
 	}
 
 	@Test
@@ -344,21 +344,21 @@ class PostWriteIntegrationTest extends BoardIntegrationTest {
 
 		JsonNode post = ok(update(author, id, input)).data().path("updatePost");
 
-		assertThat(post.path("id").asText()).isEqualTo(id);
-		assertThat(post.path("title").asText()).isEqualTo("새 제목");
-		assertThat(post.path("sections").path("problem").asText()).isEqualTo("새 문제");
-		assertThat(post.path("tags")).extracting(JsonNode::asText).containsExactly("spring");
+		assertThat(post.path("id").asString()).isEqualTo(id);
+		assertThat(post.path("title").asString()).isEqualTo("새 제목");
+		assertThat(post.path("sections").path("problem").asString()).isEqualTo("새 문제");
+		assertThat(post.path("tags")).extracting(JsonNode::asString).containsExactly("spring");
 		assertThat(post.path("commitUrls")).hasSize(1);
-		assertThat(post.path("type").asText()).isEqualTo("TROUBLESHOOTING");
-		assertThat(post.path("authorId").asText()).isEqualTo(Long.toString(author));
-		assertThat(post.path("writtenDate").asText()).isEqualTo("2026-10-01");
-		assertThat(post.path("createdAt").asText()).isEqualTo("2026-10-01T12:00:00");
-		assertThat(post.path("updatedAt").asText()).isEqualTo("2026-10-06T10:30:00");
+		assertThat(post.path("type").asString()).isEqualTo("TROUBLESHOOTING");
+		assertThat(post.path("authorId").asString()).isEqualTo(Long.toString(author));
+		assertThat(post.path("writtenDate").asString()).isEqualTo("2026-10-01");
+		assertThat(post.path("createdAt").asString()).isEqualTo("2026-10-01T12:00:00");
+		assertThat(post.path("updatedAt").asString()).isEqualTo("2026-10-06T10:30:00");
 		Document doc = mongoPost(id);
 		assertThat(doc.getString("title")).isEqualTo("새 제목");
 		assertThat(doc.getString("writtenDate")).isEqualTo("2026-10-01");
 		assertThat(doc.getDate("createdAt").toInstant()).isEqualTo(T0);
-		assertThat(ok(detail(other, id)).data().path("post").path("title").asText()).isEqualTo("새 제목");
+		assertThat(ok(detail(other, id)).data().path("post").path("title").asString()).isEqualTo("새 제목");
 	}
 
 	@Test
@@ -385,7 +385,7 @@ class PostWriteIntegrationTest extends BoardIntegrationTest {
 		JsonNode post = ok(update(author, id, updateInput("나중에 채움", "문제", "원인", "해결"))).data().path("updatePost");
 
 		assertThat(post.path("isRecord").asBoolean()).isTrue();
-		assertThat(post.path("writtenDate").asText()).isEqualTo("2026-09-28");
+		assertThat(post.path("writtenDate").asString()).isEqualTo("2026-09-28");
 		assertThat(mongoPost(id).getBoolean("isRecord")).isTrue();
 		IndexRow index = indexRow(id).orElseThrow();
 		assertThat(index.record()).isTrue();
@@ -559,7 +559,7 @@ class PostWriteIntegrationTest extends BoardIntegrationTest {
 
 		assertThat(mongoPost(id).get("deletedAt")).isNull();
 		assertThat(indexRow(id).orElseThrow().deletedAt()).isNull();
-		assertThat(ok(detail(other, id)).data().path("post").path("id").asText()).isEqualTo(id);
+		assertThat(ok(detail(other, id)).data().path("post").path("id").asString()).isEqualTo(id);
 	}
 
 	@Test
@@ -583,7 +583,7 @@ class PostWriteIntegrationTest extends BoardIntegrationTest {
 
 		ok(delete(author, gone));
 
-		assertThat(ok(detail(author, keep)).data().path("post").path("title").asText()).isEqualTo("남길 글");
+		assertThat(ok(detail(author, keep)).data().path("post").path("title").asString()).isEqualTo("남길 글");
 		assertThat(indexRow(keep).orElseThrow().deletedAt()).isNull();
 		assertThat(indexRow(gone).orElseThrow().deletedAt()).isNotNull();
 	}

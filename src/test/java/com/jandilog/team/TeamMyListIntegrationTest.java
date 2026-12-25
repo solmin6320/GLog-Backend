@@ -8,7 +8,7 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.team.support.TeamGql;
 import com.jandilog.team.support.TeamIntegrationTest;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
@@ -50,7 +50,7 @@ class TeamMyListIntegrationTest extends TeamIntegrationTest {
 		assertThat(team.path("isLeader").asBoolean()).isTrue();
 		assertThat(team.path("memberCount").asInt()).isEqualTo(1);
 		assertThat(team.path("leader").path("id").asLong()).isEqualTo(creator);
-		assertThat(team.path("joinedAt").asText()).isNotEmpty();
+		assertThat(team.path("joinedAt").asString()).isNotEmpty();
 	}
 
 	@Test
@@ -62,7 +62,7 @@ class TeamMyListIntegrationTest extends TeamIntegrationTest {
 		GraphQlResponse response = gql(creator, MY_TEAMS_WITH_SUMMARY);
 		assertGraphQlOk(response);
 		assertThat(ids(response.data().path("myTeams"))).containsExactly(teamId);
-		assertThat(response.data().path("myTeams").get(0).path("weekSummary").path("weekStart").asText()).isNotEmpty();
+		assertThat(response.data().path("myTeams").get(0).path("weekSummary").path("weekStart").asString()).isNotEmpty();
 	}
 
 	@Test
@@ -74,7 +74,7 @@ class TeamMyListIntegrationTest extends TeamIntegrationTest {
 
 		JsonNode teams = gql(creator, MY_TEAMS_WITH_SUMMARY).data().path("myTeams");
 		assertThat(ids(teams)).containsExactly(teamId);
-		assertThat(teams.get(0).path("name").asText()).isEqualTo(name);
+		assertThat(teams.get(0).path("name").asString()).isEqualTo(name);
 		assertThat(teams.get(0).path("isPublic").asBoolean()).isFalse();
 	}
 

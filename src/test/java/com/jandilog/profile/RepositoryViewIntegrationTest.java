@@ -17,8 +17,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.profile.github.GitHubProfileCacheService;
 import com.jandilog.profile.github.GitHubProfileData;
@@ -104,16 +104,16 @@ class RepositoryViewIntegrationTest extends AdminIntegrationTest {
 		JsonNode mine = view(owner, owner, "open");
 
 		assertThat(view(member(), owner, "open")).isEqualTo(mine);
-		assertThat(mine.path("status").asText()).isEqualTo("OK");
-		assertThat(mine.path("nameWithOwner").asText()).isEqualTo("octocat/open");
-		assertThat(mine.path("url").asText()).isEqualTo("https://github.com/octocat/open");
-		assertThat(mine.path("fetchedAt").asText()).isEqualTo("2026-12-15T06:05:00");
-		assertThat(mine.path("commitSha").asText()).isEqualTo(SHA);
-		assertThat(mine.path("licenseFileName").asText()).isEqualTo("LICENSE");
-		assertThat(mine.path("entries").get(0).path("type").asText()).isEqualTo("DIRECTORY");
+		assertThat(mine.path("status").asString()).isEqualTo("OK");
+		assertThat(mine.path("nameWithOwner").asString()).isEqualTo("octocat/open");
+		assertThat(mine.path("url").asString()).isEqualTo("https://github.com/octocat/open");
+		assertThat(mine.path("fetchedAt").asString()).isEqualTo("2026-12-15T06:05:00");
+		assertThat(mine.path("commitSha").asString()).isEqualTo(SHA);
+		assertThat(mine.path("licenseFileName").asString()).isEqualTo("LICENSE");
+		assertThat(mine.path("entries").get(0).path("type").asString()).isEqualTo("DIRECTORY");
 		assertThat(mine.path("entries").get(0).path("size").isNull()).isTrue();
 		assertThat(mine.path("entries").get(1).path("size").asInt()).isEqualTo(1067);
-		assertThat(mine.path("readme").path("text").asText()).isEqualTo("# 제목 <script>x</script>");
+		assertThat(mine.path("readme").path("text").asString()).isEqualTo("# 제목 <script>x</script>");
 	}
 
 	@Test
@@ -123,14 +123,14 @@ class RepositoryViewIntegrationTest extends AdminIntegrationTest {
 		saveView(owner, "open");
 
 		JsonNode noProfile = view(owner, owner, "open");
-		assertThat(noProfile.path("status").asText()).isEqualTo("NOT_LOADED");
+		assertThat(noProfile.path("status").asString()).isEqualTo("NOT_LOADED");
 		assertThat(noProfile.path("url").isNull()).isTrue();
 		assertThat(noProfile.path("readme").isNull()).isTrue();
 
 		saveProfile(owner, "other");
 		JsonNode noView = view(owner, owner, "other");
-		assertThat(noView.path("status").asText()).isEqualTo("NOT_LOADED");
-		assertThat(noView.path("url").asText()).isEqualTo("https://github.com/octocat/other");
+		assertThat(noView.path("status").asString()).isEqualTo("NOT_LOADED");
+		assertThat(noView.path("url").asString()).isEqualTo("https://github.com/octocat/other");
 		assertThat(noView.path("entries")).isEmpty();
 	}
 
@@ -195,10 +195,10 @@ class RepositoryViewIntegrationTest extends AdminIntegrationTest {
 
 			assertThat(storedBytes(owner)).isLessThan(RepositoryViewCacheService.MAX_BYTES);
 			JsonNode view = view(owner, owner, "open");
-			assertThat(view.path("status").asText()).isEqualTo("OK");
+			assertThat(view.path("status").asString()).isEqualTo("OK");
 			assertThat(view.path("entries")).hasSize(500);
-			assertThat(view.path("readme").path("path").asText()).isEqualTo("README.md");
-			assertThat(view.path("readme").path("text").asText()).isEmpty();
+			assertThat(view.path("readme").path("path").asString()).isEqualTo("README.md");
+			assertThat(view.path("readme").path("text").asString()).isEmpty();
 			assertThat(view.path("readme").path("truncated").asBoolean()).isTrue();
 		}
 	}
@@ -231,7 +231,7 @@ class RepositoryViewIntegrationTest extends AdminIntegrationTest {
 
 		assertThat(viewCache.save(owner, "open", snapshot(readmeOf(0x00), 3_800))).isFalse();
 
-		assertThat(view(owner, owner, "open").path("status").asText()).isEqualTo("NOT_LOADED");
+		assertThat(view(owner, owner, "open").path("status").asString()).isEqualTo("NOT_LOADED");
 		assertThat(viewCache.find(owner, "other")).isPresent();
 	}
 
@@ -243,7 +243,7 @@ class RepositoryViewIntegrationTest extends AdminIntegrationTest {
 		saveView(owner, "open");
 
 		// 27 + 별칭 name 23 = 50
-		assertThat(view(owner, owner, "open").path("status").asText()).isEqualTo("OK");
+		assertThat(view(owner, owner, "open").path("status").asString()).isEqualTo("OK");
 		assertThat(asMember(owner, withExtraNames(23), variables(owner)).toString())
 				.doesNotContain(ErrorCode.QUERY_TOO_COMPLEX.name());
 		assertThat(asMember(owner, withExtraNames(24), variables(owner)).toString())
@@ -286,7 +286,7 @@ class RepositoryViewIntegrationTest extends AdminIntegrationTest {
 		saveProfile(owner, "open");
 		redis.opsForHash().put(RepositoryViewCacheService.key(owner), "open", "{\"view\":null}");
 
-		assertThat(view(owner, owner, "open").path("status").asText()).isEqualTo("NOT_LOADED");
+		assertThat(view(owner, owner, "open").path("status").asString()).isEqualTo("NOT_LOADED");
 	}
 
 }

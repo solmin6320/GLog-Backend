@@ -77,7 +77,7 @@ class TeamAdminLoginRelayIntegrationTest extends TeamIntegrationTest {
 		assertThat(result.code()).isNotBlank();
 		GraphQlResponse exchanged = graphQl.post(null, EXCHANGE, Map.of("code", result.code()));
 		assertGraphQlOk(exchanged);
-		return exchanged.data().path("exchangeAuthCode").path("accessToken").asText();
+		return exchanged.data().path("exchangeAuthCode").path("accessToken").asString();
 	}
 
 	private long memberIdOf(long githubId) {
@@ -130,7 +130,7 @@ class TeamAdminLoginRelayIntegrationTest extends TeamIntegrationTest {
 		// 어느 팀의 팀원도 아닌 채로 첫 요청부터 쓸 수 있다
 		GraphQlResponse info = call(firstToken, TeamGql.TEAM, Map.of("id", Long.toString(teamB.id())));
 		assertGraphQlOk(info);
-		assertThat(info.data().path("team").path("name").asText()).isEqualTo("승격 확인 팀 B");
+		assertThat(info.data().path("team").path("name").asString()).isEqualTo("승격 확인 팀 B");
 		assertThat(info.data().path("team").path("isLeader").asBoolean()).isFalse();
 		assertThat(info.data().path("team").get("joinedAt").isNull()).isTrue();
 		assertThat(call(firstToken, TeamGql.MY_TEAMS, Map.of()).data().path("myTeams")).isEmpty();
@@ -188,7 +188,7 @@ class TeamAdminLoginRelayIntegrationTest extends TeamIntegrationTest {
 		// 토큰은 그대로 유효하고 로그인 상태(me)도 유지되지만 관리자 권한만 사라진다
 		GraphQlResponse me = call(oldToken, "{ me { id status role } }", Map.of());
 		assertGraphQlOk(me);
-		assertThat(me.data().path("me").path("role").asText()).isEqualTo("MEMBER");
+		assertThat(me.data().path("me").path("role").asString()).isEqualTo("MEMBER");
 		assertGraphQlError(inviteCode(oldToken, teamA), ErrorCode.FORBIDDEN);
 		assertGraphQlError(kick(oldToken, teamA, mate), ErrorCode.FORBIDDEN);
 		assertGraphQlError(delete(oldToken, teamB), ErrorCode.FORBIDDEN);

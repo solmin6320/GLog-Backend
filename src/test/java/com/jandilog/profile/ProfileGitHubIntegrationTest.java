@@ -11,8 +11,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.jandilog.profile.github.GitHubOrganization;
 import com.jandilog.profile.github.GitHubProfileCacheService;
 import com.jandilog.profile.github.GitHubProfileData;
@@ -78,17 +78,17 @@ class ProfileGitHubIntegrationTest extends AdminIntegrationTest {
 		JsonNode others = github(viewer, owner);
 
 		assertThat(others).isEqualTo(mine);
-		assertThat(mine.path("status").asText()).isEqualTo("OK");
-		assertThat(mine.path("fetchedAt").asText()).isEqualTo("2026-12-14T06:00:00");
+		assertThat(mine.path("status").asString()).isEqualTo("OK");
+		assertThat(mine.path("fetchedAt").asString()).isEqualTo("2026-12-14T06:00:00");
 		assertThat(mine.path("repositoryCount").asInt()).isEqualTo(42);
 		JsonNode repository = mine.path("repositories").get(0);
 		assertThat(repository.path("isFork").asBoolean()).isTrue();
-		assertThat(repository.path("description").asText()).isEqualTo("<설명>");
-		assertThat(repository.path("pushedAt").asText()).isEqualTo("2026-12-02T00:30:00");
-		assertThat(mine.path("pinnedRepositories").get(0).path("name").asText()).isEqualTo("pinned");
+		assertThat(repository.path("description").asString()).isEqualTo("<설명>");
+		assertThat(repository.path("pushedAt").asString()).isEqualTo("2026-12-02T00:30:00");
+		assertThat(mine.path("pinnedRepositories").get(0).path("name").asString()).isEqualTo("pinned");
 		assertThat(mine.path("organizations").get(0).path("avatarUrl").isNull()).isTrue();
-		assertThat(mine.path("organizationsStatus").asText()).isEqualTo("OK");
-		assertThat(mine.path("projectsStatus").asText()).isEqualTo("NO_PERMISSION");
+		assertThat(mine.path("organizationsStatus").asString()).isEqualTo("OK");
+		assertThat(mine.path("projectsStatus").asString()).isEqualTo("NO_PERMISSION");
 		assertThat(mine.path("projects")).isEmpty();
 		assertThat(mine.path("projectCount").isNull()).isTrue();
 	}
@@ -116,12 +116,12 @@ class ProfileGitHubIntegrationTest extends AdminIntegrationTest {
 
 		JsonNode github = github(owner, owner);
 
-		assertThat(github.path("status").asText()).isEqualTo("NOT_LOADED");
+		assertThat(github.path("status").asString()).isEqualTo("NOT_LOADED");
 		assertThat(github.path("fetchedAt").isNull()).isTrue();
 		assertThat(github.path("repositoryCount").isNull()).isTrue();
 		assertThat(github.path("repositories")).isEmpty();
-		assertThat(github.path("organizationsStatus").asText()).isEqualTo("NOT_LOADED");
-		assertThat(github.path("projectsStatus").asText()).isEqualTo("NOT_LOADED");
+		assertThat(github.path("organizationsStatus").asString()).isEqualTo("NOT_LOADED");
+		assertThat(github.path("projectsStatus").asString()).isEqualTo("NOT_LOADED");
 		assertThat(github.path("projectCount").isNull()).isTrue();
 	}
 

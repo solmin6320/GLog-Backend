@@ -10,9 +10,9 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.jandilog.judgment.dto.GrassDay;
 import com.jandilog.judgment.dto.GrassSnapshot;
 
@@ -41,16 +41,16 @@ class GrassSnapshotJsonTest {
 		JsonNode json = objectMapper.readTree(codec.write(snapshot()));
 
 		assertThat(json.get("memberId").asLong()).isEqualTo(7L);
-		assertThat(json.get("from").asText()).isEqualTo("2026-09-28");
-		assertThat(json.get("to").asText()).isEqualTo("2026-09-30");
-		assertThat(json.get("fetchedAt").asText()).isEqualTo("2026-09-30T06:00:01");
-		assertThat(json.get("days").get(2).get("date").asText()).isEqualTo("2026-09-30");
+		assertThat(json.get("from").asString()).isEqualTo("2026-09-28");
+		assertThat(json.get("to").asString()).isEqualTo("2026-09-30");
+		assertThat(json.get("fetchedAt").asString()).isEqualTo("2026-09-30T06:00:01");
+		assertThat(json.get("days").get(2).get("date").asString()).isEqualTo("2026-09-30");
 		assertThat(json.get("days").get(2).get("count").asInt()).isEqualTo(12);
 	}
 
 	@Test
 	void JSON이_깨졌으면_JsonProcessingException이다() {
-		assertThatThrownBy(() -> codec.read("{not json")).isInstanceOf(JsonProcessingException.class);
+		assertThatThrownBy(() -> codec.read("{not json")).isInstanceOf(JacksonException.class);
 	}
 
 	@Test

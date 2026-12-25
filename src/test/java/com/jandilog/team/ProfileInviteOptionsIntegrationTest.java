@@ -8,7 +8,7 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.team.support.TeamIntegrationTest;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
 
@@ -34,7 +34,7 @@ class ProfileInviteOptionsIntegrationTest extends TeamIntegrationTest {
 		List<Option> result = new ArrayList<>();
 		for (JsonNode node : nodes) {
 			JsonNode mine = node.path("myInvitationId");
-			result.add(new Option(node.path("teamId").asLong(), node.path("teamName").asText(),
+			result.add(new Option(node.path("teamId").asLong(), node.path("teamName").asString(),
 					node.path("invited").asBoolean(), mine.isNull() ? null : mine.asLong()));
 		}
 		return result;

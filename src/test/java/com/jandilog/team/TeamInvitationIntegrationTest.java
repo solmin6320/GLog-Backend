@@ -11,7 +11,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.team.dto.ReceivedInvitationResponse;
 import com.jandilog.team.dto.SentInvitationResponse;
@@ -504,18 +504,18 @@ class TeamInvitationIntegrationTest extends TeamIntegrationTest {
 
 		GraphQlResponse invited = gql(leader, TeamGql.INVITE, Map.of("id", teamId, "login", loginOf(invitee)));
 		assertGraphQlOk(invited);
-		String invitationId = invited.data().path("inviteToTeam").path("id").asText();
-		assertThat(invited.data().path("inviteToTeam").path("invitee").path("id").asText()).isEqualTo(Long.toString(invitee));
+		String invitationId = invited.data().path("inviteToTeam").path("id").asString();
+		assertThat(invited.data().path("inviteToTeam").path("invitee").path("id").asString()).isEqualTo(Long.toString(invitee));
 
 		JsonNode sent = gql(leader, TeamGql.SENT, Map.of("id", teamId)).data().path("sentTeamInvitations").path("items");
 		assertThat(sent).hasSize(1);
-		assertThat(sent.get(0).path("id").asText()).isEqualTo(invitationId);
+		assertThat(sent.get(0).path("id").asString()).isEqualTo(invitationId);
 
 		JsonNode received = gql(invitee, TeamGql.RECEIVED).data().path("receivedTeamInvitations").path("items");
 		assertThat(received).hasSize(1);
-		assertThat(received.get(0).path("teamId").asText()).isEqualTo(teamId);
-		assertThat(received.get(0).path("teamName").asText()).isEqualTo("그래프큐엘 초대");
-		assertThat(received.get(0).path("inviter").path("id").asText()).isEqualTo(Long.toString(leader));
+		assertThat(received.get(0).path("teamId").asString()).isEqualTo(teamId);
+		assertThat(received.get(0).path("teamName").asString()).isEqualTo("그래프큐엘 초대");
+		assertThat(received.get(0).path("inviter").path("id").asString()).isEqualTo(Long.toString(leader));
 
 		GraphQlResponse accepted = gql(invitee, TeamGql.ACCEPT, Map.of("id", invitationId));
 		assertGraphQlOk(accepted);

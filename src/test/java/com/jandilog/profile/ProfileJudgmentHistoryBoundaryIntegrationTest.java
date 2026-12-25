@@ -12,7 +12,7 @@ import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.common.pagination.CursorCodec;
 import com.jandilog.judgment.domain.JudgmentWeek;
 import com.jandilog.testsupport.admin.AdminIntegrationTest;
@@ -72,7 +72,7 @@ class ProfileJudgmentHistoryBoundaryIntegrationTest extends AdminIntegrationTest
 		assertThat(first.path("items")).hasSize(21);
 		assertRow(first.path("items").get(0), thisWeek, "IN_PROGRESS");
 		assertRow(first.path("items").get(20), thisWeek.minusWeeks(20), "PASS");
-		String cursor = first.path("nextCursor").asText();
+		String cursor = first.path("nextCursor").asString();
 		assertThat(cursor).isNotBlank();
 		JsonNode second = history(viewer, over, cursor);
 		assertThat(second.path("items")).hasSize(1);
@@ -83,7 +83,7 @@ class ProfileJudgmentHistoryBoundaryIntegrationTest extends AdminIntegrationTest
 		long forty = memberInTeamWithPasses(40);
 		JsonNode fortyFirst = history(viewer, forty, null);
 		assertThat(fortyFirst.path("items")).hasSize(21);
-		JsonNode fortySecond = history(viewer, forty, fortyFirst.path("nextCursor").asText());
+		JsonNode fortySecond = history(viewer, forty, fortyFirst.path("nextCursor").asString());
 		assertThat(fortySecond.path("items")).hasSize(20);
 		assertRow(fortySecond.path("items").get(0), thisWeek.minusWeeks(21), "PASS");
 		assertRow(fortySecond.path("items").get(19), thisWeek.minusWeeks(40), "PASS");
@@ -198,7 +198,7 @@ class ProfileJudgmentHistoryBoundaryIntegrationTest extends AdminIntegrationTest
 		data.pass(hiddenBetween, thisWeek.minusWeeks(30));
 		JsonNode firstPage = history(viewer, hiddenBetween, null);
 		assertThat(firstPage.path("items")).hasSize(20);
-		JsonNode secondPage = history(viewer, hiddenBetween, firstPage.path("nextCursor").asText());
+		JsonNode secondPage = history(viewer, hiddenBetween, firstPage.path("nextCursor").asString());
 		assertThat(weeks(secondPage)).containsExactly(thisWeek.minusWeeks(30));
 		assertThat(secondPage.path("nextCursor").isNull()).isTrue();
 	}
@@ -287,20 +287,20 @@ class ProfileJudgmentHistoryBoundaryIntegrationTest extends AdminIntegrationTest
 
 	private static List<String> results(JsonNode page) {
 		List<String> results = new ArrayList<>();
-		page.path("items").forEach(item -> results.add(item.path("result").asText()));
+		page.path("items").forEach(item -> results.add(item.path("result").asString()));
 		return results;
 	}
 
 	private static List<LocalDate> weeks(JsonNode page) {
 		List<LocalDate> weeks = new ArrayList<>();
-		page.path("items").forEach(item -> weeks.add(LocalDate.parse(item.path("weekStart").asText())));
+		page.path("items").forEach(item -> weeks.add(LocalDate.parse(item.path("weekStart").asString())));
 		return weeks;
 	}
 
 	private static void assertRow(JsonNode row, LocalDate weekStart, String result) {
-		assertThat(row.path("weekStart").asText()).isEqualTo(weekStart.toString());
-		assertThat(row.path("weekEnd").asText()).isEqualTo(weekStart.plusDays(6).toString());
-		assertThat(row.path("result").asText()).isEqualTo(result);
+		assertThat(row.path("weekStart").asString()).isEqualTo(weekStart.toString());
+		assertThat(row.path("weekEnd").asString()).isEqualTo(weekStart.plusDays(6).toString());
+		assertThat(row.path("result").asString()).isEqualTo(result);
 	}
 
 }

@@ -183,9 +183,9 @@ class AccountAccessIntegrationTest extends AuthIntegrationTest {
 		GraphQlResponse schema = graphQl.post(tokenOf(Kind.ADMIN), "{ __schema { queryType { name } } }");
 
 		assertAllowed(typename);
-		assertThat(typename.data().path("__typename").asText()).isEqualTo("Query");
+		assertThat(typename.data().path("__typename").asString()).isEqualTo("Query");
 		assertAllowed(schema);
-		assertThat(schema.data().path("__schema").path("queryType").path("name").asText()).isEqualTo("Query");
+		assertThat(schema.data().path("__schema").path("queryType").path("name").asString()).isEqualTo("Query");
 	}
 
 	@Test
@@ -264,7 +264,7 @@ class AccountAccessIntegrationTest extends AuthIntegrationTest {
 
 		assertAllowed(graphQl.post(token, PROBE_MEMBER));
 		assertDenied(graphQl.post(token, ADMIN_LIST), ErrorCode.FORBIDDEN);
-		assertThat(graphQl.post(token, ME).data().path("me").path("role").asText()).isEqualTo("MEMBER");
+		assertThat(graphQl.post(token, ME).data().path("me").path("role").asString()).isEqualTo("MEMBER");
 	}
 
 	// ----- 예상하지 못한 오류 (E-52) -----

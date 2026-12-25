@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.testsupport.teampost.TeamPostIntegrationTest;
 
@@ -43,13 +43,13 @@ class TeamPostManageIntegrationTest extends TeamPostIntegrationTest {
 		JsonNode edited = ok(gql(leader, UPDATE_POST, vars("id", postId, "input",
 				troubleshootingEdit("팀장이 고친 제목", "문제", "원인", "해결", null)))).data().path("updatePost");
 
-		assertThat(edited.path("title").asText()).isEqualTo("팀장이 고친 제목");
-		assertThat(edited.path("sections").path("cause").asText()).isEqualTo("원인");
+		assertThat(edited.path("title").asString()).isEqualTo("팀장이 고친 제목");
+		assertThat(edited.path("sections").path("cause").asString()).isEqualTo("원인");
 		assertThat(edited.path("isRecord").asBoolean()).isTrue();
-		assertThat(edited.path("authorId").asText()).isEqualTo(Long.toString(member));
-		assertThat(edited.path("type").asText()).isEqualTo("TROUBLESHOOTING");
-		assertThat(edited.path("teamId").asText()).isEqualTo(Long.toString(teamId));
-		assertThat(edited.path("writtenDate").asText()).isEqualTo(writtenDate);
+		assertThat(edited.path("authorId").asString()).isEqualTo(Long.toString(member));
+		assertThat(edited.path("type").asString()).isEqualTo("TROUBLESHOOTING");
+		assertThat(edited.path("teamId").asString()).isEqualTo(Long.toString(teamId));
+		assertThat(edited.path("writtenDate").asString()).isEqualTo(writtenDate);
 
 		assertThat(mongoPost(postId).getString("title")).isEqualTo("팀장이 고친 제목");
 		assertThat(mongoPost(postId).getLong("teamId")).isEqualTo(teamId);
@@ -68,7 +68,7 @@ class TeamPostManageIntegrationTest extends TeamPostIntegrationTest {
 		JsonNode edited = ok(gql(leader, UPDATE_POST, vars("id", postId, "input",
 				troubleshootingEdit("고친 제목", "문제", "원인", "해결", otherTeam)))).data().path("updatePost");
 
-		assertThat(edited.path("teamId").asText()).isEqualTo(Long.toString(teamId));
+		assertThat(edited.path("teamId").asString()).isEqualTo(Long.toString(teamId));
 		assertThat(mongoPost(postId).getLong("teamId")).isEqualTo(teamId);
 		assertThat(indexRow(postId)).hasValueSatisfying(row -> assertThat(row.teamId()).isEqualTo(teamId));
 	}
@@ -81,8 +81,8 @@ class TeamPostManageIntegrationTest extends TeamPostIntegrationTest {
 		JsonNode edited = ok(gql(leader, UPDATE_COMMENT, vars("id", commentId, "content", "팀장이 고친 댓글"))).data()
 				.path("updateComment");
 
-		assertThat(edited.path("content").asText()).isEqualTo("팀장이 고친 댓글");
-		assertThat(edited.path("authorId").asText()).isEqualTo(Long.toString(peer));
+		assertThat(edited.path("content").asString()).isEqualTo("팀장이 고친 댓글");
+		assertThat(edited.path("authorId").asString()).isEqualTo(Long.toString(peer));
 		assertThat(mongoComment(commentId).getString("content")).isEqualTo("팀장이 고친 댓글");
 		assertThat(mongoComment(commentId).getLong("authorId")).isEqualTo(peer);
 	}
@@ -146,8 +146,8 @@ class TeamPostManageIntegrationTest extends TeamPostIntegrationTest {
 		JsonNode comments = ok(gql(leader, TEAM_COMMENTS, vars("teamId", Long.toString(teamId), "after", null))).data()
 				.path("teamComments");
 		assertThat(ids(comments.path("items"))).containsExactly(linkedComment);
-		assertThat(comments.path("items").path(0).path("postId").asText()).isEqualTo(linked);
-		assertThat(comments.path("items").path(0).path("author").path("id").asText()).isEqualTo(Long.toString(peer));
+		assertThat(comments.path("items").path(0).path("postId").asString()).isEqualTo(linked);
+		assertThat(comments.path("items").path(0).path("author").path("id").asString()).isEqualTo(Long.toString(peer));
 		assertThat(comments.path("nextCursor").isNull()).isTrue();
 	}
 

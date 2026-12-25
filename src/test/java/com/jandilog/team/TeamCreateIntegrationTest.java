@@ -11,7 +11,7 @@ import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.team.dto.CreateTeamInput;
 import com.jandilog.team.dto.CreateTeamPayload;
@@ -235,19 +235,19 @@ class TeamCreateIntegrationTest extends TeamIntegrationTest {
 
 		assertGraphQlOk(response);
 		JsonNode payload = response.data().path("createTeam");
-		long teamId = Long.parseLong(payload.path("team").path("id").asText());
+		long teamId = Long.parseLong(payload.path("team").path("id").asString());
 		trackTeam(teamId);
-		assertThat(payload.path("inviteCode").asText()).matches(CODE_FORMAT);
+		assertThat(payload.path("inviteCode").asString()).matches(CODE_FORMAT);
 		JsonNode team = payload.path("team");
-		assertThat(team.path("name").asText()).isEqualTo("그래프큐엘 팀");
-		assertThat(team.path("description").asText()).isEqualTo("설명");
+		assertThat(team.path("name").asString()).isEqualTo("그래프큐엘 팀");
+		assertThat(team.path("description").asString()).isEqualTo("설명");
 		// 공개 여부를 안 보내면 공개
 		assertThat(team.path("isPublic").asBoolean()).isTrue();
 		assertThat(team.path("isLeader").asBoolean()).isTrue();
 		assertThat(team.path("memberCount").asInt()).isEqualTo(1);
-		assertThat(team.path("leader").path("id").asText()).isEqualTo(Long.toString(leader));
-		assertThat(team.path("joinedAt").asText()).matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}");
-		assertThat(teamRow(teamId).get("invite_code")).isEqualTo(payload.path("inviteCode").asText());
+		assertThat(team.path("leader").path("id").asString()).isEqualTo(Long.toString(leader));
+		assertThat(team.path("joinedAt").asString()).matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}");
+		assertThat(teamRow(teamId).get("invite_code")).isEqualTo(payload.path("inviteCode").asString());
 	}
 
 	@Test
@@ -258,7 +258,7 @@ class TeamCreateIntegrationTest extends TeamIntegrationTest {
 				Map.of("input", Map.of("name", "비공개 요청", "isPublic", false)));
 
 		assertGraphQlOk(response);
-		long teamId = Long.parseLong(response.data().path("createTeam").path("team").path("id").asText());
+		long teamId = Long.parseLong(response.data().path("createTeam").path("team").path("id").asString());
 		trackTeam(teamId);
 		assertThat(response.data().path("createTeam").path("team").path("isPublic").asBoolean()).isFalse();
 		assertThat(teamRow(teamId).get("is_public")).isIn(false, 0);
@@ -283,7 +283,7 @@ class TeamCreateIntegrationTest extends TeamIntegrationTest {
 		GraphQlResponse response = gql(leader, TeamGql.INVITE_CODE, Map.of("id", Long.toString(team.id())));
 
 		assertGraphQlOk(response);
-		assertThat(response.data().path("teamInviteCode").asText()).isEqualTo(team.inviteCode());
+		assertThat(response.data().path("teamInviteCode").asString()).isEqualTo(team.inviteCode());
 	}
 
 	private long teamsLedBy(long leaderId) {

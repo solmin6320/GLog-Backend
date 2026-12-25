@@ -74,10 +74,10 @@ class MemberPromoteAdminIntegrationTest extends AuthIntegrationTest {
 
 		assertThat(response.hasErrors()).as(response.rawBody()).isFalse();
 		var result = response.data().path("promoteMemberToAdmin");
-		assertThat(result.path("id").asText()).isEqualTo(Long.toString(id));
-		assertThat(result.path("githubLogin").asText()).isEqualTo(before.githubLogin());
-		assertThat(result.path("status").asText()).isEqualTo("ACTIVE");
-		assertThat(result.path("role").asText()).isEqualTo("ADMIN");
+		assertThat(result.path("id").asString()).isEqualTo(Long.toString(id));
+		assertThat(result.path("githubLogin").asString()).isEqualTo(before.githubLogin());
+		assertThat(result.path("status").asString()).isEqualTo("ACTIVE");
+		assertThat(result.path("role").asString()).isEqualTo("ADMIN");
 		MemberRow row = members.find(id).orElseThrow();
 		assertThat(row.status()).isEqualTo(MemberStatus.ACTIVE);
 		assertThat(row.role()).isEqualTo(MemberRole.ADMIN);
@@ -107,7 +107,7 @@ class MemberPromoteAdminIntegrationTest extends AuthIntegrationTest {
 		GraphQlResponse allowed = graphQl.post(token, ADMIN_LIST);
 		assertThat(allowed.hasErrors()).as(allowed.rawBody()).isFalse();
 		GraphQlResponse me = graphQl.post(token, "{ me { status role } }");
-		assertThat(me.data().path("me").path("role").asText()).isEqualTo("ADMIN");
+		assertThat(me.data().path("me").path("role").asString()).isEqualTo("ADMIN");
 	}
 
 	@Test

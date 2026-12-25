@@ -17,8 +17,8 @@ import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.jandilog.common.security.SecurityErrorResponder;
 
 import jakarta.servlet.ServletInputStream;
@@ -46,7 +46,7 @@ class GraphQlBodyLimitFilterTest {
 		assertThat(response.getStatus()).isEqualTo(400);
 		assertThat(response.getHeader("Connection")).isEqualTo("close");
 		JsonNode error = JSON.readTree(response.getContentAsString(StandardCharsets.UTF_8)).path("errors").path(0);
-		assertThat(error.path("extensions").path("code").asText()).isEqualTo("INVALID_INPUT");
+		assertThat(error.path("extensions").path("code").asString()).isEqualTo("INVALID_INPUT");
 	}
 
 	// millis()를 부를 때마다 step만큼 흐르는 시계

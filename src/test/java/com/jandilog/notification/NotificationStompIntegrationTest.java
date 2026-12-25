@@ -16,7 +16,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.messaging.converter.MappingJackson2MessageConverter;
+import org.springframework.messaging.converter.JacksonJsonMessageConverter;
 import org.springframework.messaging.simp.stomp.StompFrameHandler;
 import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSession;
@@ -25,7 +25,7 @@ import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.chat.realtime.ChatSessionRegistry;
 import com.jandilog.chat.service.ChatMessageService;
 import com.jandilog.testsupport.chat.ChatNotifyIntegrationTest;
@@ -77,13 +77,13 @@ class NotificationStompIntegrationTest extends ChatNotifyIntegrationTest {
 		JsonNode push = take(listenerQueue);
 		assertThat(push.path("unreadCount").asLong()).isEqualTo(1);
 		JsonNode notification = push.path("notification");
-		assertThat(notification.path("type").asText()).isEqualTo("CHANNEL_MESSAGE");
+		assertThat(notification.path("type").asString()).isEqualTo("CHANNEL_MESSAGE");
 		assertThat(notification.path("accessible").asBoolean()).isTrue();
-		assertThat(notification.path("messageId").asText()).isEqualTo(messageId);
+		assertThat(notification.path("messageId").asString()).isEqualTo(messageId);
 		assertThat(notification.path("channelId").asLong()).isEqualTo(channelId);
-		assertThat(notification.path("channelName").asText()).isEqualTo("실시간");
+		assertThat(notification.path("channelName").asString()).isEqualTo("실시간");
 		assertThat(notification.path("actorId").asLong()).isEqualTo(leader);
-		assertThat(notification.path("preview").asText()).isEqualTo("배포 끝났어요");
+		assertThat(notification.path("preview").asString()).isEqualTo("배포 끝났어요");
 		assertThat(notification.path("read").asBoolean()).isFalse();
 		// 끈 사람과 보낸 사람은 받지 않는다
 		assertThat(poll(mutedQueue, Duration.ofMillis(500))).isNull();
@@ -103,7 +103,7 @@ class NotificationStompIntegrationTest extends ChatNotifyIntegrationTest {
 		messageService.send(leader, channelId, "@" + loginOf(muted) + " 봐 주세요", null);
 
 		JsonNode push = take(queue);
-		assertThat(push.path("notification").path("type").asText()).isEqualTo("MENTION");
+		assertThat(push.path("notification").path("type").asString()).isEqualTo("MENTION");
 		assertThat(push.path("unreadCount").asLong()).isEqualTo(1);
 	}
 
@@ -121,9 +121,9 @@ class NotificationStompIntegrationTest extends ChatNotifyIntegrationTest {
 				.status()).isEqualTo(200);
 
 		JsonNode notification = take(queue).path("notification");
-		assertThat(notification.path("type").asText()).isEqualTo("BOT");
+		assertThat(notification.path("type").asString()).isEqualTo("BOT");
 		assertThat(notification.path("actorId").isNull()).isTrue();
-		assertThat(notification.path("preview").asText()).isEqualTo("alice님이 이슈 #9 '로그인 오류'를 열었어요");
+		assertThat(notification.path("preview").asString()).isEqualTo("alice님이 이슈 #9 '로그인 오류'를 열었어요");
 	}
 
 	// ----- 도우미 -----
@@ -131,7 +131,7 @@ class NotificationStompIntegrationTest extends ChatNotifyIntegrationTest {
 	// 연결해 개인 알림 큐를 구독하고, 구독이 서버에 등록될 때까지 기다린다
 	private BlockingQueue<JsonNode> subscribed(long memberId) {
 		WebSocketStompClient stomp = new WebSocketStompClient(new StandardWebSocketClient());
-		stomp.setMessageConverter(new MappingJackson2MessageConverter());
+		stomp.setMessageConverter(new JacksonJsonMessageConverter());
 		StompHeaders connectHeaders = new StompHeaders();
 		connectHeaders.add("Authorization", "Bearer " + bearerFor(memberId));
 		StompSession session = stomp.connectAsync(URI.create("ws://localhost:" + port + "/ws"),

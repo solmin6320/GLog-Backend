@@ -15,8 +15,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.testsupport.admin.AdminIntegrationTest;
 
 // 내 주간 활동(GraphQL): 2주 캐시가 덮지 못하는 판정 전 지난 주를 전체 이력 캐시로 채우고, 판정 값이 저장된 주는 그대로다
@@ -57,7 +57,7 @@ class WeeklyActivityHistoryFillIntegrationTest extends AdminIntegrationTest {
 		try {
 			redis.opsForValue().set(key, objectMapper.writeValueAsString(entry), Duration.ofHours(1));
 		}
-		catch (JsonProcessingException e) {
+		catch (JacksonException e) {
 			throw new IllegalStateException("잔디 캐시 JSON 변환 실패", e);
 		}
 	}
@@ -80,7 +80,7 @@ class WeeklyActivityHistoryFillIntegrationTest extends AdminIntegrationTest {
 
 		assertThat(week.path("judgment").isNull()).isTrue();
 		assertThat(week.path("grassAvailable").asBoolean()).isTrue();
-		assertThat(week.path("grassFetchedAt").asText()).isEqualTo("2045-03-08T11:00:00");
+		assertThat(week.path("grassFetchedAt").asString()).isEqualTo("2045-03-08T11:00:00");
 		JsonNode days = week.path("days");
 		assertThat(days.get(0).path("grassCount").asInt()).isEqualTo(2);
 		assertThat(days.get(1).path("hasGrass").asBoolean()).isFalse();
@@ -102,7 +102,7 @@ class WeeklyActivityHistoryFillIntegrationTest extends AdminIntegrationTest {
 
 		JsonNode week = weekOf(TWO_WEEKS_AGO);
 
-		assertThat(week.path("judgment").path("status").asText()).isEqualTo("PASS");
+		assertThat(week.path("judgment").path("status").asString()).isEqualTo("PASS");
 		assertThat(week.path("grassFetchedAt").isNull()).isTrue();
 		assertThat(week.path("verifiedDays").asInt()).isEqualTo(4);
 		JsonNode days = week.path("days");

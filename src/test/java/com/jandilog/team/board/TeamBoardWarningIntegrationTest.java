@@ -8,7 +8,7 @@ import java.time.LocalDateTime;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.common.exception.ErrorCode;
 
 // 팀 현황판 경고 열(기능명세서 2장·6장, 화면설계서 TM-05 ⑥): 그 팀 카테고리가 붙은 살아 있고 차감되지 않은 경고만 센다.
@@ -78,7 +78,7 @@ class TeamBoardWarningIntegrationTest extends TeamBoardTestBase {
 		assertThat(warningCount(leader, team.id(), alpha)).isEqualTo(1);
 		assertThat(warningCount(otherLeader, otherTeam.id(), alpha)).isEqualTo(1);
 		// 다른 팀 경고 때문에 이 팀의 상태가 바뀌지도 않는다
-		assertThat(rowOf(board(leader, team.id()), gamma).path("status").asText()).isEqualTo("NOT_YET");
+		assertThat(rowOf(board(leader, team.id()), gamma).path("status").asString()).isEqualTo("NOT_YET");
 	}
 
 	@Test

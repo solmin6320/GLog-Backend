@@ -16,8 +16,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.testsupport.auth.AuthIntegrationTest;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
 
@@ -93,15 +93,15 @@ class JudgmentExemptCountsIntegrationTest extends AuthIntegrationTest {
 
 		for (LocalDate week : new LocalDate[] {RETRO_EXEMPT_FROM_PASS, RETRO_EXEMPT_FROM_FAIL}) {
 			JsonNode item = weeks.get(week.toString());
-			assertThat(item.path("status").asText()).isEqualTo("EXEMPT");
+			assertThat(item.path("status").asString()).isEqualTo("EXEMPT");
 			assertThat(item.path("corrected").asBoolean()).isTrue();
 			assertThat(item.path("verifiedDays").isNull()).as("%s 인증일", week).isTrue();
 			assertThat(item.path("recordCount").isNull()).as("%s 기록글", week).isTrue();
 		}
 		// 면제 사유는 그대로 내려간다
-		assertThat(weeks.get(RETRO_EXEMPT_FROM_PASS.toString()).path("skipReason").asText())
+		assertThat(weeks.get(RETRO_EXEMPT_FROM_PASS.toString()).path("skipReason").asString())
 				.isEqualTo("PERSONAL_EXEMPTION");
-		assertThat(weeks.get(RETRO_EXEMPT_FROM_FAIL.toString()).path("skipReason").asText())
+		assertThat(weeks.get(RETRO_EXEMPT_FROM_FAIL.toString()).path("skipReason").asString())
 				.isEqualTo("EXEMPTION_PERIOD");
 		// 저장값은 지우지 않는다: 통과·미달로 되돌리면 다시 보여야 한다
 		assertThat(stored("verified_days", RETRO_EXEMPT_FROM_PASS)).isEqualTo(4);
@@ -114,12 +114,12 @@ class JudgmentExemptCountsIntegrationTest extends AuthIntegrationTest {
 	void 처음부터_면제나_제외이거나_보류인_주도_인증일과_기록글이_null이다() {
 		Map<String, JsonNode> weeks = history();
 
-		assertThat(weeks.get(EXEMPT_FROM_START.toString()).path("status").asText()).isEqualTo("EXEMPT");
-		assertThat(weeks.get(EXCLUDED_WEEK.toString()).path("status").asText()).isEqualTo("EXCLUDED");
-		assertThat(weeks.get(HOLD_API_ERROR_WEEK.toString()).path("status").asText()).isEqualTo("HOLD");
-		assertThat(weeks.get(HOLD_API_ERROR_WEEK.toString()).path("holdReason").asText()).isEqualTo("API_ERROR");
-		assertThat(weeks.get(HOLD_MISMATCH_WEEK.toString()).path("status").asText()).isEqualTo("HOLD");
-		assertThat(weeks.get(HOLD_MISMATCH_WEEK.toString()).path("holdReason").asText()).isEqualTo("IDENTITY_MISMATCH");
+		assertThat(weeks.get(EXEMPT_FROM_START.toString()).path("status").asString()).isEqualTo("EXEMPT");
+		assertThat(weeks.get(EXCLUDED_WEEK.toString()).path("status").asString()).isEqualTo("EXCLUDED");
+		assertThat(weeks.get(HOLD_API_ERROR_WEEK.toString()).path("status").asString()).isEqualTo("HOLD");
+		assertThat(weeks.get(HOLD_API_ERROR_WEEK.toString()).path("holdReason").asString()).isEqualTo("API_ERROR");
+		assertThat(weeks.get(HOLD_MISMATCH_WEEK.toString()).path("status").asString()).isEqualTo("HOLD");
+		assertThat(weeks.get(HOLD_MISMATCH_WEEK.toString()).path("holdReason").asString()).isEqualTo("IDENTITY_MISMATCH");
 		for (LocalDate week : new LocalDate[] {EXEMPT_FROM_START, EXCLUDED_WEEK, HOLD_API_ERROR_WEEK,
 				HOLD_MISMATCH_WEEK}) {
 			assertThat(weeks.get(week.toString()).path("verifiedDays").isNull()).as("%s 인증일", week).isTrue();
@@ -160,7 +160,7 @@ class JudgmentExemptCountsIntegrationTest extends AuthIntegrationTest {
 
 		assertCounts(weeks.get(RETRO_EXEMPT_FROM_PASS.toString()), "PASS", 4, 2);
 		JsonNode nowExempt = weeks.get(PASS_WEEK.toString());
-		assertThat(nowExempt.path("status").asText()).isEqualTo("EXEMPT");
+		assertThat(nowExempt.path("status").asString()).isEqualTo("EXEMPT");
 		assertThat(nowExempt.path("corrected").asBoolean()).isTrue();
 		assertThat(nowExempt.path("verifiedDays").isNull()).isTrue();
 		assertThat(nowExempt.path("recordCount").isNull()).isTrue();
@@ -177,7 +177,7 @@ class JudgmentExemptCountsIntegrationTest extends AuthIntegrationTest {
 
 		JsonNode pass = activity(PASS_WEEK);
 
-		assertThat(pass.path("judgment").path("status").asText()).isEqualTo("PASS");
+		assertThat(pass.path("judgment").path("status").asString()).isEqualTo("PASS");
 		assertThat(pass.path("judgment").path("verifiedDays").asInt()).isEqualTo(4);
 		assertThat(pass.path("judgment").path("recordCount").asInt()).isEqualTo(2);
 		assertThat(pass.path("verifiedDays").asInt()).isEqualTo(4);
@@ -189,7 +189,7 @@ class JudgmentExemptCountsIntegrationTest extends AuthIntegrationTest {
 
 		JsonNode fail = activity(FAIL_WEEK);
 
-		assertThat(fail.path("judgment").path("status").asText()).isEqualTo("FAIL");
+		assertThat(fail.path("judgment").path("status").asString()).isEqualTo("FAIL");
 		assertThat(fail.path("judgment").path("verifiedDays").asInt()).isEqualTo(2);
 		assertThat(fail.path("judgment").path("recordCount").asInt()).isZero();
 		assertThat(fail.path("verifiedDays").asInt()).isEqualTo(2);
@@ -221,8 +221,8 @@ class JudgmentExemptCountsIntegrationTest extends AuthIntegrationTest {
 
 		JsonNode retroPass = activity(RETRO_EXEMPT_FROM_PASS);
 
-		assertThat(retroPass.path("judgment").path("status").asText()).isEqualTo("EXEMPT");
-		assertThat(retroPass.path("judgment").path("skipReason").asText()).isEqualTo("PERSONAL_EXEMPTION");
+		assertThat(retroPass.path("judgment").path("status").asString()).isEqualTo("EXEMPT");
+		assertThat(retroPass.path("judgment").path("skipReason").asString()).isEqualTo("PERSONAL_EXEMPTION");
 		assertThat(retroPass.path("judgment").path("corrected").asBoolean()).isTrue();
 		assertThat(retroPass.path("judgment").path("verifiedDays").isNull()).isTrue();
 		assertThat(retroPass.path("judgment").path("recordCount").isNull()).isTrue();
@@ -236,7 +236,7 @@ class JudgmentExemptCountsIntegrationTest extends AuthIntegrationTest {
 
 		JsonNode retroFail = activity(RETRO_EXEMPT_FROM_FAIL);
 
-		assertThat(retroFail.path("judgment").path("status").asText()).isEqualTo("EXEMPT");
+		assertThat(retroFail.path("judgment").path("status").asString()).isEqualTo("EXEMPT");
 		assertThat(retroFail.path("judgment").path("verifiedDays").isNull()).isTrue();
 		assertThat(retroFail.path("judgment").path("recordCount").isNull()).isTrue();
 		assertThat(retroFail.path("verifiedDays").asInt()).isEqualTo(2);
@@ -248,7 +248,7 @@ class JudgmentExemptCountsIntegrationTest extends AuthIntegrationTest {
 	void 내_주간_활동에서_면제_주는_잔디_캐시가_없으면_인증일을_모르는_값으로_둔다() {
 		JsonNode exempt = activity(RETRO_EXEMPT_FROM_PASS);
 
-		assertThat(exempt.path("judgment").path("status").asText()).isEqualTo("EXEMPT");
+		assertThat(exempt.path("judgment").path("status").asString()).isEqualTo("EXEMPT");
 		assertThat(exempt.path("judgment").path("verifiedDays").isNull()).isTrue();
 		assertThat(exempt.path("judgment").path("recordCount").isNull()).isTrue();
 		// 예전 판정 시점 값(인증일 4·기록글 2·잔디 있음)이 아니라 지금 계산한 값이다
@@ -267,10 +267,10 @@ class JudgmentExemptCountsIntegrationTest extends AuthIntegrationTest {
 
 			JsonNode judgment = activity(week).path("judgment");
 
-			assertThat(judgment.path("status").asText()).as("%s 상태", week).isEqualTo(row[1]);
-			assertThat(judgment.path("skipReason").isNull() ? null : judgment.path("skipReason").asText())
+			assertThat(judgment.path("status").asString()).as("%s 상태", week).isEqualTo(row[1]);
+			assertThat(judgment.path("skipReason").isNull() ? null : judgment.path("skipReason").asString())
 					.as("%s 사유", week).isEqualTo(row[2]);
-			assertThat(judgment.path("holdReason").isNull() ? null : judgment.path("holdReason").asText())
+			assertThat(judgment.path("holdReason").isNull() ? null : judgment.path("holdReason").asString())
 					.as("%s 보류 사유", week).isEqualTo(row[3]);
 			assertThat(judgment.path("verifiedDays").isNull()).as("%s 인증일", week).isTrue();
 			assertThat(judgment.path("recordCount").isNull()).as("%s 기록글", week).isTrue();
@@ -287,7 +287,7 @@ class JudgmentExemptCountsIntegrationTest extends AuthIntegrationTest {
 
 		JsonNode back = activity(RETRO_EXEMPT_FROM_PASS);
 
-		assertThat(back.path("judgment").path("status").asText()).isEqualTo("PASS");
+		assertThat(back.path("judgment").path("status").asString()).isEqualTo("PASS");
 		assertThat(back.path("judgment").path("verifiedDays").asInt()).isEqualTo(4);
 		assertThat(back.path("judgment").path("recordCount").asInt()).isEqualTo(2);
 		assertThat(back.path("verifiedDays").asInt()).isEqualTo(4);
@@ -295,7 +295,7 @@ class JudgmentExemptCountsIntegrationTest extends AuthIntegrationTest {
 
 		JsonNode hidden = activity(PASS_WEEK);
 
-		assertThat(hidden.path("judgment").path("status").asText()).isEqualTo("EXEMPT");
+		assertThat(hidden.path("judgment").path("status").asString()).isEqualTo("EXEMPT");
 		assertThat(hidden.path("judgment").path("corrected").asBoolean()).isTrue();
 		assertThat(hidden.path("judgment").path("verifiedDays").isNull()).isTrue();
 		assertThat(hidden.path("judgment").path("recordCount").isNull()).isTrue();
@@ -312,7 +312,7 @@ class JudgmentExemptCountsIntegrationTest extends AuthIntegrationTest {
 		assertThat(response.hasErrors()).as(response.rawBody()).isFalse();
 		Map<String, JsonNode> byWeek = new LinkedHashMap<>();
 		response.data().path("myJudgmentHistory").path("items")
-				.forEach(item -> byWeek.put(item.path("weekStart").asText(), item));
+				.forEach(item -> byWeek.put(item.path("weekStart").asString(), item));
 		assertThat(byWeek).containsOnlyKeys(PASS_WEEK.toString(), RETRO_EXEMPT_FROM_PASS.toString(),
 				RETRO_EXEMPT_FROM_FAIL.toString(), EXEMPT_FROM_START.toString(), EXCLUDED_WEEK.toString(),
 				FAIL_WEEK.toString(), HOLD_API_ERROR_WEEK.toString(), CORRECTED_PASS_WEEK.toString(),
@@ -327,7 +327,7 @@ class JudgmentExemptCountsIntegrationTest extends AuthIntegrationTest {
 	}
 
 	private static void assertCounts(JsonNode item, String status, int verifiedDays, int recordCount) {
-		assertThat(item.path("status").asText()).isEqualTo(status);
+		assertThat(item.path("status").asString()).isEqualTo(status);
 		assertThat(item.path("verifiedDays").asInt()).isEqualTo(verifiedDays);
 		assertThat(item.path("recordCount").asInt()).isEqualTo(recordCount);
 	}
@@ -380,7 +380,7 @@ class JudgmentExemptCountsIntegrationTest extends AuthIntegrationTest {
 			redis.opsForValue().set(GrassCacheService.key(memberId, today), objectMapper.writeValueAsString(entry),
 					Duration.ofHours(1));
 		}
-		catch (JsonProcessingException e) {
+		catch (JacksonException e) {
 			throw new IllegalStateException("잔디 캐시 JSON 변환 실패", e);
 		}
 	}

@@ -22,8 +22,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.jandilog.common.config.GrassProperties;
 import com.jandilog.judgment.domain.HoldReason;
 import com.jandilog.judgment.dto.GrassDay;
@@ -54,7 +54,7 @@ class GitHubGrassClientHistoryHttpTest {
 		server.setExecutor(executor);
 		server.createContext("/graphql", exchange -> {
 			JsonNode request = JSON.readTree(exchange.getRequestBody().readAllBytes());
-			String query = request.path("query").asText();
+			String query = request.path("query").asString();
 			queries.add(query);
 			int status = 200;
 			String body;

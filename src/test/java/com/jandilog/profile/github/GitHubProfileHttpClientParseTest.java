@@ -10,7 +10,7 @@ import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.jandilog.judgment.domain.HoldReason;
 import com.jandilog.judgment.service.GrassFetchException;
 
@@ -213,6 +213,16 @@ class GitHubProfileHttpClientParseTest {
 				.isEqualTo(HoldReason.API_ERROR);
 		assertThat(failure(() -> GitHubProfileHttpClient.parseRepositories("not json", GITHUB_ID)).getReason())
 				.isEqualTo(HoldReason.API_ERROR);
+	}
+
+	@Test
+	void 오류_type이_문자열이_아니어도_API_ERROR() {
+		for (Object type : List.of(Map.of(), Map.of("a", 1), List.of(), List.of("NOT_FOUND"), 404, true)) {
+			String body = write(Map.of("errors", List.of(Map.of("type", type))));
+
+			assertThat(failure(() -> GitHubProfileHttpClient.parseRepositories(body, GITHUB_ID)).getReason())
+					.as("%s", type).isEqualTo(HoldReason.API_ERROR);
+		}
 	}
 
 	@Test

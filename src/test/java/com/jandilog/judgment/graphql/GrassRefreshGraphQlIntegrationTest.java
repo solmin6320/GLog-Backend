@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.TestPropertySource;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.judgment.domain.HoldReason;
 import com.jandilog.judgment.service.GrassAutoRefreshService;
 import com.jandilog.judgment.service.GrassCacheService;
@@ -93,8 +93,8 @@ class GrassRefreshGraphQlIntegrationTest extends AdminIntegrationTest {
 
 		JsonNode result = dataOf(refresh(me)).path("refreshMyGrass");
 
-		assertThat(result.path("fetchedAt").asText()).isEqualTo("2026-10-14T12:00:00");
-		assertThat(result.path("nextAvailableAt").asText()).isEqualTo("2026-10-14T12:10:00");
+		assertThat(result.path("fetchedAt").asString()).isEqualTo("2026-10-14T12:00:00");
+		assertThat(result.path("nextAvailableAt").asString()).isEqualTo("2026-10-14T12:10:00");
 		assertThat(grassClient.calls()).isEqualTo(1);
 		assertThat(redis.hasKey(GrassCacheService.key(me, NOW.toLocalDate()))).isTrue();
 		assertThat(redis.opsForValue().get(GrassManualRefreshService.key(me))).isEqualTo("2026-10-14T12:00:00");
@@ -111,7 +111,7 @@ class GrassRefreshGraphQlIntegrationTest extends AdminIntegrationTest {
 		assertThat(again.errorCode()).isEqualTo("GRASS_REFRESH_TOO_SOON");
 		JsonNode extensions = again.body().path("errors").path(0).path("extensions");
 		assertThat(extensions.path("retryAfterSeconds").asLong()).isBetween(1L, 600L);
-		assertThat(extensions.path("reason").asText()).isEqualTo("INTERVAL");
+		assertThat(extensions.path("reason").asString()).isEqualTo("INTERVAL");
 		assertThat(grassClient.calls()).isEqualTo(1);
 	}
 
@@ -129,7 +129,7 @@ class GrassRefreshGraphQlIntegrationTest extends AdminIntegrationTest {
 
 		JsonNode status = dataOf(asMember(renamed, "query($id: ID!) { profile(memberId: $id) { grassStatus } }",
 				Map.of("id", Long.toString(renamed)))).path("profile").path("grassStatus");
-		assertThat(status.asText()).isEqualTo("IDENTITY_MISMATCH");
+		assertThat(status.asString()).isEqualTo("IDENTITY_MISMATCH");
 	}
 
 	@Test
@@ -144,7 +144,7 @@ class GrassRefreshGraphQlIntegrationTest extends AdminIntegrationTest {
 		assertThat(response.errorCode()).isEqualTo("GRASS_REFRESH_TOO_SOON");
 		JsonNode extensions = response.body().path("errors").path(0).path("extensions");
 		assertThat(extensions.path("retryAfterSeconds").asLong()).isEqualTo(60L);
-		assertThat(extensions.path("reason").asText()).isEqualTo("JUDGMENT_PROTECTION");
+		assertThat(extensions.path("reason").asString()).isEqualTo("JUDGMENT_PROTECTION");
 		assertThat(grassClient.calls()).isZero();
 		assertThat(redis.hasKey(GrassManualRefreshService.key(me))).isFalse();
 	}
@@ -160,7 +160,7 @@ class GrassRefreshGraphQlIntegrationTest extends AdminIntegrationTest {
 
 		JsonNode result = dataOf(refresh(me)).path("refreshMyGrass");
 
-		assertThat(result.path("nextAvailableAt").asText()).isEqualTo("2026-10-14T12:21:00");
+		assertThat(result.path("nextAvailableAt").asString()).isEqualTo("2026-10-14T12:21:00");
 		assertThat(grassClient.calls()).isEqualTo(2);
 	}
 

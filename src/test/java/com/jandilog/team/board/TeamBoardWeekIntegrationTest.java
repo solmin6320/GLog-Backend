@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.post.domain.PostType;
 import com.jandilog.post.dto.PostResponse;
 
@@ -55,10 +55,10 @@ class TeamBoardWeekIntegrationTest extends TeamBoardTestBase {
 
 		JsonNode board = board(leader, team.id());
 
-		assertThat(board.path("weekStart").asText()).isEqualTo(weekStart);
-		assertThat(board.path("weekEnd").asText()).isEqualTo(weekEnd);
-		assertThat(board.path("members").get(0).path("days").get(0).path("date").asText()).isEqualTo(weekStart);
-		assertThat(summaryOf(myTeams(leader), team.id()).path("weekStart").asText()).isEqualTo(weekStart);
+		assertThat(board.path("weekStart").asString()).isEqualTo(weekStart);
+		assertThat(board.path("weekEnd").asString()).isEqualTo(weekEnd);
+		assertThat(board.path("members").get(0).path("days").get(0).path("date").asString()).isEqualTo(weekStart);
+		assertThat(summaryOf(myTeams(leader), team.id()).path("weekStart").asString()).isEqualTo(weekStart);
 	}
 
 	@Test
@@ -96,17 +96,17 @@ class TeamBoardWeekIntegrationTest extends TeamBoardTestBase {
 		JsonNode sunday = board(leader, team.id());
 		JsonNode sundayLeader = rowOf(sunday, leader);
 		assertThat(sundayLeader.path("verifiedDays").asInt()).isEqualTo(4);
-		assertThat(sundayLeader.path("status").asText()).isEqualTo("PASS");
+		assertThat(sundayLeader.path("status").asString()).isEqualTo("PASS");
 		// 주가 끝나기 전에는 미달로 확정하지 않는다
-		assertThat(rowOf(sunday, mate).path("status").asText()).isEqualTo("NOT_YET");
+		assertThat(rowOf(sunday, mate).path("status").asString()).isEqualTo("NOT_YET");
 		assertThat(counts(summaryOf(myTeams(leader), team.id()))).containsExactly(1, 0, 1, 0);
 
 		// 월요일 0시: 오늘 캐시가 아직 없어 어제 캐시를 쓰지만, 일요일의 잔디와 지난 주 글은 새 주에 들어오지 않는다
 		at("2026-12-14T00:00:00");
 		JsonNode monday = board(leader, team.id());
 		JsonNode mondayLeader = rowOf(monday, leader);
-		assertThat(monday.path("weekStart").asText()).isEqualTo("2026-12-14");
-		assertThat(mondayLeader.path("status").asText()).isEqualTo("NOT_YET");
+		assertThat(monday.path("weekStart").asString()).isEqualTo("2026-12-14");
+		assertThat(mondayLeader.path("status").asString()).isEqualTo("NOT_YET");
 		assertThat(mondayLeader.path("recordCount").asInt()).isZero();
 		assertThat(mondayLeader.path("days")).allSatisfy(day -> assertThat(day.path("hasGrass").asBoolean()).isFalse());
 		assertThat(counts(summaryOf(myTeams(leader), team.id()))).containsExactly(0, 0, 2, 0);
@@ -117,13 +117,13 @@ class TeamBoardWeekIntegrationTest extends TeamBoardTestBase {
 		seedGrass(leader, SUN, Set.of(MON));
 
 		at("2026-12-14T00:00:00");
-		assertThat(board(leader, team.id()).path("grassFetchedAt").asText()).isEqualTo("2026-12-13T06:00:00");
+		assertThat(board(leader, team.id()).path("grassFetchedAt").asString()).isEqualTo("2026-12-13T06:00:00");
 
 		seedGrass(leader, NEXT_MON, Set.of(NEXT_MON));
 		at("2026-12-14T07:00:00");
 		JsonNode board = board(leader, team.id());
 
-		assertThat(board.path("grassFetchedAt").asText()).isEqualTo("2026-12-14T06:00:00");
+		assertThat(board.path("grassFetchedAt").asString()).isEqualTo("2026-12-14T06:00:00");
 		JsonNode row = rowOf(board, leader);
 		assertThat(row.path("days").get(0).path("hasGrass").asBoolean()).isTrue();
 		assertThat(row.path("verifiedDays").asInt()).isEqualTo(1);
@@ -138,18 +138,18 @@ class TeamBoardWeekIntegrationTest extends TeamBoardTestBase {
 
 		at("2026-12-13T23:59:59");
 		join(sundayJoiner, team);
-		assertThat(rowOf(board(leader, team.id()), sundayJoiner).path("status").asText()).isEqualTo("EXCLUDED");
+		assertThat(rowOf(board(leader, team.id()), sundayJoiner).path("status").asString()).isEqualTo("EXCLUDED");
 
 		// 다음 주부터는 판정 대상이라 제외가 풀린다. 월요일 0시에 참가한 사람은 그 주가 첫 참가 주다
 		at("2026-12-14T00:00:00");
 		join(mondayJoiner, team);
 		JsonNode monday = board(leader, team.id());
-		assertThat(rowOf(monday, sundayJoiner).path("status").asText()).isEqualTo("NOT_YET");
-		assertThat(rowOf(monday, mondayJoiner).path("status").asText()).isEqualTo("EXCLUDED");
+		assertThat(rowOf(monday, sundayJoiner).path("status").asString()).isEqualTo("NOT_YET");
+		assertThat(rowOf(monday, mondayJoiner).path("status").asString()).isEqualTo("EXCLUDED");
 		assertThat(counts(summaryOf(myTeams(leader), team.id()))).containsExactly(0, 0, 3, 1);
 
 		at("2026-12-21T00:00:00");
-		assertThat(rowOf(board(leader, team.id()), mondayJoiner).path("status").asText()).isEqualTo("NOT_YET");
+		assertThat(rowOf(board(leader, team.id()), mondayJoiner).path("status").asString()).isEqualTo("NOT_YET");
 	}
 
 	// ----- 지난 주·이번 주 판정 행 -----
@@ -163,9 +163,9 @@ class TeamBoardWeekIntegrationTest extends TeamBoardTestBase {
 
 		JsonNode board = board(leader, team.id());
 
-		assertThat(rowOf(board, leader).path("status").asText()).isEqualTo("PASS");
+		assertThat(rowOf(board, leader).path("status").asString()).isEqualTo("PASS");
 		assertThat(rowOf(board, leader).path("verifiedDays").asInt()).isEqualTo(3);
-		assertThat(rowOf(board, mate).path("status").asText()).isEqualTo("NOT_YET");
+		assertThat(rowOf(board, mate).path("status").asString()).isEqualTo("NOT_YET");
 		assertThat(counts(summaryOf(myTeams(leader), team.id()))).containsExactly(1, 0, 1, 0);
 	}
 
@@ -191,19 +191,19 @@ class TeamBoardWeekIntegrationTest extends TeamBoardTestBase {
 		JsonNode board = board(leader, team.id());
 
 		JsonNode failed = rowOf(board, leader);
-		assertThat(failed.path("status").asText()).isEqualTo("FAIL");
+		assertThat(failed.path("status").asString()).isEqualTo("FAIL");
 		assertThat(failed.path("verifiedDays").asInt()).isEqualTo(1);
 		assertThat(failed.path("recordCount").asInt()).isZero();
 		assertThat(failed.path("days").get(1).path("hasGrass").asBoolean()).isTrue();
 		assertThat(failed.path("days").get(0).path("hasGrass").asBoolean()).isFalse();
 		JsonNode passed = rowOf(board, mate);
-		assertThat(passed.path("status").asText()).isEqualTo("PASS");
+		assertThat(passed.path("status").asString()).isEqualTo("PASS");
 		assertThat(passed.path("verifiedDays").asInt()).isEqualTo(4);
 		assertThat(passed.path("recordCount").asInt()).isEqualTo(1);
-		assertThat(rowOf(board, exempt).path("status").asText()).isEqualTo("EXCLUDED");
-		assertThat(rowOf(board, excluded).path("status").asText()).isEqualTo("EXCLUDED");
+		assertThat(rowOf(board, exempt).path("status").asString()).isEqualTo("EXCLUDED");
+		assertThat(rowOf(board, excluded).path("status").asString()).isEqualTo("EXCLUDED");
 		// 보류는 확정이 아니라 지금 값으로 본다
-		assertThat(rowOf(board, hold).path("status").asText()).isEqualTo("NOT_YET");
+		assertThat(rowOf(board, hold).path("status").asString()).isEqualTo("NOT_YET");
 		// 요약: 면제·제외는 제외 인원으로 세고 미달은 확정된 사람만
 		assertThat(counts(summaryOf(myTeams(leader), team.id()))).containsExactly(1, 1, 1, 2);
 	}
@@ -228,18 +228,18 @@ class TeamBoardWeekIntegrationTest extends TeamBoardTestBase {
 
 		JsonNode board = board(leader, team.id());
 
-		assertThat(rowOf(board, mate).path("status").asText()).isEqualTo("EXCLUDED");
-		assertThat(rowOf(board, leader).path("status").asText()).isEqualTo("NOT_YET");
-		assertThat(rowOf(board, pendingOne).path("status").asText()).isEqualTo("NOT_YET");
-		assertThat(rowOf(board, rejectedOne).path("status").asText()).isEqualTo("NOT_YET");
-		assertThat(rowOf(board, nextWeekOne).path("status").asText()).isEqualTo("NOT_YET");
-		assertThat(rowOf(board, lastWeekOne).path("status").asText()).isEqualTo("NOT_YET");
+		assertThat(rowOf(board, mate).path("status").asString()).isEqualTo("EXCLUDED");
+		assertThat(rowOf(board, leader).path("status").asString()).isEqualTo("NOT_YET");
+		assertThat(rowOf(board, pendingOne).path("status").asString()).isEqualTo("NOT_YET");
+		assertThat(rowOf(board, rejectedOne).path("status").asString()).isEqualTo("NOT_YET");
+		assertThat(rowOf(board, nextWeekOne).path("status").asString()).isEqualTo("NOT_YET");
+		assertThat(rowOf(board, lastWeekOne).path("status").asString()).isEqualTo("NOT_YET");
 		assertThat(counts(summaryOf(myTeams(leader), team.id()))).containsExactly(0, 0, 5, 1);
 
 		// 면제 주가 지나면 다음 주는 다시 대상이다
 		at("2026-12-14T00:00:00");
-		assertThat(rowOf(board(leader, team.id()), mate).path("status").asText()).isEqualTo("NOT_YET");
-		assertThat(rowOf(board(leader, team.id()), nextWeekOne).path("status").asText()).isEqualTo("EXCLUDED");
+		assertThat(rowOf(board(leader, team.id()), mate).path("status").asString()).isEqualTo("NOT_YET");
+		assertThat(rowOf(board(leader, team.id()), nextWeekOne).path("status").asString()).isEqualTo("EXCLUDED");
 	}
 
 }

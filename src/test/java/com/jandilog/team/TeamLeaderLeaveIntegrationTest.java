@@ -11,7 +11,7 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.notification.domain.Notification;
 import com.jandilog.notification.domain.NotificationType;
@@ -212,11 +212,11 @@ class TeamLeaderLeaveIntegrationTest extends TeamIntegrationTest {
 		JsonNode byAdmin = ok(gql(admin, TEAM_NEXT_LEADER, vars)).path("team").path("nextLeader");
 		JsonNode byAdminTeammate = ok(gql(adminTeammate, TEAM_NEXT_LEADER, vars)).path("team").path("nextLeader");
 
-		assertThat(byLeader.path("id").asText()).isEqualTo(Long.toString(first));
-		assertThat(byLeader.path("githubLogin").asText()).isEqualTo(loginOf(first));
+		assertThat(byLeader.path("id").asString()).isEqualTo(Long.toString(first));
+		assertThat(byLeader.path("githubLogin").asString()).isEqualTo(loginOf(first));
 		assertThat(byMember.isNull()).isTrue();
-		assertThat(byAdmin.path("id").asText()).isEqualTo(Long.toString(first));
-		assertThat(byAdminTeammate.path("id").asText()).isEqualTo(Long.toString(first));
+		assertThat(byAdmin.path("id").asString()).isEqualTo(Long.toString(first));
+		assertThat(byAdminTeammate.path("id").asString()).isEqualTo(Long.toString(first));
 	}
 
 	@Test
@@ -239,7 +239,7 @@ class TeamLeaderLeaveIntegrationTest extends TeamIntegrationTest {
 		setJoinedAt(team.id(), a, LocalDateTime.of(2026, 3, 2, 9, 0));
 		setJoinedAt(team.id(), b, LocalDateTime.of(2026, 3, 1, 9, 0));
 		String shown = ok(gql(leader, TEAM_NEXT_LEADER, Map.of("id", Long.toString(team.id())))).path("team")
-				.path("nextLeader").path("id").asText();
+				.path("nextLeader").path("id").asString();
 
 		leaveService.leave(leader, team.id());
 
@@ -262,9 +262,9 @@ class TeamLeaderLeaveIntegrationTest extends TeamIntegrationTest {
 		JsonNode teams = ok(gql(me, MY_TEAMS_NEXT_LEADER, Map.of())).path("myTeams");
 
 		Map<String, JsonNode> byId = new java.util.HashMap<>();
-		teams.forEach(t -> byId.put(t.path("id").asText(), t.path("nextLeader")));
-		assertThat(byId.get(Long.toString(mine.id())).path("id").asText()).isEqualTo(Long.toString(successor));
-		assertThat(byId.get(Long.toString(mine2.id())).path("id").asText()).isEqualTo(Long.toString(successor2));
+		teams.forEach(t -> byId.put(t.path("id").asString(), t.path("nextLeader")));
+		assertThat(byId.get(Long.toString(mine.id())).path("id").asString()).isEqualTo(Long.toString(successor));
+		assertThat(byId.get(Long.toString(mine2.id())).path("id").asString()).isEqualTo(Long.toString(successor2));
 		assertThat(byId.get(Long.toString(lonely.id())).isNull()).isTrue();
 		assertThat(byId.get(Long.toString(others.id())).isNull()).isTrue();
 	}
@@ -357,16 +357,16 @@ class TeamLeaderLeaveIntegrationTest extends TeamIntegrationTest {
 		JsonNode items = ok(gql(successor, MY_NOTIFICATIONS, Map.of())).path("myNotifications").path("items");
 		assertThat(items).hasSize(1);
 		JsonNode item = items.get(0);
-		assertThat(item.path("type").asText()).isEqualTo("TEAM_LEADER_ASSIGNED");
+		assertThat(item.path("type").asString()).isEqualTo("TEAM_LEADER_ASSIGNED");
 		assertThat(item.path("accessible").asBoolean()).isTrue();
-		assertThat(item.path("teamId").asText()).isEqualTo(Long.toString(team.id()));
-		assertThat(item.path("teamName").asText()).isEqualTo(teamRow(team.id()).get("name"));
+		assertThat(item.path("teamId").asString()).isEqualTo(Long.toString(team.id()));
+		assertThat(item.path("teamName").asString()).isEqualTo(teamRow(team.id()).get("name"));
 		assertThat(item.path("channelId").isNull()).isTrue();
 		assertThat(item.path("channelName").isNull()).isTrue();
 		assertThat(item.path("messageId").isNull()).isTrue();
 		assertThat(item.path("parentId").isNull()).isTrue();
 		assertThat(item.path("actor").isNull()).isTrue();
-		assertThat(item.path("preview").asText()).isEqualTo("팀장이 됐어요");
+		assertThat(item.path("preview").asString()).isEqualTo("팀장이 됐어요");
 		assertThat(item.path("read").asBoolean()).isFalse();
 		assertThat(ok(gql(successor, "{ unreadNotificationCount }", Map.of())).path("unreadNotificationCount").asInt())
 				.isEqualTo(1);
@@ -383,7 +383,7 @@ class TeamLeaderLeaveIntegrationTest extends TeamIntegrationTest {
 		leaveService.leave(successor, team.id());
 
 		JsonNode item = ok(gql(successor, MY_NOTIFICATIONS, Map.of())).path("myNotifications").path("items").get(0);
-		assertThat(item.path("type").asText()).isEqualTo("TEAM_LEADER_ASSIGNED");
+		assertThat(item.path("type").asString()).isEqualTo("TEAM_LEADER_ASSIGNED");
 		assertThat(item.path("accessible").asBoolean()).isFalse();
 		assertThat(item.path("teamId").isNull()).isTrue();
 		assertThat(item.path("read").asBoolean()).isTrue();
