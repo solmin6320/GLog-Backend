@@ -40,7 +40,7 @@ import com.jandilog.warning.domain.WarningRecalcResult;
 import com.jandilog.warning.service.WarningRecalculationService;
 
 // 팀 현황판(TM-05)과 내 팀 목록의 이번 주 요약(TM-01 ⑧). 기능명세서 2장 팀 현황판.
-// 이번 주(월~일, KST) 값만 다루고 GitHub를 부르지 않는다(잔디는 하루 한 번 갱신한 캐시). 기록글 수·경고 수는 조회할 때 읽는다
+// 이번 주(월~일, KST) 값만 다룬다. 잔디는 캐시를 그대로 보여주고, 현황판을 볼 때 1시간보다 오래된 것은 뒤에서 갱신을 맡긴다. 기록글 수·경고 수는 조회할 때 읽는다
 @Service
 public class TeamBoardService {
 
