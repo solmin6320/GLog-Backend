@@ -106,11 +106,11 @@ class RequestHardeningIntegrationTest extends AuthIntegrationTest {
 	}
 
 	// 보안 1 발견 6: 본문이 JSON null이면 Spring GraphQL 안에서 NullPointerException이 나 500과 스택 로그가 남았다.
-	// application/graphql은 빈 본문·배열 본문도 원래 415다. 다른 Content-Type은 정상 요청도 415라 넣지 않는다
+	// application/graphql도 JSON으로 읽어 빈 본문과 같은 400이다(Boot 4). 다른 Content-Type은 정상 요청도 415라 넣지 않는다
 	@ParameterizedTest
 	@CsvSource({ "application/json, application/json, 400", "application/json, application/graphql-response+json, 400",
-			"application/json, text/event-stream, 400", "application/graphql, application/json, 415",
-			"application/graphql, text/event-stream, 415" })
+			"application/json, text/event-stream, 400", "application/graphql, application/json, 400",
+			"application/graphql, text/event-stream, 400" })
 	void null_본문은_빈_본문과_같은_응답이고_스택_로그를_남기지_않는다(String contentType, String accept, int status,
 			CapturedOutput output) throws Exception {
 		HttpResponse<String> empty = postAs(contentType, accept, new byte[0]);
