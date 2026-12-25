@@ -10,12 +10,14 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 
 import org.apache.coyote.http11.AbstractHttp11Protocol;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -88,6 +90,41 @@ class RequestHardeningIntegrationTest extends AuthIntegrationTest {
 		assertThat(response.statusCode()).isEqualTo(200);
 		assertThat(errorCode(response)).isNull();
 		assertThat(objectMapper.readTree(response.body()).path("data").path("me").path("id").asString()).isNotEmpty();
+	}
+
+	private HttpResponse<String> postAs(String contentType, String accept, byte[] body) throws Exception {
+		HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + serverPort + "/graphql"))
+				.header("Content-Type", contentType)
+				.header("Accept", accept)
+				.POST(HttpRequest.BodyPublishers.ofByteArray(body))
+				.build();
+		return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+	}
+
+	private static String withoutTimestamp(HttpResponse<String> response) {
+		return response.body().replaceAll("\"timestamp\":\"[^\"]*\"", "");
+	}
+
+	// 보안 1 발견 6: 본문이 JSON null이면 Spring GraphQL 안에서 NullPointerException이 나 500과 스택 로그가 남았다.
+	// application/graphql도 JSON으로 읽어 빈 본문과 같은 400이다(Boot 4). 다른 Content-Type은 정상 요청도 415라 넣지 않는다
+	@ParameterizedTest
+	@CsvSource({ "application/json, application/json, 400", "application/json, application/graphql-response+json, 400",
+			"application/json, text/event-stream, 400", "application/graphql, application/json, 400",
+			"application/graphql, text/event-stream, 400" })
+	void null_본문은_빈_본문과_같은_응답이고_스택_로그를_남기지_않는다(String contentType, String accept, int status,
+			CapturedOutput output) throws Exception {
+		HttpResponse<String> empty = postAs(contentType, accept, new byte[0]);
+
+		for (String body : List.of("null", " \r\n\tnull \n", "null {}")) {
+			HttpResponse<String> response = postAs(contentType, accept, body.getBytes(StandardCharsets.UTF_8));
+
+			assertThat(response.statusCode()).as(body).isEqualTo(status);
+			assertThat(withoutTimestamp(response)).as(body).isEqualTo(withoutTimestamp(empty));
+			assertThat(response.headers().firstValue("Content-Type")).as(body)
+					.isEqualTo(empty.headers().firstValue("Content-Type"));
+		}
+		assertThat(empty.statusCode()).isEqualTo(status);
+		assertThat(output.getAll()).doesNotContain("NullPointerException").doesNotContain("Servlet.service()");
 	}
 
 	@Test

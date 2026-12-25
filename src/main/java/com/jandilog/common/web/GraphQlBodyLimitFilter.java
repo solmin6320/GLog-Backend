@@ -31,6 +31,7 @@ import jakarta.servlet.http.HttpServletResponse;
 // S2-04: 1MB 초과 거부(글 필수 항목 5000자×5개라 수백 KB면 충분, 2026-12-09 PM 결정)
 // S2-03: 본문을 늦게 보내는 연결은 10초 안에 다 못 받으면 끊는다(한 번 읽기 대기는 server.tomcat.connection-timeout)
 // S2-07: 본문 도중 끊긴 요청은 스택 없이 DEBUG 한 줄만 남긴다
+// JSON null 본문은 빈 본문으로 바꿔 넘긴다. Spring GraphQL이 null을 받지 못해 500과 스택 로그가 났다
 // GitHub 웹훅도 같은 필터를 쓴다: Caddy와 같은 1,000,000바이트, 넘으면 빈 본문 413 (S2-C09)
 public class GraphQlBodyLimitFilter extends OncePerRequestFilter {
 
@@ -89,6 +90,10 @@ public class GraphQlBodyLimitFilter extends OncePerRequestFilter {
 			reject(response, body != null);
 			return;
 		}
+		// 웹훅 본문은 서명을 확인하므로 바꾸지 않는다
+		if (!plainStatus && startsWithNull(body)) {
+			body = new byte[0];
+		}
 		chain.doFilter(new CachedBodyRequest(request, body), response);
 	}
 
@@ -108,6 +113,31 @@ public class GraphQlBodyLimitFilter extends OncePerRequestFilter {
 			}
 		}
 		return out.toByteArray();
+	}
+
+	// 공백과 BOM을 뺀 앞부분이 null인가. UTF-16·32의 0 바이트도 건너뛴다.
+	// null로 시작하는 본문은 뒤에 무엇이 와도 올바른 GraphQL 요청이 아니다
+	private static boolean startsWithNull(byte[] body) {
+		int matched = 0;
+		for (byte b : body) {
+			if (b == 0 || matched == 0 && isBlankOrBom(b)) {
+				continue;
+			}
+			if (b != "null".charAt(matched)) {
+				return false;
+			}
+			if (++matched == 4) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean isBlankOrBom(byte b) {
+		return switch (b & 0xFF) {
+			case ' ', '\t', '\r', '\n', 0xEF, 0xBB, 0xBF, 0xFE, 0xFF -> true;
+			default -> false;
+		};
 	}
 
 	// GraphQL은 기존 오류 형식(INVALID_INPUT), 웹훅은 빈 본문 413·400. 남은 본문은 받지 않고 연결을 닫는다

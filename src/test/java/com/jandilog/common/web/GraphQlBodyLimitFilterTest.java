@@ -3,14 +3,18 @@ package com.jandilog.common.web;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.EOFException;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mock.web.MockFilterChain;
@@ -88,6 +92,31 @@ class GraphQlBodyLimitFilterTest {
 		assertThat(chain.getRequest()).isNotNull();
 		assertThat(chain.getRequest().getInputStream().readAllBytes()).isEqualTo(body);
 		assertThat(chain.getRequest().getContentLength()).isEqualTo(body.length);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "null", " \r\n\tnull \n", "null {}", "\uFEFFnull" })
+	void JSON_null_본문은_빈_본문으로_바꿔_넘긴다(String body) throws Exception {
+		for (Charset charset : List.of(StandardCharsets.UTF_8, StandardCharsets.UTF_16LE, StandardCharsets.UTF_16BE)) {
+			MockFilterChain chain = new MockFilterChain();
+
+			filter.doFilter(post(body.getBytes(charset)), new MockHttpServletResponse(), chain);
+
+			assertThat(chain.getRequest()).as(charset.name()).isNotNull();
+			assertThat(chain.getRequest().getInputStream().readAllBytes()).as(charset.name()).isEmpty();
+			assertThat(chain.getRequest().getContentLength()).as(charset.name()).isZero();
+		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "", "   ", "nul", "[null]", "\"null\"", "{\"query\":null}", "{\"query\":\"{ me { id } }\",\"variables\":null}" })
+	void null로_시작하지_않는_본문은_바꾸지_않는다(String body) throws Exception {
+		byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+		MockFilterChain chain = new MockFilterChain();
+
+		filter.doFilter(post(bytes), new MockHttpServletResponse(), chain);
+
+		assertThat(chain.getRequest().getInputStream().readAllBytes()).isEqualTo(bytes);
 	}
 
 	@Test
@@ -241,6 +270,16 @@ class GraphQlBodyLimitFilterTest {
 				chain);
 
 		assertThat(chain.getRequest()).isNotNull();
+	}
+
+	@Test
+	void 웹훅의_null_본문은_서명_확인을_위해_그대로_넘긴다() throws Exception {
+		byte[] body = "null".getBytes(StandardCharsets.UTF_8);
+		MockFilterChain chain = new MockFilterChain();
+
+		webhookFilter(Clock.systemUTC()).doFilter(webhookPost(body), new MockHttpServletResponse(), chain);
+
+		assertThat(chain.getRequest().getInputStream().readAllBytes()).isEqualTo(body);
 	}
 
 	@Test
