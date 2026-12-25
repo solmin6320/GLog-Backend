@@ -84,33 +84,27 @@ public enum ErrorCode {
 	REASON_REQUIRED(ErrorType.BAD_REQUEST, 400, "사유를 입력해 주세요."),
 	// 기획서에 없는 문구(임시): 같은 주에 면제 기간이 이미 있음
 	EXEMPTION_PERIOD_DUPLICATE(ErrorType.BAD_REQUEST, 409, "이미 면제 기간으로 등록된 주예요."),
-	// 기획서에 없는 문구(임시): 보류·정정 불가 상태의 판정
-	JUDGMENT_NOT_CORRECTABLE(ErrorType.BAD_REQUEST, 400, "이 판정은 그 결과로 정정할 수 없어요."),
-	// 기획서에 없는 문구(임시): 미리보기 뒤 다른 관리자가 먼저 바꿈 (화면설계서 AD-01 ⑩ 반영 직전 재검증)
-	JUDGMENT_CHANGED(ErrorType.BAD_REQUEST, 409, "그 사이 판정이 바뀌었어요. 목록을 새로고침해 주세요."),
+	// EX-AD01-03: 보류·같은 결과·제외를 면제가 아닌 결과로·소속 스냅샷 없는 미달 정정 (기능명세서 7장)
+	JUDGMENT_NOT_CORRECTABLE(ErrorType.BAD_REQUEST, 400, "이 판정은 지금 정정할 수 없어요."),
+	// EX-AD01-04: 미리보기 뒤 다른 관리자가 먼저 바꿈 (기능명세서 7장)
+	JUDGMENT_CHANGED(ErrorType.BAD_REQUEST, 409, "다른 변경이 먼저 반영됐어요. 바뀐 결과를 다시 확인해 주세요."),
 	// 기획서에 없는 문구(임시): 이미 다른 관리자가 처리한 요청·경고
 	ALREADY_HANDLED(ErrorType.BAD_REQUEST, 409, "이미 처리된 항목이에요. 목록을 새로고침해 주세요."),
 	// 기획서에 없는 문구(임시): 벌칙 대상이 아닌 회원에게 이행 체크
 	NOT_PENALTY_TARGET(ErrorType.BAD_REQUEST, 409, "벌칙 대상이 아니에요. 목록을 새로고침해 주세요."),
-	// E-55
-	PROFILE_IMAGE_UPLOAD_FAILED(ErrorType.INTERNAL_ERROR, 502, "사진을 올리지 못했어요. 다시 시도해 주세요."),
-	// E-56
-	PROFILE_IMAGE_TOO_LARGE(ErrorType.BAD_REQUEST, 413, "5MB 이하 이미지만 올릴 수 있어요."),
-	// E-56
-	PROFILE_IMAGE_TYPE_NOT_ALLOWED(ErrorType.BAD_REQUEST, 415, "jpg, png, webp만 올릴 수 있어요."),
 	// 채널 이름 빈 칸 (2026-12-10 PM 결정)
 	CHAT_CHANNEL_NAME_REQUIRED(ErrorType.BAD_REQUEST, 400, "채널 이름을 입력해 주세요."),
 	// 같은 팀 안 채널 이름 중복, 대소문자 무시 (2026-12-10 PM 결정)
 	CHAT_CHANNEL_NAME_DUPLICATE(ErrorType.BAD_REQUEST, 409, "이미 있는 채널 이름이에요."),
 	// 팀당 채널 50개 초과 (2026-12-10 사용자 결정)
 	CHAT_CHANNEL_LIMIT_EXCEEDED(ErrorType.BAD_REQUEST, 400, "채널은 50개까지 만들 수 있어요."),
-	// 기획서에 없는 문구(임시): 팀당 레포 연결 20개 초과 (2026-12-13 사용자 결정, P-07)
+	// 팀당 레포 연결 20개 초과 (2026-12-13 사용자 결정, P-07)
 	TEAM_REPO_LIMIT_EXCEEDED(ErrorType.BAD_REQUEST, 400, "레포는 팀당 20개까지 연결할 수 있어요."),
-	// 기획서에 없는 문구(임시): 채팅 첨부 저장소(S3)가 설정되지 않았거나 응답하지 않음 (2026-12-12 PM 결정)
+	// 채팅 첨부 저장소(S3)가 설정되지 않았거나 응답하지 않음 (2026-12-12 PM 결정)
 	CHAT_ATTACHMENT_UNAVAILABLE(ErrorType.INTERNAL_ERROR, 503, "지금은 이미지를 올릴 수 없어요. 잠시 뒤에 다시 시도해 주세요."),
-	// 기획서에 없는 문구(임시): 붙일 수 없는 첨부(남의 것·다른 채널·이미 붙임·파일 없음·크기나 형식이 다름)
+	// 붙일 수 없는 첨부(남의 것·다른 채널·이미 붙임·파일 없음·크기나 형식이 다름)
 	CHAT_ATTACHMENT_INVALID(ErrorType.BAD_REQUEST, 400, "이미지를 확인하지 못했어요. 다시 올려 주세요."),
-	// 기획서에 없는 문구(임시): 보내지 않은 업로드가 회원당 20개를 넘음 (2026-12-12 PM 결정)
+	// 보내지 않은 업로드가 회원당 20개를 넘음 (2026-12-12 PM 결정)
 	CHAT_ATTACHMENT_PENDING_LIMIT_EXCEEDED(ErrorType.BAD_REQUEST, 400, "보내지 않은 이미지가 너무 많아요. 올린 이미지를 먼저 보내 주세요."),
 	// 회원당 하루(KST) 업로드 총량 초과 (2026-12-12 사용자 결정, 보안 검토 M-2). 다음 자정까지 남은 초는 extensions.retryAfterSeconds
 	CHAT_ATTACHMENT_DAILY_LIMIT_EXCEEDED(ErrorType.BAD_REQUEST, 429, "오늘 올릴 수 있는 이미지 양을 다 썼어요. 내일 다시 올려 주세요."),
@@ -120,7 +114,7 @@ public enum ErrorCode {
 	GRASS_FETCH_FAILED(ErrorType.INTERNAL_ERROR, 502, "GitHub 잔디를 불러오지 못했어요."),
 	// E-08: 잔디 [새로고침]이 GitHub 아이디 변경으로 실패 (2026-12-12 PM 결정)
 	GRASS_IDENTITY_MISMATCH(ErrorType.BAD_REQUEST, 409, "GitHub 아이디가 바뀌었어요. 다시 로그인하면 잔디가 연결돼요."),
-	// 기획서에 없는 문구(임시): 회원별 1분·하루(KST) 쓰기 상한 초과 (2026-12-12·12-13 사용자 결정).
+	// 회원별 1분·하루(KST) 쓰기 상한 초과 (2026-12-12·12-13 사용자 결정).
 	// 남은 초는 extensions.retryAfterSeconds(하루 상한이면 다음 자정까지)
 	RATE_LIMITED(ErrorType.BAD_REQUEST, 429, "요청이 너무 잦아요. 잠시 뒤에 다시 시도해 주세요."),
 	// E-52
