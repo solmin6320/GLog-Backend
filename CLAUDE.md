@@ -58,7 +58,7 @@
 | 항목 | 결정 |
 |---|---|
 | 웹 직접 호출 | 웹 브라우저는 Vercel 리라이트 없이 백엔드를 직접 부른다. 프록시를 거치면 Caddy의 IP당 제한이 모든 사용자를 한 IP로 센다. CORS 허용 출처는 `WEB_BASE_URL` 하나, maxAge 1시간 (12-12 사용자 결정) |
-| `AUTH_REQUIRE_CODE_VERIFIER` | 코드 기본값은 true, 운영은 false로 시작했다. 프론트의 PKCE 배포와 운영 로그인이 확인된 뒤에만 켠다. 먼저 켜면 모든 로그인이 막힌다 (12-08) |
+| `AUTH_REQUIRE_CODE_VERIFIER` | 코드 기본값과 운영 모두 true다(운영은 12-25에 켜고 로그인을 확인했다). false로 되돌리지 않는다. 앱도 `code_challenge`와 `codeVerifier`를 보내야 로그인된다 (12-08) |
 | 빈도 제한 수치 | IP당 수치의 정본은 `deploy/Caddyfile`. 로그인한 `/graphql` 600, 토큰 없는 `/graphql` 30, 로그인 시작·콜백 20, `/ws` 30, 웹훅 300(모두 1분) |
 | 웹소켓 세부 상한 | 세션당 구독 60개, SUBSCRIBE 1분 200번(`ChatSessionRegistry`), 보내기 시한은 `ChatWebSocketConfig`. 연결 수 상한은 기능명세서 12장 (12-12) |
 | 관리자의 팀 기능 사용 | 관리자 권한으로 팀 기능을 쓰면 서버 로그(INFO)에 남긴다. DB 기록 대상은 기능명세서 9장 (10-19) |
