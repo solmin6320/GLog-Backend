@@ -126,38 +126,6 @@ class ActivityLogServiceTest {
 	}
 
 	@Test
-	void UTC로는_전날이어도_KST_날짜로_정한다() {
-		// 2026-12-31T15:00Z = 2027-01-01 00:00 KST
-		clock.fixAt(Instant.parse("2026-12-31T15:00:00Z"));
-		ActivityLog month = service.mine(ME, ActivityPeriod.THIS_MONTH);
-		assertThat(month.from()).isEqualTo("2027-01-01");
-		assertThat(month.to()).isEqualTo("2027-01-31");
-
-		clock.fixAt(Instant.parse("2026-12-31T14:59:59Z"));
-		ActivityLog december = service.mine(ME, ActivityPeriod.THIS_MONTH);
-		assertThat(december.from()).isEqualTo("2026-12-01");
-		assertThat(december.to()).isEqualTo("2026-12-31");
-		assertThat(december.days()).hasSize(31);
-	}
-
-	@Test
-	void 달은_1일부터_말일까지이고_윤년_2월은_29일이다() {
-		at(LocalDateTime.of(2028, 2, 10, 9, 0));
-		ActivityLog leap = service.mine(ME, ActivityPeriod.THIS_MONTH);
-		assertThat(leap.from()).isEqualTo("2028-02-01");
-		assertThat(leap.to()).isEqualTo("2028-02-29");
-		assertThat(leap.days()).hasSize(29);
-
-		at(LocalDateTime.of(2027, 2, 28, 23, 59));
-		assertThat(service.mine(ME, ActivityPeriod.THIS_MONTH).days()).hasSize(28);
-
-		at(LocalDateTime.of(2026, 4, 30, 10, 0));
-		ActivityLog april = service.mine(ME, ActivityPeriod.THIS_MONTH);
-		assertThat(april.to()).isEqualTo("2026-04-30");
-		assertThat(april.days()).hasSize(30);
-	}
-
-	@Test
 	void 주가_달을_넘으면_두_달에_걸친다() {
 		// 2026-12-31 목요일. 이번 주는 12-28~01-03
 		at(LocalDateTime.of(2026, 12, 31, 10, 0));
@@ -172,22 +140,19 @@ class ActivityLogServiceTest {
 
 	@Test
 	void 기여는_두_캐시를_합치고_오늘_뒤와_캐시_밖은_null이다() {
-		// 오늘 12-16(수). 2주 캐시 12-07~12-16(12시, 2), 전체 이력 12-03~12-15(6시, 5)
+		// 오늘 12-18(금). 2주 캐시 12-16~12-18(12시, 2), 전체 이력 12-15~12-17(6시, 5)
+		at(LocalDateTime.of(2026, 12, 18, 12, 0));
 		when(grassCacheService.findLatest(ME)).thenReturn(Optional.of(
-				snapshot(ME, LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 16), 2,
-						LocalDateTime.of(2026, 12, 16, 12, 0))));
+				snapshot(ME, LocalDate.of(2026, 12, 16), LocalDate.of(2026, 12, 18), 2,
+						LocalDateTime.of(2026, 12, 18, 12, 0))));
 		when(historyCacheService.lookup(ME)).thenReturn(new GrassHistoryCacheService.Lookup(GrassCacheState.PRESENT,
-				snapshot(ME, LocalDate.of(2026, 12, 3), LocalDate.of(2026, 12, 15), 5,
-						LocalDateTime.of(2026, 12, 16, 6, 0))));
+				snapshot(ME, LocalDate.of(2026, 12, 15), LocalDate.of(2026, 12, 17), 5,
+						LocalDateTime.of(2026, 12, 18, 6, 0))));
 
-		ActivityLog log = service.mine(ME, ActivityPeriod.THIS_MONTH);
+		ActivityLog log = service.mine(ME, ActivityPeriod.THIS_WEEK);
 
-		List<Integer> counts = contributions(log);
-		assertThat(counts.subList(0, 2)).containsOnlyNulls();
-		assertThat(counts.subList(2, 6)).containsOnly(5);
-		assertThat(counts.subList(6, 16)).containsOnly(2);
-		assertThat(counts.subList(16, 31)).containsOnlyNulls();
-		assertThat(log.grassFetchedAt()).isEqualTo("2026-12-16T12:00:00");
+		assertThat(contributions(log)).containsExactly(null, 5, 2, 2, 2, null, null);
+		assertThat(log.grassFetchedAt()).isEqualTo("2026-12-18T12:00:00");
 		verify(fillService, never()).fillOwn(anyLong());
 	}
 
@@ -296,9 +261,8 @@ class ActivityLogServiceTest {
 	}
 
 	@Test
-	void 이번_주와_이번_달은_달별_합계가_비어_있다() {
+	void 이번_주는_달별_합계가_비어_있다() {
 		assertThat(service.mine(ME, ActivityPeriod.THIS_WEEK).months()).isEmpty();
-		assertThat(service.mine(ME, ActivityPeriod.THIS_MONTH).months()).isEmpty();
 	}
 
 	// ----- 본인 · 남 -----
