@@ -5,7 +5,6 @@ import static com.jandilog.common.time.TimeZones.KST;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
-import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -159,7 +158,6 @@ public class ActivityLogService {
 	static LocalDate from(ActivityPeriod period, LocalDate today) {
 		return switch (period) {
 			case THIS_WEEK -> JudgmentWeek.mondayOf(today);
-			case THIS_MONTH -> today.withDayOfMonth(1);
 			case THIS_YEAR -> today.withDayOfYear(1);
 		};
 	}
@@ -167,7 +165,6 @@ public class ActivityLogService {
 	static LocalDate to(ActivityPeriod period, LocalDate today) {
 		return switch (period) {
 			case THIS_WEEK -> JudgmentWeek.mondayOf(today).plusDays(6);
-			case THIS_MONTH -> today.with(TemporalAdjusters.lastDayOfMonth());
 			case THIS_YEAR -> today;
 		};
 	}
