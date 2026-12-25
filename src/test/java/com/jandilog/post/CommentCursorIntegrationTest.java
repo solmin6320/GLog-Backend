@@ -21,7 +21,7 @@ import com.jandilog.post.domain.Comment;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
 import com.jandilog.testsupport.board.BoardIntegrationTest;
 
-// 글 상세 댓글 목록의 커서 페이지네이션 (기능명세서 3장 201행, 10장 502행). 오래된 순(작성 시각, id), 20개씩, {items, nextCursor}
+// 글 상세 댓글 목록의 커서 페이지네이션 (기능명세서 3장, 10장). 오래된 순(작성 시각, id), 20개씩, {items, nextCursor}
 class CommentCursorIntegrationTest extends BoardIntegrationTest {
 
 	private static final Instant T0 = Instant.parse("2026-10-01T03:00:00Z");

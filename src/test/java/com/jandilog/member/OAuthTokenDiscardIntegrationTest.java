@@ -32,7 +32,7 @@ import com.jandilog.testsupport.auth.AuthIntegrationTest;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
-// GitHub 사용자 액세스 토큰을 서버에 남기지 않는지 확인 (기능명세서 5장 310행)
+// GitHub 사용자 액세스 토큰을 서버에 남기지 않는지 확인 (기능명세서 5장)
 // 성공 핸들러만 부르면 토큰 저장 단계를 지나가지 않으므로, 가짜 GitHub 서버를 두고 실제 OAuth 필터 체인으로 로그인한다
 class OAuthTokenDiscardIntegrationTest extends AuthIntegrationTest {
 

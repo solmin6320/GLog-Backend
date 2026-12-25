@@ -24,7 +24,7 @@ import com.jandilog.testsupport.auth.TestTokens;
 
 // 계정 역할별 접근 (E-03 비로그인, E-09 권한 없음)과
 // RootFieldAccessGuard(허용 목록 밖의 루트 필드는 @PreAuthorize가 없어도 ACTIVE 회원만).
-// 운영 스키마에는 ACTIVE 전용 필드가 아직 없어서 테스트 전용 probe 필드(AuthProbeController)를 함께 쓴다
+// 테스트 전용 probe 필드(AuthProbeController)를 함께 쓴다
 class AccountAccessIntegrationTest extends AuthIntegrationTest {
 
 	private enum Kind {

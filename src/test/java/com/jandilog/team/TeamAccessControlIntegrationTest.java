@@ -20,7 +20,7 @@ import com.jandilog.team.support.TeamIntegrationTest;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
 
 // 팀 접근 제어 (기능명세서 2장, 화면설계서 TM-05 접근 권한·TM-06, E-09·E-53, EX-TM05-01).
-// 승인 상태별 호출 가능 여부, 비소속의 팀 정보 접근 차단, 팀장 전용, 없는/삭제된 팀을 실제 HTTP /graphql로 확인한다.
+// 비로그인의 호출 차단, 비소속의 팀 정보 접근 차단, 팀장 전용, 없는/삭제된 팀을 실제 HTTP /graphql로 확인한다.
 // 시스템 관리자가 팀 기능을 쓰는 경우는 TeamAdminAccessIntegrationTest에서 본다
 class TeamAccessControlIntegrationTest extends TeamIntegrationTest {
 

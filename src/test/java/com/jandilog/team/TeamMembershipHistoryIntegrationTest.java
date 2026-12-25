@@ -12,7 +12,8 @@ import org.junit.jupiter.api.Test;
 
 import com.jandilog.team.support.TeamIntegrationTest;
 
-// 주 종료 시각 기준 소속 스냅샷 (Q-04 확정, DB명세서 1-3·4-2): joined_at <= 기준 시각 < left_at
+// 한 시각의 소속 이력 조회 (DB명세서 1-3): joined_at <= 기준 시각 < left_at.
+// 판정 대상은 이 조회가 아니라 그 주에 하루라도 소속이었는지로 정한다 (Q-04, 2026-12-09 변경)
 class TeamMembershipHistoryIntegrationTest extends TeamIntegrationTest {
 
 	private static final ZoneId KST = ZoneId.of("Asia/Seoul");

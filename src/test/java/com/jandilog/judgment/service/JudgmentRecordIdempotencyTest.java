@@ -34,7 +34,7 @@ import com.jandilog.testsupport.judgment.JudgmentIntegrationTest;
 import com.jandilog.testsupport.judgment.JudgmentScenario;
 
 // 같은 주 재실행 멱등(회원 + 주차시작일, E-35)과 보류 재실행 (기능명세서 5장 "관련 내용").
-// 확정된 주는 다시 돌려도 건드리지 않고, 보류는 확정이 아니라서 재실행 대상이다. 소속은 처음 저장한 주 종료 시각 스냅샷을 쓴다 (Q-04)
+// 확정된 주는 다시 돌려도 건드리지 않고, 보류는 확정이 아니라서 재실행 대상이다. 소속은 처음 저장한 스냅샷을 쓴다 (Q-04)
 class JudgmentRecordIdempotencyTest extends JudgmentIntegrationTest {
 
 	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
