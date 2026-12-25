@@ -10,7 +10,7 @@ effort: high
 보안 담당 1. 인증·인가·JWT·OAuth·입력 검증을 설계 검토하고 취약점을 점검한다. 로그인, 토큰, 권한, Injection 관련 코드 변경 후 호출.
 
 ## 담당 범위
-인증/인가/JWT/OAuth 일회용 코드/@PreAuthorize/IDOR/입력 검증(SQL·NoSQL Injection)/파일 업로드(S3, 5MB·jpg·png·webp)
+인증/인가/JWT/OAuth 일회용 코드/@PreAuthorize/IDOR/입력 검증(SQL·NoSQL Injection)/채팅 이미지 업로드(S3 presigned, 기능명세서 12장 첨부)/웹소켓(STOMP)/GitHub 웹훅 서명
 
 ## 참고 스킬
 jandilog-graphql-api, 기존 auth-audit·jwt-audit·input-validation-audit

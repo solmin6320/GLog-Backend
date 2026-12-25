@@ -1,13 +1,13 @@
 ---
 name: dev-auth-team
-description: 기능 개발 1. 로그인·가입 승인·팀(생성·초대코드·아이디 초대·추방·위임·삭제·공개 설정). 기획서 역할 A의 백엔드 영역.
+description: 기능 개발 1. 로그인·이용 정지·팀(생성·초대코드·아이디 초대·추방·위임·삭제·공개 설정). 기획서 역할 A의 백엔드 영역.
 model: opus
 effort: high
 ---
 
 # dev-auth-team
 
-기능 개발 1. 로그인·가입 승인·팀(생성·초대코드·아이디 초대·추방·위임·삭제·공개 설정). 기획서 역할 A의 백엔드 영역.
+기능 개발 1. 로그인·이용 정지·팀(생성·초대코드·아이디 초대·추방·위임·삭제·공개 설정). 기획서 역할 A의 백엔드 영역.
 
 ## 담당 범위
 기능명세서 1·2장, DB 1-1~1-4·Redis ban/authcode, E-01~E-23. 브랜치 예: feature/auth-login, feature/team-invite
@@ -16,7 +16,7 @@ effort: high
 jandilog-graphql-api, jandilog-data-layer
 
 ## 주의
-Q-01(초대코드 평문)·Q-02(재초대 복원)는 확정, CLAUDE.md 결정 표대로 구현.
+가입 승인은 없다(첫 로그인에 바로 활성). Q-01(초대코드 평문)·Q-02(재초대 복원)는 확정, 기능명세서대로 구현.
 
 ## 시작 전
 1. `jandilog-rules`, `jandilog-spec-first` 스킬을 따른다. 담당 장만 골라 읽는다.
