@@ -18,8 +18,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.judgment.service.GrassCacheService;
 import com.jandilog.judgment.service.GrassHistoryCacheService;
 import com.jandilog.testsupport.admin.AdminIntegrationTest;
@@ -83,7 +83,7 @@ class ActivityLogIntegrationTest extends AdminIntegrationTest {
 
 	private static JsonNode day(JsonNode log, LocalDate date) {
 		for (JsonNode day : log.path("days")) {
-			if (day.path("date").asText().equals(date.toString())) {
+			if (day.path("date").asString().equals(date.toString())) {
 				return day;
 			}
 		}
@@ -118,7 +118,7 @@ class ActivityLogIntegrationTest extends AdminIntegrationTest {
 		try {
 			redis.opsForValue().set(key, objectMapper.writeValueAsString(entry), Duration.ofHours(1));
 		}
-		catch (JsonProcessingException e) {
+		catch (JacksonException e) {
 			throw new IllegalStateException("잔디 캐시 JSON 변환 실패", e);
 		}
 	}
@@ -146,10 +146,10 @@ class ActivityLogIntegrationTest extends AdminIntegrationTest {
 
 		JsonNode week = mine(me, "THIS_WEEK");
 
-		assertThat(week.path("period").asText()).isEqualTo("THIS_WEEK");
-		assertThat(week.path("from").asText()).isEqualTo("2045-03-06");
-		assertThat(week.path("to").asText()).isEqualTo("2045-03-12");
-		assertThat(week.path("today").asText()).isEqualTo("2045-03-08");
+		assertThat(week.path("period").asString()).isEqualTo("THIS_WEEK");
+		assertThat(week.path("from").asString()).isEqualTo("2045-03-06");
+		assertThat(week.path("to").asString()).isEqualTo("2045-03-12");
+		assertThat(week.path("today").asString()).isEqualTo("2045-03-08");
 		assertThat(week.path("days")).hasSize(7);
 		assertThat(day(week, MONDAY).path("commentCount").asInt()).isEqualTo(1);
 		assertThat(day(week, MONDAY.plusDays(1)).path("commentCount").asInt()).isEqualTo(2);
@@ -186,9 +186,9 @@ class ActivityLogIntegrationTest extends AdminIntegrationTest {
 		assertThat(day(month, today).path("contributionCount").asInt()).isEqualTo(2);
 		assertThat(day(month, today.plusDays(1)).path("contributionCount").isNull()).isTrue();
 		assertThat(day(month, LocalDate.of(2045, 3, 31)).path("contributionCount").isNull()).isTrue();
-		assertThat(month.path("grassStatus").asText()).isEqualTo("OK");
+		assertThat(month.path("grassStatus").asString()).isEqualTo("OK");
 		assertThat(month.path("contributionsHidden").asBoolean()).isFalse();
-		assertThat(month.path("grassFetchedAt").asText()).isEqualTo("2045-03-22T11:00:00");
+		assertThat(month.path("grassFetchedAt").asString()).isEqualTo("2045-03-22T11:00:00");
 		assertThat(grassClient.calls()).isZero();
 	}
 
@@ -200,7 +200,7 @@ class ActivityLogIntegrationTest extends AdminIntegrationTest {
 
 		JsonNode other = of(me, target, "THIS_WEEK");
 		assertThat(grassClient.calls()).isZero();
-		assertThat(other.path("grassStatus").asText()).isEqualTo("NOT_LOADED");
+		assertThat(other.path("grassStatus").asString()).isEqualTo("NOT_LOADED");
 		assertThat(other.path("grassFetchedAt").isNull()).isTrue();
 		for (JsonNode day : other.path("days")) {
 			assertThat(day.path("contributionCount").isNull()).isTrue();
@@ -208,7 +208,7 @@ class ActivityLogIntegrationTest extends AdminIntegrationTest {
 
 		JsonNode mine = mine(me, "THIS_WEEK");
 		assertThat(grassClient.calls()).isEqualTo(1);
-		assertThat(mine.path("grassStatus").asText()).isEqualTo("OK");
+		assertThat(mine.path("grassStatus").asString()).isEqualTo("OK");
 		assertThat(day(mine, TODAY).path("contributionCount").asInt()).isEqualTo(1);
 		assertThat(day(mine, TODAY.plusDays(1)).path("contributionCount").isNull()).isTrue();
 	}
@@ -224,7 +224,7 @@ class ActivityLogIntegrationTest extends AdminIntegrationTest {
 
 		JsonNode log = of(viewer, me, "THIS_WEEK");
 
-		assertThat(log.path("grassStatus").asText()).isEqualTo("CONTRIBUTIONS_HIDDEN");
+		assertThat(log.path("grassStatus").asString()).isEqualTo("CONTRIBUTIONS_HIDDEN");
 		assertThat(log.path("contributionsHidden").asBoolean()).isTrue();
 		assertThat(day(log, MONDAY).path("contributionCount").asInt()).isZero();
 	}
@@ -261,9 +261,9 @@ class ActivityLogIntegrationTest extends AdminIntegrationTest {
 		JsonNode both = dataOf(asMember(viewer, YEAR, Map.of("id", Long.toString(me))));
 
 		JsonNode log = both.path("b");
-		assertThat(log.path("period").asText()).isEqualTo("THIS_YEAR");
-		assertThat(log.path("from").asText()).isEqualTo("2045-01-01");
-		assertThat(log.path("to").asText()).isEqualTo("2045-03-08");
+		assertThat(log.path("period").asString()).isEqualTo("THIS_YEAR");
+		assertThat(log.path("from").asString()).isEqualTo("2045-01-01");
+		assertThat(log.path("to").asString()).isEqualTo("2045-03-08");
 		assertThat(log.path("days")).isEmpty();
 		assertThat(log.path("grassRefreshing").asBoolean(true)).isFalse();
 		assertThat(log.path("months")).hasSize(3);
@@ -275,7 +275,7 @@ class ActivityLogIntegrationTest extends AdminIntegrationTest {
 
 	private static void assertMonth(JsonNode month, String name, int contributions, int unknown, int records,
 			int comments) {
-		assertThat(month.path("month").asText()).isEqualTo(name);
+		assertThat(month.path("month").asString()).isEqualTo(name);
 		assertThat(month.path("contributionCount").asInt(-1)).isEqualTo(contributions);
 		assertThat(month.path("unknownDays").asInt(-1)).isEqualTo(unknown);
 		assertThat(month.path("recordCount").asInt(-1)).isEqualTo(records);

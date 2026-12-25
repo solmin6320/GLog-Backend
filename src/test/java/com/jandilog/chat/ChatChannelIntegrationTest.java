@@ -379,7 +379,7 @@ class ChatChannelIntegrationTest extends ChatIntegrationTest {
 				  createChatChannel(teamId: $teamId, name: $name) { id name unreadCount muted createdAt }
 				}""", Map.of("teamId", Long.toString(team.id()), "name", "잡담"));
 		assertGraphQlOk(created);
-		assertThat(created.data().path("createChatChannel").path("name").asText()).isEqualTo("잡담");
+		assertThat(created.data().path("createChatChannel").path("name").asString()).isEqualTo("잡담");
 
 		GraphQlResponse list = gql(teammate, """
 				query($teamId: ID!) { teamChannels(teamId: $teamId) { id name unreadCount muted } }""",

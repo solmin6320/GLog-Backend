@@ -20,7 +20,7 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.team.dto.CreateTeamInput;
 import com.jandilog.team.service.TeamJoinService;
 import com.jandilog.team.service.TeamService;
@@ -181,12 +181,12 @@ public abstract class TeamPostIntegrationTest extends AuthIntegrationTest {
 
 	// 글을 만들고 id를 돌려준다
 	protected String newPost(long memberId, Map<String, Object> input) {
-		return ok(gql(memberId, CREATE_POST, vars("input", input))).data().path("createPost").path("id").asText();
+		return ok(gql(memberId, CREATE_POST, vars("input", input))).data().path("createPost").path("id").asString();
 	}
 
 	protected String newComment(long memberId, String postId, String content) {
 		return ok(gql(memberId, CREATE_COMMENT, vars("postId", postId, "content", content))).data()
-				.path("createComment").path("id").asText();
+				.path("createComment").path("id").asString();
 	}
 
 	// ----- DB 직접 확인 -----
@@ -210,7 +210,7 @@ public abstract class TeamPostIntegrationTest extends AuthIntegrationTest {
 
 	protected static List<String> ids(JsonNode items) {
 		List<String> ids = new ArrayList<>();
-		items.forEach(item -> ids.add(item.path("id").asText()));
+		items.forEach(item -> ids.add(item.path("id").asString()));
 		return ids;
 	}
 

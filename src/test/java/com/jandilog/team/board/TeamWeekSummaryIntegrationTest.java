@@ -11,7 +11,7 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.post.domain.PostType;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
 
@@ -67,14 +67,14 @@ class TeamWeekSummaryIntegrationTest extends TeamBoardTestBase {
 		long teamId = team.path("id").asLong();
 		trackTeam(teamId);
 
-		assertThat(team.path("weekSummary").path("weekStart").asText()).isEqualTo("2026-12-07");
+		assertThat(team.path("weekSummary").path("weekStart").asString()).isEqualTo("2026-12-07");
 		assertThat(counts(team.path("weekSummary"))).containsExactly(0, 0, 0, 1);
 		assertThat(counts(summaryOf(myTeams(creator), teamId))).containsExactly(0, 0, 0, 1);
 
 		// 첫 참가 주가 지나면 판정 대상이라 아직으로 센다
 		at("2026-12-14T00:00:00");
 		JsonNode nextWeek = summaryOf(myTeams(creator), teamId);
-		assertThat(nextWeek.path("weekStart").asText()).isEqualTo("2026-12-14");
+		assertThat(nextWeek.path("weekStart").asString()).isEqualTo("2026-12-14");
 		assertThat(counts(nextWeek)).containsExactly(0, 0, 1, 0);
 	}
 
@@ -191,13 +191,13 @@ class TeamWeekSummaryIntegrationTest extends TeamBoardTestBase {
 
 		at("2026-12-13T23:59:59");
 		JsonNode sunday = summaryOf(myTeams(leader), team.id());
-		assertThat(sunday.path("weekStart").asText()).isEqualTo("2026-12-07");
+		assertThat(sunday.path("weekStart").asString()).isEqualTo("2026-12-07");
 		// 주가 끝나기 전에는 못 채운 사람도 미달이 아니라 아직이다
 		assertThat(counts(sunday)).containsExactly(1, 0, 1, 0);
 
 		at("2026-12-14T00:00:00");
 		JsonNode monday = summaryOf(myTeams(leader), team.id());
-		assertThat(monday.path("weekStart").asText()).isEqualTo("2026-12-14");
+		assertThat(monday.path("weekStart").asString()).isEqualTo("2026-12-14");
 		assertThat(counts(monday)).containsExactly(0, 0, 2, 0);
 	}
 
@@ -218,8 +218,8 @@ class TeamWeekSummaryIntegrationTest extends TeamBoardTestBase {
 		join(newcomer, team);
 
 		JsonNode board = board(leader, team.id());
-		assertThat(rowOf(board, exempt).path("status").asText()).isEqualTo("EXCLUDED");
-		assertThat(rowOf(board, newcomer).path("status").asText()).isEqualTo("EXCLUDED");
+		assertThat(rowOf(board, exempt).path("status").asString()).isEqualTo("EXCLUDED");
+		assertThat(rowOf(board, newcomer).path("status").asString()).isEqualTo("EXCLUDED");
 
 		GraphQlResponse listed = graphQl.post(bearerFor(leader), MY_TEAMS_WITH_COUNT);
 		assertThat(listed.hasErrors()).as(listed.rawBody()).isFalse();
@@ -277,7 +277,7 @@ class TeamWeekSummaryIntegrationTest extends TeamBoardTestBase {
 	private static int statusCount(JsonNode board, String status) {
 		int count = 0;
 		for (JsonNode row : board.path("members")) {
-			if (status.equals(row.path("status").asText())) {
+			if (status.equals(row.path("status").asString())) {
 				count++;
 			}
 		}

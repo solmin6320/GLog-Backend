@@ -12,8 +12,8 @@ import java.util.Map;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 // 검증 규칙을 시험하려고 일부러 틀리게 만든 JWT를 손으로 조립한다 (알고리즘·키·클레임을 마음대로 고른다)
 public final class TestTokens {
@@ -91,7 +91,7 @@ public final class TestTokens {
 	private static String encode(Map<String, Object> json) {
 		try {
 			return B64.encodeToString(MAPPER.writeValueAsBytes(json));
-		} catch (JsonProcessingException e) {
+		} catch (JacksonException e) {
 			throw new IllegalStateException(e);
 		}
 	}

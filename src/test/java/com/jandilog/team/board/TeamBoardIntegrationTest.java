@@ -23,8 +23,8 @@ import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.judgment.service.GrassClient;
 import com.jandilog.post.domain.Post;
 import com.jandilog.post.domain.PostType;
@@ -81,7 +81,7 @@ class TeamBoardIntegrationTest extends AuthIntegrationTest {
 	private final List<Long> memberIds = new ArrayList<>();
 
 	@BeforeEach
-	void setUpScenario() throws JsonProcessingException {
+	void setUpScenario() throws JacksonException {
 		clock.fixAt(NOW);
 		leader = member();
 		passer = member();
@@ -156,9 +156,9 @@ class TeamBoardIntegrationTest extends AuthIntegrationTest {
 
 		assertThat(response.hasErrors()).as(response.rawBody()).isFalse();
 		JsonNode board = response.data().path("teamBoard");
-		assertThat(board.path("weekStart").asText()).isEqualTo("2026-10-05");
-		assertThat(board.path("weekEnd").asText()).isEqualTo("2026-10-11");
-		assertThat(board.path("grassFetchedAt").asText()).isEqualTo(FETCHED_AT);
+		assertThat(board.path("weekStart").asString()).isEqualTo("2026-10-05");
+		assertThat(board.path("weekEnd").asString()).isEqualTo("2026-10-11");
+		assertThat(board.path("grassFetchedAt").asString()).isEqualTo(FETCHED_AT);
 		assertThat(board.path("grassNotLoaded").asBoolean()).isTrue();
 
 		// 팀장이 맨 앞, 나머지는 참가한 순서
@@ -172,9 +172,9 @@ class TeamBoardIntegrationTest extends AuthIntegrationTest {
 		assertThat(me.path("verifiedDays").asInt()).isEqualTo(4);
 		assertThat(me.path("recordCount").asInt()).isEqualTo(2);
 		assertThat(me.path("warningCount").asInt()).isZero();
-		assertThat(me.path("status").asText()).isEqualTo("PASS");
+		assertThat(me.path("status").asString()).isEqualTo("PASS");
 		assertThat(me.path("days")).hasSize(7);
-		assertThat(me.path("days").get(0).path("date").asText()).isEqualTo("2026-10-05");
+		assertThat(me.path("days").get(0).path("date").asString()).isEqualTo("2026-10-05");
 		assertThat(me.path("days").get(0).path("hasGrass").asBoolean()).isTrue();
 		assertThat(me.path("days").get(3).path("hasGrass").asBoolean()).isFalse();
 		assertThat(me.path("days").get(3).path("hasRecord").asBoolean()).isTrue();
@@ -187,29 +187,29 @@ class TeamBoardIntegrationTest extends AuthIntegrationTest {
 		assertThat(second.path("verifiedDays").asInt()).isEqualTo(2);
 		assertThat(second.path("recordCount").asInt()).isEqualTo(1);
 		assertThat(second.path("warningCount").asInt()).isEqualTo(1);
-		assertThat(second.path("status").asText()).isEqualTo("NOT_YET");
+		assertThat(second.path("status").asString()).isEqualTo("NOT_YET");
 
 		// 잔디 캐시가 없으면 인증일만 null이고 나머지는 정상
 		JsonNode noGrass = rows.get(2);
 		assertThat(noGrass.path("verifiedDays").isNull()).isTrue();
 		assertThat(noGrass.path("recordCount").asInt()).isZero();
 		assertThat(noGrass.path("warningCount").asInt()).isZero();
-		assertThat(noGrass.path("status").asText()).isEqualTo("NOT_YET");
+		assertThat(noGrass.path("status").asString()).isEqualTo("NOT_YET");
 
 		// 이번 주에 처음 참가한 팀원은 판정 제외
-		assertThat(rows.get(3).path("status").asText()).isEqualTo("EXCLUDED");
+		assertThat(rows.get(3).path("status").asString()).isEqualTo("EXCLUDED");
 
 		// 이 팀에 연결된 글 전체를 최신순으로: 필수 항목이 빈 글도 포함하고 isRecord로 구분한다. 다른 팀 글은 나오지 않는다
 		JsonNode posts = board.path("recentPosts");
 		assertThat(posts).hasSize(3);
-		assertThat(posts.get(0).path("title").asText()).isEqualTo("passer 미완성");
+		assertThat(posts.get(0).path("title").asString()).isEqualTo("passer 미완성");
 		assertThat(posts.get(0).path("isRecord").asBoolean()).isFalse();
-		assertThat(posts.get(1).path("title").asText()).isEqualTo("passer 기록글");
+		assertThat(posts.get(1).path("title").asString()).isEqualTo("passer 기록글");
 		assertThat(posts.get(1).path("isRecord").asBoolean()).isTrue();
-		assertThat(posts.get(1).path("type").asText()).isEqualTo("TROUBLESHOOTING");
+		assertThat(posts.get(1).path("type").asString()).isEqualTo("TROUBLESHOOTING");
 		assertThat(posts.get(1).path("author").path("id").asLong()).isEqualTo(passer);
-		assertThat(posts.get(1).path("createdAt").asText()).startsWith("2026-10-08T12:01");
-		assertThat(posts.get(2).path("title").asText()).isEqualTo("leader 기록글");
+		assertThat(posts.get(1).path("createdAt").asString()).startsWith("2026-10-08T12:01");
+		assertThat(posts.get(2).path("title").asString()).isEqualTo("leader 기록글");
 		assertThat(posts.get(2).path("isRecord").asBoolean()).isTrue();
 
 		verifyNoInteractions(grassClient);
@@ -227,7 +227,7 @@ class TeamBoardIntegrationTest extends AuthIntegrationTest {
 		// 현황판 팀: leader 통과, passer·notYet 아직, firstWeek 제외
 		JsonNode board = teams.get(0);
 		assertThat(board.path("id").asLong()).isEqualTo(teamId);
-		assertThat(board.path("weekSummary").path("weekStart").asText()).isEqualTo("2026-10-05");
+		assertThat(board.path("weekSummary").path("weekStart").asString()).isEqualTo("2026-10-05");
 		assertThat(board.path("weekSummary").path("passCount").asInt()).isEqualTo(1);
 		assertThat(board.path("weekSummary").path("failCount").asInt()).isZero();
 		assertThat(board.path("weekSummary").path("notYetCount").asInt()).isEqualTo(2);
@@ -257,7 +257,7 @@ class TeamBoardIntegrationTest extends AuthIntegrationTest {
 	}
 
 	// 새벽 갱신이 채운 것처럼 지난 주 월요일부터 오늘까지를 덮는 오늘자 캐시를 Redis에 심는다
-	private void seedGrass(long memberId, Map<LocalDate, Integer> counts) throws JsonProcessingException {
+	private void seedGrass(long memberId, Map<LocalDate, Integer> counts) throws JacksonException {
 		LocalDate from = LocalDate.of(2026, 9, 28);
 		List<Map<String, Object>> days = new ArrayList<>();
 		for (LocalDate day = from; !day.isAfter(TODAY); day = day.plusDays(1)) {

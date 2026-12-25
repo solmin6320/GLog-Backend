@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
 import com.jandilog.testsupport.board.BoardIntegrationTest;
@@ -76,7 +76,7 @@ class PostConcurrencyIntegrationTest extends BoardIntegrationTest {
 
 		Set<String> createdIds = new HashSet<>();
 		for (GraphQlResponse response : responses) {
-			createdIds.add(ok(response).data().path("createComment").path("id").asText());
+			createdIds.add(ok(response).data().path("createComment").path("id").asString());
 		}
 		assertThat(createdIds).hasSize(count);
 		JsonNode post = ok(gql(bearerFor(author), "query($id: ID!) { post(id: $id) { commentCount comments { items { id content } } } }",
@@ -84,7 +84,7 @@ class PostConcurrencyIntegrationTest extends BoardIntegrationTest {
 		assertThat(post.path("commentCount").asInt()).isEqualTo(count);
 		assertThat(post.path("comments").path("items")).hasSize(count);
 		Set<String> contents = new HashSet<>();
-		post.path("comments").path("items").forEach(comment -> contents.add(comment.path("content").asText()));
+		post.path("comments").path("items").forEach(comment -> contents.add(comment.path("content").asString()));
 		assertThat(contents).hasSize(count);
 	}
 

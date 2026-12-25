@@ -97,7 +97,7 @@ class MutationSingleRootFieldIntegrationTest extends ChatIntegrationTest {
 				variables);
 
 		assertGraphQlOk(response);
-		assertThat(response.data().path("only").path("id").asText()).isNotBlank();
+		assertThat(response.data().path("only").path("id").asString()).isNotBlank();
 		assertThat(messagesInChannel()).isEqualTo(1);
 	}
 

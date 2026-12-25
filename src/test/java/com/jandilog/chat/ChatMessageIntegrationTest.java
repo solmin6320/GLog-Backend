@@ -403,19 +403,19 @@ class ChatMessageIntegrationTest extends ChatIntegrationTest {
 				}""", Map.of("channelId", Long.toString(general)));
 		assertGraphQlOk(list);
 		var item = list.data().path("chatMessages").path("items").path(0);
-		assertThat(item.path("author").path("id").asText()).isEqualTo(Long.toString(teammate));
-		assertThat(item.path("mentions").path(0).path("id").asText()).isEqualTo(Long.toString(leader));
+		assertThat(item.path("author").path("id").asString()).isEqualTo(Long.toString(teammate));
+		assertThat(item.path("mentions").path(0).path("id").asString()).isEqualTo(Long.toString(leader));
 
 		GraphQlResponse reply = gql(leader, """
 				mutation($channelId: ID!, $parentId: ID!) {
 				  sendChatMessage(channelId: $channelId, content: "답글", parentId: $parentId) { id parentId }
-				}""", Map.of("channelId", Long.toString(general), "parentId", item.path("id").asText()));
+				}""", Map.of("channelId", Long.toString(general), "parentId", item.path("id").asString()));
 		assertGraphQlOk(reply);
 		GraphQlResponse thread = gql(teammate, """
 				query($messageId: ID!) { chatThread(messageId: $messageId) { items { content parentId } nextCursor } }""",
-				Map.of("messageId", item.path("id").asText()));
+				Map.of("messageId", item.path("id").asString()));
 		assertGraphQlOk(thread);
-		assertThat(thread.data().path("chatThread").path("items").path(0).path("content").asText()).isEqualTo("답글");
+		assertThat(thread.data().path("chatThread").path("items").path(0).path("content").asString()).isEqualTo("답글");
 
 		GraphQlResponse denied = gql(member(), """
 				query($channelId: ID!) { chatMessages(channelId: $channelId) { nextCursor } }""",

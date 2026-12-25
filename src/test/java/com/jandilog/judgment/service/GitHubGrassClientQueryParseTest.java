@@ -225,6 +225,14 @@ class GitHubGrassClientQueryParseTest {
 		assertThat(e.isRetryable()).isTrue();
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = {"{}", "{\"a\":1}", "[]", "[\"NOT_FOUND\"]", "null", "404", "true"})
+	void type이_문자열이_아닌_errors도_API_ERROR다(String type) {
+		String body = "{\"errors\":[{\"type\":" + type + "}]}";
+
+		assertThat(failureOf(body, FROM, FROM).getReason()).isEqualTo(HoldReason.API_ERROR);
+	}
+
 	@Test
 	void type이_없는_errors도_API_ERROR다() {
 		assertThat(failureOf("{\"errors\":[{\"message\":\"boom\"}]}", FROM, FROM).getReason())

@@ -13,7 +13,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.judgment.service.JudgmentRecordService.Outcome;
 import com.jandilog.judgment.service.MemberJudgmentService;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
@@ -46,10 +46,10 @@ class PersonalExemptionIntegrationTest extends ExemptionIntegrationTest {
 		assertThat(forMate.path("id").asLong()).isPositive();
 		assertThat(forMate.path("member").path("id").asLong()).isEqualTo(mate);
 		assertThat(forMate.path("requester").path("id").asLong()).isEqualTo(leader);
-		assertThat(forMate.path("weekStart").asText()).isEqualTo(WEEK.toString());
-		assertThat(forMate.path("weekEnd").asText()).isEqualTo(WEEK.plusDays(6).toString());
-		assertThat(forMate.path("status").asText()).isEqualTo("PENDING");
-		assertThat(forMate.path("reason").asText()).isEqualTo("가족 행사");
+		assertThat(forMate.path("weekStart").asString()).isEqualTo(WEEK.toString());
+		assertThat(forMate.path("weekEnd").asString()).isEqualTo(WEEK.plusDays(6).toString());
+		assertThat(forMate.path("status").asString()).isEqualTo("PENDING");
+		assertThat(forMate.path("reason").asString()).isEqualTo("가족 행사");
 		assertThat(forMate.path("rejectReason").isNull()).isTrue();
 		assertThat(forMate.path("respondedAt").isNull()).isTrue();
 		assertThat(forMate.path("createdAt").isNull()).isFalse();
@@ -143,7 +143,7 @@ class PersonalExemptionIntegrationTest extends ExemptionIntegrationTest {
 		dataOf(asAdmin(REJECT, Map.of("id", Long.toString(rejected), "reason", "근거 부족")));
 		JsonNode again = requestPersonal(leader, team, otherMate, WEEK.plusWeeks(2), "다시");
 		assertThat(again.path("id").asLong()).isNotEqualTo(rejected);
-		assertThat(again.path("status").asText()).isEqualTo("PENDING");
+		assertThat(again.path("status").asString()).isEqualTo("PENDING");
 		assertThat(requestPersonalRaw(leader, team, otherMate, WEEK.plusWeeks(2), "또 다시").errorCode())
 				.isEqualTo("EXEMPTION_REQUEST_DUPLICATE");
 	}
@@ -171,7 +171,7 @@ class PersonalExemptionIntegrationTest extends ExemptionIntegrationTest {
 		assertThat(personalExemptionCount(mate)).isZero();
 
 		// 200자는 경계라 허용한다
-		assertThat(requestPersonal(leader, team, mate, WEEK, "가".repeat(200)).path("reason").asText()).hasSize(200);
+		assertThat(requestPersonal(leader, team, mate, WEEK, "가".repeat(200)).path("reason").asString()).hasSize(200);
 
 		assertThat(graphQl.post(null, REQUEST_PERSONAL, requestVariables(team, mate, WEEK.plusWeeks(1), "비로그인"))
 				.errorCode()).isEqualTo("UNAUTHENTICATED");
@@ -203,7 +203,7 @@ class PersonalExemptionIntegrationTest extends ExemptionIntegrationTest {
 		approve(passRequest);
 		approve(futureRequest);
 
-		assertThat(approved.path("status").asText()).isEqualTo("APPROVED");
+		assertThat(approved.path("status").asString()).isEqualTo("APPROVED");
 		assertThat(approved.path("respondedAt").isNull()).isFalse();
 		assertThat(approved.path("rejectReason").isNull()).isTrue();
 		assertThat(personalExemptionStatus(failRequest)).isEqualTo("APPROVED");
@@ -251,7 +251,7 @@ class PersonalExemptionIntegrationTest extends ExemptionIntegrationTest {
 		assertThat(preview.path("retroactive").asBoolean()).isTrue();
 		assertThat(preview.path("items")).hasSize(1);
 		JsonNode impact = impactOf(preview, failMember);
-		assertThat(impact.path("currentStatus").asText()).isEqualTo("FAIL");
+		assertThat(impact.path("currentStatus").asString()).isEqualTo("FAIL");
 		assertThat(impact.path("impact").path("warningCountBefore").asInt()).isEqualTo(3);
 		assertThat(impact.path("impact").path("warningCountAfter").asInt()).isEqualTo(2);
 		assertThat(impact.path("impact").path("leavesPenalty").asBoolean()).isTrue();
@@ -324,7 +324,7 @@ class PersonalExemptionIntegrationTest extends ExemptionIntegrationTest {
 
 		// 승인해도 요청은 그대로 보관되고 이미 면제인 판정의 사유는 건드리지 않는다
 		JsonNode approved = approve(requestId);
-		assertThat(approved.path("status").asText()).isEqualTo("APPROVED");
+		assertThat(approved.path("status").asString()).isEqualTo("APPROVED");
 		assertThat(approved.path("overlapsExemptionPeriod").asBoolean()).isTrue();
 		assertThat(judgmentStatus(history.judgment(0))).isEqualTo("EXEMPT");
 		assertThat(skipReason(history.judgment(0))).isEqualTo("EXEMPTION_PERIOD");
@@ -365,8 +365,8 @@ class PersonalExemptionIntegrationTest extends ExemptionIntegrationTest {
 		JsonNode rejected = dataOf(asAdmin(REJECT, Map.of("id", Long.toString(request), "reason", "  근거 부족  ")))
 				.path("rejectPersonalExemption");
 
-		assertThat(rejected.path("status").asText()).isEqualTo("REJECTED");
-		assertThat(rejected.path("rejectReason").asText()).isEqualTo("근거 부족");
+		assertThat(rejected.path("status").asString()).isEqualTo("REJECTED");
+		assertThat(rejected.path("rejectReason").asString()).isEqualTo("근거 부족");
 		assertThat(rejected.path("respondedAt").isNull()).isFalse();
 		assertThat(judgmentStatus(history.judgment(0))).isEqualTo("PASS");
 		// 처리된 요청은 승인·거절 모두 거부한다
@@ -376,8 +376,8 @@ class PersonalExemptionIntegrationTest extends ExemptionIntegrationTest {
 		assertThat(personalExemptionStatus(request)).isEqualTo("REJECTED");
 		// 팀장 목록에 거절 사유가 보인다
 		assertThat(mine(leader)).anyMatch(item -> item.path("id").asLong() == request
-				&& "REJECTED".equals(item.path("status").asText())
-				&& "근거 부족".equals(item.path("rejectReason").asText()));
+				&& "REJECTED".equals(item.path("status").asString())
+				&& "근거 부족".equals(item.path("rejectReason").asString()));
 
 		long approvedRequest = requestPersonal(leader, team, mate, WEEK.plusWeeks(1), "다음 주").path("id").asLong();
 		approve(approvedRequest);
@@ -418,7 +418,7 @@ class PersonalExemptionIntegrationTest extends ExemptionIntegrationTest {
 				.doesNotContain(pendingId, rejectedId);
 		JsonNode rejectedItem = adminRequests("REJECTED").stream().filter(item -> item.path("id").asLong() == rejectedId)
 				.findFirst().orElseThrow();
-		assertThat(rejectedItem.path("rejectReason").asText()).isEqualTo("사유");
+		assertThat(rejectedItem.path("rejectReason").asString()).isEqualTo("사유");
 		assertThat(rejectedItem.path("requester").path("id").asLong()).isEqualTo(leader);
 		assertThat(rejectedItem.path("member").path("id").asLong()).isEqualTo(mate);
 
@@ -433,7 +433,7 @@ class PersonalExemptionIntegrationTest extends ExemptionIntegrationTest {
 		List<Long> firstIds = new ArrayList<>();
 		first.path("items").forEach(item -> firstIds.add(item.path("id").asLong()));
 		assertThat(firstIds).isSortedAccordingTo((a, b) -> Long.compare(b, a));
-		JsonNode second = dataOf(asMember(leader, MY_PERSONAL, Map.of("after", first.path("nextCursor").asText())))
+		JsonNode second = dataOf(asMember(leader, MY_PERSONAL, Map.of("after", first.path("nextCursor").asString())))
 				.path("myPersonalExemptionRequests");
 		assertThat(second.path("items")).hasSize(4);
 		assertThat(second.path("nextCursor").isNull()).isTrue();
@@ -515,8 +515,8 @@ class PersonalExemptionIntegrationTest extends ExemptionIntegrationTest {
 		// 반영된 쪽 응답과 DB 상태가 같다
 		GraphQlResponse winner = race.stream().filter(r -> !r.hasErrors()).findFirst().orElseThrow();
 		String winnerStatus = winner.data().has("approvePersonalExemption")
-				? winner.data().path("approvePersonalExemption").path("status").asText()
-				: winner.data().path("rejectPersonalExemption").path("status").asText();
+				? winner.data().path("approvePersonalExemption").path("status").asString()
+				: winner.data().path("rejectPersonalExemption").path("status").asString();
 		assertThat(finalStatus).isEqualTo(winnerStatus);
 	}
 
@@ -542,7 +542,7 @@ class PersonalExemptionIntegrationTest extends ExemptionIntegrationTest {
 			Map<String, Object> variables = cursor == null ? Map.of() : Map.of("after", cursor);
 			JsonNode page = dataOf(asMember(memberId, MY_PERSONAL, variables)).path("myPersonalExemptionRequests");
 			page.path("items").forEach(items::add);
-			cursor = page.path("nextCursor").isNull() ? null : page.path("nextCursor").asText();
+			cursor = page.path("nextCursor").isNull() ? null : page.path("nextCursor").asString();
 		} while (cursor != null);
 		return items;
 	}
@@ -560,7 +560,7 @@ class PersonalExemptionIntegrationTest extends ExemptionIntegrationTest {
 			}
 			JsonNode page = dataOf(asAdmin(ADMIN_PERSONAL, variables)).path("personalExemptionRequests");
 			page.path("items").forEach(items::add);
-			cursor = page.path("nextCursor").isNull() ? null : page.path("nextCursor").asText();
+			cursor = page.path("nextCursor").isNull() ? null : page.path("nextCursor").asString();
 		} while (cursor != null);
 		return items;
 	}

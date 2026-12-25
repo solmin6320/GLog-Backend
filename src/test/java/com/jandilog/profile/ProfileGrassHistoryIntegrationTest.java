@@ -16,8 +16,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.jandilog.judgment.dto.GrassDay;
 import com.jandilog.judgment.service.GrassCacheService;
 import com.jandilog.judgment.service.GrassHistoryCacheService;
@@ -93,10 +93,10 @@ class ProfileGrassHistoryIntegrationTest extends AdminIntegrationTest {
 
 		JsonNode grass = grassOf(viewer, target);
 
-		assertThat(grass.path("from").asText()).isEqualTo(JOINED.toString());
-		assertThat(grass.path("to").asText()).isEqualTo(today.toString());
+		assertThat(grass.path("from").asString()).isEqualTo(JOINED.toString());
+		assertThat(grass.path("to").asString()).isEqualTo(today.toString());
 		assertThat(grass.path("days").size()).isEqualTo(JOINED.datesUntil(today.plusDays(1)).count());
-		assertThat(grass.path("days").get(0).path("date").asText()).isEqualTo(JOINED.toString());
+		assertThat(grass.path("days").get(0).path("date").asString()).isEqualTo(JOINED.toString());
 		assertThat(grass.path("days").get(17).path("count").asInt()).isEqualTo(4);
 		// 프로필 조회는 GitHub를 부르지 않는다
 		assertThat(grassClient.calls()).isEqualTo(stubCallsBefore);
@@ -115,8 +115,8 @@ class ProfileGrassHistoryIntegrationTest extends AdminIntegrationTest {
 		redis.opsForValue().set(GrassHistoryCacheService.key(broken), "{깨짐");
 		String twoWeeksFrom = GrassCacheService.defaultFrom(today).toString();
 
-		assertThat(grassOf(viewer, missing).path("from").asText()).isEqualTo(twoWeeksFrom);
-		assertThat(grassOf(viewer, broken).path("from").asText()).isEqualTo(twoWeeksFrom);
+		assertThat(grassOf(viewer, missing).path("from").asString()).isEqualTo(twoWeeksFrom);
+		assertThat(grassOf(viewer, broken).path("from").asString()).isEqualTo(twoWeeksFrom);
 	}
 
 	@Test

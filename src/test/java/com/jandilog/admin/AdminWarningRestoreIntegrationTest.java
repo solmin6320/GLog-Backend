@@ -17,7 +17,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.judgment.domain.JudgmentWeek;
 import com.jandilog.testsupport.admin.AdminIntegrationTest;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
@@ -67,8 +67,8 @@ class AdminWarningRestoreIntegrationTest extends AdminIntegrationTest {
 
 		JsonNode listed = item(allDeleted(), warning);
 		assertThat(listed.path("member").path("id").asLong()).isEqualTo(member);
-		assertThat(listed.path("weekStart").asText()).isEqualTo(WEEK.toString());
-		assertThat(listed.path("deleteReason").asText()).isEqualTo("KICKED");
+		assertThat(listed.path("weekStart").asString()).isEqualTo(WEEK.toString());
+		assertThat(listed.path("deleteReason").asString()).isEqualTo("KICKED");
 		assertThat(listed.path("teamDeleted").asBoolean()).isFalse();
 		// 이 화면에서는 비공개 팀도 실명이다
 		assertThat(listed.path("restoreTeams")).hasSize(1);
@@ -105,7 +105,7 @@ class AdminWarningRestoreIntegrationTest extends AdminIntegrationTest {
 
 		List<JsonNode> all = allDeleted();
 		JsonNode onlyGoneItem = item(all, onlyGoneWarning);
-		assertThat(onlyGoneItem.path("deleteReason").asText()).isEqualTo("TEAM_DELETED");
+		assertThat(onlyGoneItem.path("deleteReason").asString()).isEqualTo("TEAM_DELETED");
 		assertThat(onlyGoneItem.path("restoreTeams")).isEmpty();
 		assertThat(onlyGoneItem.path("teamDeleted").asBoolean()).isTrue();
 		JsonNode mixedItem = item(all, mixedWarning);
@@ -263,7 +263,7 @@ class AdminWarningRestoreIntegrationTest extends AdminIntegrationTest {
 			Map<String, Object> variables = cursor == null ? Map.of() : Map.of("after", cursor);
 			JsonNode page = dataOf(asAdmin(LIST, variables)).path("adminDeletedWarnings");
 			page.path("items").forEach(items::add);
-			cursor = page.path("nextCursor").isNull() ? null : page.path("nextCursor").asText();
+			cursor = page.path("nextCursor").isNull() ? null : page.path("nextCursor").asString();
 		} while (cursor != null);
 		return items;
 	}

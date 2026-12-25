@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.boot.autoconfigure.web.ServerProperties;
+import org.springframework.boot.web.server.autoconfigure.ServerProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.mock.env.MockEnvironment;
 
@@ -19,7 +19,7 @@ class ProdProfileValidatorTest {
 	private static final String REDIRECT_KEY = "spring.security.oauth2.client.registration.github.redirect-uri";
 	private static final String GRASS_URL_KEY = "jandilog.grass.github-graphql-url";
 	private static final String REDIS_SSL_KEY = "spring.data.redis.ssl.enabled";
-	private static final String MONGO_URI_KEY = "spring.data.mongodb.uri";
+	private static final String MONGO_URI_KEY = "spring.mongodb.uri";
 	private static final String DB_PASSWORD_KEY = "spring.datasource.password";
 	private static final String DB_URL_KEY = "spring.datasource.url";
 	private static final String DB_URL = "jdbc:postgresql://jandilog-test.abcdefghijkl.ap-northeast-2.rds.amazonaws.com:5432/jandilog?sslmode=require";

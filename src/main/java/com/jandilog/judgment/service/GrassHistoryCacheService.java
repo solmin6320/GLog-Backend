@@ -17,8 +17,8 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.jandilog.judgment.domain.HoldReason;
 import com.jandilog.judgment.dto.GrassDay;
 import com.jandilog.judgment.dto.GrassSnapshot;
@@ -86,7 +86,7 @@ public class GrassHistoryCacheService {
 		try {
 			return Optional.of(codec.read(json));
 		}
-		catch (JsonProcessingException | DateTimeParseException | IllegalArgumentException e) {
+		catch (JacksonException | DateTimeParseException | IllegalArgumentException e) {
 			log.warn("잔디 전체 이력 캐시를 읽지 못했어요 key={}", key(memberId));
 			return Optional.empty();
 		}
@@ -115,7 +115,7 @@ public class GrassHistoryCacheService {
 			redis.opsForValue().set(key(memberId), codec.write(merged), TTL);
 			return true;
 		}
-		catch (JsonProcessingException | DataAccessException e) {
+		catch (JacksonException | DataAccessException e) {
 			log.warn("잔디 전체 이력 캐시를 저장하지 못했어요 memberId={} type={}", memberId, e.getClass().getSimpleName());
 			return false;
 		}
@@ -161,7 +161,7 @@ public class GrassHistoryCacheService {
 		try {
 			redis.opsForValue().set(key(memberId), codec.write(snapshot), TTL);
 		}
-		catch (JsonProcessingException | DataAccessException e) {
+		catch (JacksonException | DataAccessException e) {
 			log.warn("잔디 전체 이력 캐시를 저장하지 못했어요 memberId={} type={}", memberId, e.getClass().getSimpleName());
 		}
 		return snapshot;

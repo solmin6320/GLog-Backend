@@ -13,7 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.judgment.domain.JudgmentWeek;
 import com.jandilog.testsupport.admin.AdminIntegrationTest;
 
@@ -54,7 +54,7 @@ class AdminWarningRestorePreviewTeamsIntegrationTest extends AdminIntegrationTes
 		JsonNode preview = preview(warning);
 
 		assertThat(ids(preview.path("restoreTeams"))).containsExactly(first, privateTeam, last);
-		assertThat(preview.path("restoreTeams").get(1).path("name").asText()).isEqualTo(teamName(privateTeam));
+		assertThat(preview.path("restoreTeams").get(1).path("name").asString()).isEqualTo(teamName(privateTeam));
 		assertThat(preview.path("teamDeleted").asBoolean()).isFalse();
 		assertThat(preview.path("restoreTeams")).isEqualTo(listed(warning).path("restoreTeams"));
 	}
@@ -108,7 +108,7 @@ class AdminWarningRestorePreviewTeamsIntegrationTest extends AdminIntegrationTes
 					return item;
 				}
 			}
-			cursor = page.path("nextCursor").isNull() ? null : page.path("nextCursor").asText();
+			cursor = page.path("nextCursor").isNull() ? null : page.path("nextCursor").asString();
 		} while (cursor != null);
 		throw new AssertionError("삭제된 경고가 목록에 없어요: " + warningId);
 	}

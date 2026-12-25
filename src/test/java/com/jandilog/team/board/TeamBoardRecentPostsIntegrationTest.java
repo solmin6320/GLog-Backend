@@ -9,7 +9,7 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.post.domain.PostType;
 import com.jandilog.post.dto.PostResponse;
 import com.jandilog.post.dto.PostSectionsInput;
@@ -122,12 +122,12 @@ class TeamBoardRecentPostsIntegrationTest extends TeamBoardTestBase {
 		assertThat(row.path("days").get(2).path("hasRecord").asBoolean()).isFalse();
 		// 잔디 3일이어도 기록글이 0개라 통과가 아니다
 		assertThat(row.path("verifiedDays").asInt()).isEqualTo(3);
-		assertThat(row.path("status").asText()).isEqualTo("NOT_YET");
+		assertThat(row.path("status").asString()).isEqualTo("NOT_YET");
 
 		postAt("2026-12-09T12:10:02", writer, PostType.TROUBLESHOOTING, "완성 글", true, team.id());
 		JsonNode withRecord = rowOf(board(leader, team.id()), writer);
 		assertThat(withRecord.path("recordCount").asInt()).isEqualTo(1);
-		assertThat(withRecord.path("status").asText()).isEqualTo("PASS");
+		assertThat(withRecord.path("status").asString()).isEqualTo("PASS");
 	}
 
 	@Test
@@ -168,7 +168,7 @@ class TeamBoardRecentPostsIntegrationTest extends TeamBoardTestBase {
 		JsonNode board = board(leader, team.id());
 
 		assertThat(titlesOf(board)).containsExactly("지난 주 글");
-		assertThat(board.path("recentPosts").get(0).path("createdAt").asText()).startsWith("2026-12-03T10:11");
+		assertThat(board.path("recentPosts").get(0).path("createdAt").asString()).startsWith("2026-12-03T10:11");
 		assertThat(rowOf(board, writer).path("recordCount").asInt()).isZero();
 	}
 
@@ -178,7 +178,7 @@ class TeamBoardRecentPostsIntegrationTest extends TeamBoardTestBase {
 
 		JsonNode board = board(leader, team.id());
 
-		assertThat(board.path("recentPosts").get(0).path("createdAt").asText()).startsWith("2026-12-14T00:00:00");
+		assertThat(board.path("recentPosts").get(0).path("createdAt").asString()).startsWith("2026-12-14T00:00:00");
 	}
 
 }

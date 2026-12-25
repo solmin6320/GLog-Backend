@@ -395,8 +395,8 @@ class AdminBootstrapIntegrationTest extends AuthIntegrationTest {
 		assertThat(allowed.hasErrors()).as(allowed.rawBody()).isFalse();
 		assertThat(allowed.data().path("adminDashboardSummary").path("pendingExemptions").isNumber()).isTrue();
 		GraphQlResponse me = graphQl.post(token, "{ me { status role } }");
-		assertThat(me.data().path("me").path("status").asText()).isEqualTo("ACTIVE");
-		assertThat(me.data().path("me").path("role").asText()).isEqualTo("ADMIN");
+		assertThat(me.data().path("me").path("status").asString()).isEqualTo("ACTIVE");
+		assertThat(me.data().path("me").path("role").asString()).isEqualTo("ADMIN");
 	}
 
 	// 로그인 뒤 받은 코드를 교환해 새로 발급한 토큰과 응답의 me에도 활성 관리자가 반영된다
@@ -416,16 +416,16 @@ class AdminBootstrapIntegrationTest extends AuthIntegrationTest {
 
 		assertThat(exchanged.hasErrors()).as(exchanged.rawBody()).isFalse();
 		var payload = exchanged.data().path("exchangeAuthCode");
-		assertThat(payload.path("me").path("id").asText()).isEqualTo(Long.toString(listedRow().id()));
-		assertThat(payload.path("me").path("status").asText()).isEqualTo("ACTIVE");
-		assertThat(payload.path("me").path("role").asText()).isEqualTo("ADMIN");
-		String token = payload.path("accessToken").asText();
+		assertThat(payload.path("me").path("id").asString()).isEqualTo(Long.toString(listedRow().id()));
+		assertThat(payload.path("me").path("status").asString()).isEqualTo("ACTIVE");
+		assertThat(payload.path("me").path("role").asString()).isEqualTo("ADMIN");
+		String token = payload.path("accessToken").asString();
 		assertThat(token).isNotBlank();
 		GraphQlResponse allowed = graphQl.post(token, ADMIN_LIST);
 		assertThat(allowed.hasErrors()).as(allowed.rawBody()).isFalse();
 		GraphQlResponse me = graphQl.post(token, "{ me { status role } }");
-		assertThat(me.data().path("me").path("status").asText()).isEqualTo("ACTIVE");
-		assertThat(me.data().path("me").path("role").asText()).isEqualTo("ADMIN");
+		assertThat(me.data().path("me").path("status").asString()).isEqualTo("ACTIVE");
+		assertThat(me.data().path("me").path("role").asString()).isEqualTo("ADMIN");
 	}
 
 	@Test

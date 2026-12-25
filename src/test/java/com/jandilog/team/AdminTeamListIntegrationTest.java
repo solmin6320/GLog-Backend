@@ -12,7 +12,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.team.support.TeamIntegrationTest;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
@@ -77,16 +77,16 @@ class AdminTeamListIntegrationTest extends TeamIntegrationTest {
 		assertThat(ids).doesNotContain(deleted.id());
 		assertThat(ids.subList(0, 2)).containsExactly(newer.id(), older.id());
 		JsonNode privateTeam = first.path("items").get(0);
-		assertThat(privateTeam.path("name").asText()).isEqualTo("비공개팀");
+		assertThat(privateTeam.path("name").asString()).isEqualTo("비공개팀");
 		assertThat(privateTeam.path("isPublic").asBoolean()).isFalse();
 		assertThat(privateTeam.path("leader").path("id").asLong()).isEqualTo(leaderB);
 		assertThat(privateTeam.path("memberCount").asInt()).isEqualTo(1);
-		assertThat(privateTeam.path("createdAt").asText()).isEqualTo("2099-03-04T10:01:00");
+		assertThat(privateTeam.path("createdAt").asString()).isEqualTo("2099-03-04T10:01:00");
 		JsonNode publicTeam = first.path("items").get(1);
-		assertThat(publicTeam.path("name").asText()).isEqualTo("공개팀");
+		assertThat(publicTeam.path("name").asString()).isEqualTo("공개팀");
 		assertThat(publicTeam.path("isPublic").asBoolean()).isTrue();
 		assertThat(publicTeam.path("memberCount").asInt()).isEqualTo(2);
-		assertThat(publicTeam.path("leader").path("githubLogin").asText()).isEqualTo(loginOf(leaderA));
+		assertThat(publicTeam.path("leader").path("githubLogin").asString()).isEqualTo(loginOf(leaderA));
 	}
 
 	@Test
@@ -103,7 +103,7 @@ class AdminTeamListIntegrationTest extends TeamIntegrationTest {
 		assertThat(ids(first)).containsExactlyElementsOf(expected.subList(0, 20));
 		assertThat(first.path("nextCursor").isNull()).isFalse();
 
-		JsonNode second = page(admin, first.path("nextCursor").asText());
+		JsonNode second = page(admin, first.path("nextCursor").asString());
 		assertThat(ids(second).get(0)).isEqualTo(expected.get(20));
 	}
 
@@ -126,8 +126,8 @@ class AdminTeamListIntegrationTest extends TeamIntegrationTest {
 			GraphQlResponse board = gql(viewer, BOARD, Map.of("id", Long.toString(team.id())));
 			assertGraphQlOk(board);
 			JsonNode data = board.data().path("teamBoard");
-			assertThat(data.path("teamName").asText()).isEqualTo("현황팀");
-			assertThat(data.path("teamDescription").asText()).isEqualTo("우리 팀 소개");
+			assertThat(data.path("teamName").asString()).isEqualTo("현황팀");
+			assertThat(data.path("teamDescription").asString()).isEqualTo("우리 팀 소개");
 			assertThat(data.path("teamIsPublic").asBoolean()).isFalse();
 		}
 

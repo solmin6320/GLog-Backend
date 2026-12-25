@@ -13,7 +13,7 @@ import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.stereotype.Component;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.jandilog.common.exception.ErrorCode;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -55,7 +55,9 @@ public class SecurityErrorResponder implements AuthenticationEntryPoint, AccessD
 		Map<String, Object> error = Map.of(
 				"message", code.message(),
 				"extensions", Map.of("classification", code.graphQlType().name(), "code", code.name()));
-		objectMapper.writeValue(response.getOutputStream(), Map.of("errors", List.of(error)));
+		// 바이트를 먼저 만들어 끊긴 연결의 IOException이 JacksonException으로 감싸이지 않게 한다
+		byte[] body = objectMapper.writeValueAsBytes(Map.of("errors", List.of(error)));
+		response.getOutputStream().write(body);
 	}
 
 }

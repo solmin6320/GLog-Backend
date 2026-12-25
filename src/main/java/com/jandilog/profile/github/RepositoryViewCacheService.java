@@ -13,8 +13,8 @@ import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 // 레포 첫 화면 캐시. Redis 해시 repoview:{memberId}, 필드 = 레포 이름, 값 = JSON, TTL 26시간(회원 단위).
 // 없어진 레포를 SCAN 없이 지우려고 해시로 둔다. Redis 장애는 DataAccessException 그대로 올린다
@@ -54,7 +54,7 @@ public class RepositoryViewCacheService {
 		try {
 			return Optional.ofNullable(objectMapper.readValue(json, RepositoryViewSnapshot.class));
 		}
-		catch (JsonProcessingException e) {
+		catch (JacksonException e) {
 			log.warn("레포 첫 화면 캐시를 읽지 못했어요 memberId={}", memberId);
 			return Optional.empty();
 		}
@@ -82,7 +82,7 @@ public class RepositoryViewCacheService {
 		try {
 			return objectMapper.writeValueAsString(snapshot);
 		}
-		catch (JsonProcessingException e) {
+		catch (JacksonException e) {
 			throw new IllegalStateException("레포 첫 화면을 JSON으로 바꾸지 못했어요", e);
 		}
 	}

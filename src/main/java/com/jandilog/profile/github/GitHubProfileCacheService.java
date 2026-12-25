@@ -12,8 +12,8 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.jandilog.common.time.KstFormats;
 import com.jandilog.judgment.domain.HoldReason;
 import com.jandilog.judgment.service.GrassCacheState;
@@ -73,7 +73,7 @@ public class GitHubProfileCacheService {
 			}
 			return new Lookup(GrassCacheState.PRESENT, snapshot);
 		}
-		catch (JsonProcessingException | IllegalArgumentException e) {
+		catch (JacksonException | IllegalArgumentException e) {
 			log.warn("GitHub 프로필 캐시를 읽지 못했어요 key={}", key(memberId));
 			return new Lookup(GrassCacheState.ABSENT, null);
 		}
@@ -100,7 +100,7 @@ public class GitHubProfileCacheService {
 		try {
 			redis.opsForValue().set(key(memberId), objectMapper.writeValueAsString(snapshot), TTL);
 		}
-		catch (JsonProcessingException | DataAccessException e) {
+		catch (JacksonException | DataAccessException e) {
 			log.warn("GitHub 프로필 캐시를 저장하지 못했어요 memberId={} type={}", memberId, e.getClass().getSimpleName());
 		}
 		return snapshot;

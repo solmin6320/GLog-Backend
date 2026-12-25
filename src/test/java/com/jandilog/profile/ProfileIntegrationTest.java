@@ -12,7 +12,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.judgment.domain.HoldReason;
 import com.jandilog.judgment.domain.JudgmentWeek;
 import com.jandilog.judgment.service.GrassCacheService;
@@ -56,8 +56,8 @@ class ProfileIntegrationTest extends AdminIntegrationTest {
 
 		JsonNode other = profile(viewer, target);
 		assertThat(other.path("id").asLong()).isEqualTo(target);
-		assertThat(other.path("nickname").asText()).isEqualTo(targetRow.nickname());
-		assertThat(other.path("githubLogin").asText()).isEqualTo(targetRow.githubLogin());
+		assertThat(other.path("nickname").asString()).isEqualTo(targetRow.nickname());
+		assertThat(other.path("githubLogin").asString()).isEqualTo(targetRow.githubLogin());
 		assertThat(other.path("profileImageUrl").isNull()).isTrue();
 		assertThat(other.path("isMine").asBoolean()).isFalse();
 
@@ -109,7 +109,7 @@ class ProfileIntegrationTest extends AdminIntegrationTest {
 
 		assertThat(teams).hasSize(1);
 		assertThat(teams.get(0).path("id").asLong()).isEqualTo(publicTeam);
-		assertThat(teams.get(0).path("name").asText()).isNotBlank();
+		assertThat(teams.get(0).path("name").asString()).isNotBlank();
 		// 팀이 없으면 빈 목록이다
 		assertThat(profile(viewer, viewer).path("teams")).isEmpty();
 	}
@@ -161,9 +161,9 @@ class ProfileIntegrationTest extends AdminIntegrationTest {
 		int callsBefore = grassClient.calls();
 
 		JsonNode withCache = profile(viewer, cached).path("grass");
-		assertThat(withCache.path("fetchedAt").asText()).isNotBlank();
+		assertThat(withCache.path("fetchedAt").asString()).isNotBlank();
 		assertThat(withCache.path("days")).isNotEmpty();
-		assertThat(withCache.path("days").get(0).path("date").asText()).isEqualTo(withCache.path("from").asText());
+		assertThat(withCache.path("days").get(0).path("date").asString()).isEqualTo(withCache.path("from").asString());
 		assertThat(withCache.path("days").get(0).path("count").asInt()).isEqualTo(1);
 
 		GraphQlResponse withoutCache = asMember(viewer, PROFILE, Map.of("id", Long.toString(notCached)));

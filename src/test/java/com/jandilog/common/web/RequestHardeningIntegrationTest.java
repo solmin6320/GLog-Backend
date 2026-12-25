@@ -23,10 +23,10 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.boot.web.embedded.tomcat.TomcatWebServer;
-import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
+import org.springframework.boot.tomcat.TomcatWebServer;
+import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.common.pagination.CursorCodec;
 import com.jandilog.testsupport.auth.AuthIntegrationTest;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
@@ -56,7 +56,7 @@ class RequestHardeningIntegrationTest extends AuthIntegrationTest {
 
 	private String errorCode(HttpResponse<String> response) throws Exception {
 		JsonNode errors = objectMapper.readTree(response.body()).path("errors");
-		return errors.path(0).path("extensions").path("code").asText(null);
+		return errors.path(0).path("extensions").path("code").asString(null);
 	}
 
 	private static String paddedQuery(int paddingLength) {
@@ -89,7 +89,7 @@ class RequestHardeningIntegrationTest extends AuthIntegrationTest {
 
 		assertThat(response.statusCode()).isEqualTo(200);
 		assertThat(errorCode(response)).isNull();
-		assertThat(objectMapper.readTree(response.body()).path("data").path("me").path("id").asText()).isNotEmpty();
+		assertThat(objectMapper.readTree(response.body()).path("data").path("me").path("id").asString()).isNotEmpty();
 	}
 
 	private HttpResponse<String> postAs(String contentType, String accept, byte[] body) throws Exception {

@@ -7,7 +7,7 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.team.dto.ReceivedInvitationResponse;
 import com.jandilog.team.dto.TeamMemberResponse;
 import com.jandilog.team.dto.TeamResponse;
@@ -78,8 +78,8 @@ class TeamVisibilityIntegrationTest extends TeamIntegrationTest {
 		GraphQlResponse onlyPrivate = gql(leader, TeamGql.UPDATE, Map.of("id", id, "input", Map.of("isPublic", false)));
 		assertGraphQlOk(onlyPrivate);
 		assertThat(onlyPrivate.data().path("updateTeam").path("isPublic").asBoolean()).isFalse();
-		assertThat(onlyPrivate.data().path("updateTeam").path("name").asText()).isEqualTo("원래 이름");
-		assertThat(onlyPrivate.data().path("updateTeam").path("description").asText()).isEqualTo("원래 소개");
+		assertThat(onlyPrivate.data().path("updateTeam").path("name").asString()).isEqualTo("원래 이름");
+		assertThat(onlyPrivate.data().path("updateTeam").path("description").asString()).isEqualTo("원래 소개");
 	}
 
 	@Test
@@ -169,7 +169,7 @@ class TeamVisibilityIntegrationTest extends TeamIntegrationTest {
 		}
 		// 비공개여도 팀 id 연결 자체는 글에 남는다 (이름만 숨김)
 		GraphQlResponse closedResponse = gql(outsider, POST, Map.of("id", closedPost));
-		assertThat(closedResponse.data().path("post").path("teamId").asText()).isEqualTo(Long.toString(closed.id()));
+		assertThat(closedResponse.data().path("post").path("teamId").asString()).isEqualTo(Long.toString(closed.id()));
 		assertThat(closedResponse.rawBody()).doesNotContain("비공개 팀");
 	}
 
@@ -187,7 +187,7 @@ class TeamVisibilityIntegrationTest extends TeamIntegrationTest {
 		GraphQlResponse response = gql(member(), query);
 
 		assertGraphQlOk(response);
-		assertThat(response.data().path("a").path("teamName").asText()).isEqualTo("공개 팀");
+		assertThat(response.data().path("a").path("teamName").asString()).isEqualTo("공개 팀");
 		assertThat(response.data().path("b").path("teamName").isNull()).isTrue();
 		assertThat(response.data().path("c").path("teamName").isNull()).isTrue();
 	}
@@ -196,7 +196,7 @@ class TeamVisibilityIntegrationTest extends TeamIntegrationTest {
 		GraphQlResponse response = gql(viewer, POST, Map.of("id", postId));
 		assertGraphQlOk(response);
 		JsonNode name = response.data().path("post").path("teamName");
-		return name.isNull() ? null : name.asText();
+		return name.isNull() ? null : name.asString();
 	}
 
 }

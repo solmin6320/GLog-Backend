@@ -26,8 +26,7 @@ import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import tools.jackson.databind.ObjectMapper;
 import com.jandilog.judgment.dto.GrassDay;
 import com.jandilog.judgment.dto.GrassSnapshot;
 
@@ -41,7 +40,7 @@ class GrassHistoryMergeTest {
 	private static final long MEMBER_ID = 7L;
 
 	private final Map<String, String> store = new ConcurrentHashMap<>();
-	private final ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
+	private final ObjectMapper objectMapper = new ObjectMapper();
 	private final GrassSnapshotJson codec = new GrassSnapshotJson(objectMapper);
 	private ValueOperations<String, String> operations;
 	private GrassHistoryCacheService history;

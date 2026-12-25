@@ -15,7 +15,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.notice.service.SystemNoticeService;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
@@ -67,14 +67,14 @@ class NoticeIntegrationTest extends NoticeIntegrationSupport {
 
 		JsonNode notice = ok(createNotice(admin, "  정기 점검 안내  ", "  이번 주 토요일 점검  ", true)).data().path("createNotice");
 
-		assertThat(notice.path("id").asText()).matches("^[0-9]+$");
-		assertThat(notice.path("title").asText()).isEqualTo("정기 점검 안내");
-		assertThat(notice.path("content").asText()).isEqualTo("이번 주 토요일 점검");
+		assertThat(notice.path("id").asString()).matches("^[0-9]+$");
+		assertThat(notice.path("title").asString()).isEqualTo("정기 점검 안내");
+		assertThat(notice.path("content").asString()).isEqualTo("이번 주 토요일 점검");
 		assertThat(notice.path("isPinned").asBoolean()).isTrue();
 		assertThat(notice.path("isSystem").asBoolean()).isFalse();
-		assertThat(notice.path("createdAt").asText()).isEqualTo("2026-10-01T12:00:00");
+		assertThat(notice.path("createdAt").asString()).isEqualTo("2026-10-01T12:00:00");
 		assertThat(notice.path("updatedAt").isNull()).isTrue();
-		String id = notice.path("id").asText();
+		String id = notice.path("id").asString();
 		assertThat(jdbc.queryForObject("select author_id from notice where id = ?", Long.class, Long.valueOf(id))).isEqualTo(admin);
 		assertThat(jdbc.queryForObject("select is_system from notice where id = ?", Boolean.class, Long.valueOf(id))).isFalse();
 		assertThat(jdbc.queryForObject("select created_at from notice where id = ?", LocalDateTime.class, Long.valueOf(id)))
@@ -86,9 +86,9 @@ class NoticeIntegrationTest extends NoticeIntegrationSupport {
 		clock.reset();
 		JsonNode created = ok(createNotice(admin, "시각 확인", "내용", false)).data().path("createNotice");
 
-		JsonNode read = ok(get(member, created.path("id").asText())).data().path("notice");
+		JsonNode read = ok(get(member, created.path("id").asString())).data().path("notice");
 
-		assertThat(read.path("createdAt").asText()).isEqualTo(created.path("createdAt").asText());
+		assertThat(read.path("createdAt").asString()).isEqualTo(created.path("createdAt").asString());
 	}
 
 	@Test
@@ -96,12 +96,12 @@ class NoticeIntegrationTest extends NoticeIntegrationSupport {
 		JsonNode notice = ok(createNotice(admin, "일반 공지", "내용", null)).data().path("createNotice");
 
 		assertThat(notice.path("isPinned").asBoolean()).isFalse();
-		assertThat(pinnedInDb(notice.path("id").asText())).isFalse();
+		assertThat(pinnedInDb(notice.path("id").asString())).isFalse();
 	}
 
 	@Test
 	void 제목은_200자까지_허용하고_201자부터_INVALID_INPUT이다() {
-		assertThat(ok(createNotice(admin, "가".repeat(200), "내용", false)).data().path("createNotice").path("title").asText())
+		assertThat(ok(createNotice(admin, "가".repeat(200), "내용", false)).data().path("createNotice").path("title").asString())
 				.hasSize(200);
 
 		GraphQlResponse response = createNotice(admin, "가".repeat(201), "내용", false);
@@ -116,7 +116,7 @@ class NoticeIntegrationTest extends NoticeIntegrationSupport {
 
 		JsonNode notice = ok(createNotice(admin, emojis, "내용", false)).data().path("createNotice");
 
-		assertThat(notice.path("title").asText()).isEqualTo(emojis);
+		assertThat(notice.path("title").asString()).isEqualTo(emojis);
 		assertThat(jdbc.queryForObject("select title from notice where id = ?", String.class, notice.path("id").asLong()))
 				.isEqualTo(emojis);
 		assertError(createNotice(admin, "😀".repeat(201), "내용", false), ErrorCode.INVALID_INPUT.name());
@@ -127,13 +127,13 @@ class NoticeIntegrationTest extends NoticeIntegrationSupport {
 		String maxAscii = "a".repeat(65_535);
 		JsonNode notice = ok(createNotice(admin, "긴 공지", maxAscii, false)).data().path("createNotice");
 
-		assertThat(notice.path("content").asText()).hasSize(65_535);
+		assertThat(notice.path("content").asString()).hasSize(65_535);
 		assertThat(jdbc.queryForObject("select length(content) from notice where id = ?", Integer.class,
 				notice.path("id").asLong())).isEqualTo(65_535);
 		assertError(createNotice(admin, "긴 공지", "a".repeat(65_536), false), ErrorCode.INVALID_INPUT.name());
 		// 한글은 글자당 3바이트라 21,845자까지다
 		assertThat(ok(createNotice(admin, "한글 공지", "가".repeat(21_845), false)).data().path("createNotice").path("content")
-				.asText()).hasSize(21_845);
+				.asString()).hasSize(21_845);
 		assertError(createNotice(admin, "한글 공지", "가".repeat(21_846), false), ErrorCode.INVALID_INPUT.name());
 		assertThat(noticeCount(admin)).isEqualTo(2);
 	}
@@ -168,13 +168,13 @@ class NoticeIntegrationTest extends NoticeIntegrationSupport {
 
 		JsonNode notice = ok(update(admin, id, " 새 제목 ", " 새 내용 ", true)).data().path("updateNotice");
 
-		assertThat(notice.path("id").asText()).isEqualTo(id);
-		assertThat(notice.path("title").asText()).isEqualTo("새 제목");
-		assertThat(notice.path("content").asText()).isEqualTo("새 내용");
+		assertThat(notice.path("id").asString()).isEqualTo(id);
+		assertThat(notice.path("title").asString()).isEqualTo("새 제목");
+		assertThat(notice.path("content").asString()).isEqualTo("새 내용");
 		assertThat(notice.path("isPinned").asBoolean()).isTrue();
-		assertThat(notice.path("createdAt").asText()).isEqualTo("2026-10-01T12:00:00");
-		assertThat(notice.path("updatedAt").asText()).isEqualTo("2026-10-01T13:00:00");
-		assertThat(ok(get(member, id)).data().path("notice").path("title").asText()).isEqualTo("새 제목");
+		assertThat(notice.path("createdAt").asString()).isEqualTo("2026-10-01T12:00:00");
+		assertThat(notice.path("updatedAt").asString()).isEqualTo("2026-10-01T13:00:00");
+		assertThat(ok(get(member, id)).data().path("notice").path("title").asString()).isEqualTo("새 제목");
 	}
 
 	@Test
@@ -197,7 +197,7 @@ class NoticeIntegrationTest extends NoticeIntegrationSupport {
 		assertError(update(admin, id, "가".repeat(201), "내용", true), ErrorCode.INVALID_INPUT.name());
 
 		JsonNode notice = ok(get(member, id)).data().path("notice");
-		assertThat(notice.path("title").asText()).isEqualTo("원래 제목");
+		assertThat(notice.path("title").asString()).isEqualTo("원래 제목");
 		assertThat(notice.path("updatedAt").isNull()).isTrue();
 	}
 
@@ -232,8 +232,8 @@ class NoticeIntegrationTest extends NoticeIntegrationSupport {
 
 		JsonNode notice = ok(pin(admin, id, true)).data().path("setNoticePinned");
 
-		assertThat(notice.path("title").asText()).isEqualTo("그대로");
-		assertThat(notice.path("content").asText()).isEqualTo("그대로 내용");
+		assertThat(notice.path("title").asString()).isEqualTo("그대로");
+		assertThat(notice.path("content").asString()).isEqualTo("그대로 내용");
 		assertThat(notice.path("updatedAt").isNull()).isTrue();
 	}
 
@@ -314,12 +314,12 @@ class NoticeIntegrationTest extends NoticeIntegrationSupport {
 		withSystemNotices(() -> {
 			for (String key : new String[] { "GRASS_RULES", "REPO_COPYRIGHT" }) {
 				JsonNode notice = ok(systemNotice(member, key)).data().path("systemNotice");
-				assertThat(notice.path("systemKey").asText()).isEqualTo(key);
-				String id = notice.path("id").asText();
+				assertThat(notice.path("systemKey").asString()).isEqualTo(key);
+				String id = notice.path("id").asString();
 				jdbc.update("update notice set is_pinned = false where id = ?", Long.valueOf(id));
 
 				assertError(delete(admin, id), ErrorCode.SYSTEM_NOTICE_UNDELETABLE.name());
-				assertThat(ok(systemNotice(member, key)).data().path("systemNotice").path("id").asText()).isEqualTo(id);
+				assertThat(ok(systemNotice(member, key)).data().path("systemNotice").path("id").asString()).isEqualTo(id);
 			}
 		});
 	}
@@ -420,7 +420,7 @@ class NoticeIntegrationTest extends NoticeIntegrationSupport {
 
 		assertThat(noticeCount(member)).isZero();
 		JsonNode notice = ok(get(member, id)).data().path("notice");
-		assertThat(notice.path("title").asText()).isEqualTo("관리자 공지");
+		assertThat(notice.path("title").asString()).isEqualTo("관리자 공지");
 		assertThat(notice.path("isPinned").asBoolean()).isTrue();
 	}
 
@@ -428,7 +428,7 @@ class NoticeIntegrationTest extends NoticeIntegrationSupport {
 	void 일반_회원은_공지_목록과_상세를_볼_수_있다() {
 		String id = newNotice(admin, "회원도 보는 공지", false);
 
-		assertThat(ok(get(member, id)).data().path("notice").path("title").asText()).isEqualTo("회원도 보는 공지");
+		assertThat(ok(get(member, id)).data().path("notice").path("title").asString()).isEqualTo("회원도 보는 공지");
 		assertThat(ok(gql(bearerFor(member), LIST_NOTICES, vars("after", null))).hasErrors()).isFalse();
 	}
 
@@ -436,7 +436,7 @@ class NoticeIntegrationTest extends NoticeIntegrationSupport {
 	void 관리자도_ACTIVE_회원이라_공지를_볼_수_있다() {
 		String id = newNotice(admin, "관리자가 보는 공지", false);
 
-		assertThat(ok(get(admin, id)).data().path("notice").path("id").asText()).isEqualTo(id);
+		assertThat(ok(get(admin, id)).data().path("notice").path("id").asString()).isEqualTo(id);
 	}
 
 }

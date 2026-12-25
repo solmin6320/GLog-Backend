@@ -31,8 +31,7 @@ import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import tools.jackson.databind.ObjectMapper;
 import com.jandilog.member.domain.Member;
 import com.jandilog.member.repository.MemberRepository;
 import com.jandilog.testsupport.auth.MutableClock;
@@ -60,7 +59,7 @@ class GrassRequestRefreshServiceTest {
 	@SuppressWarnings("unchecked")
 	void setUp() {
 		at(NOW);
-		ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
+		ObjectMapper objectMapper = new ObjectMapper();
 		StringRedisTemplate redis = mock(StringRedisTemplate.class);
 		operations = mock(ValueOperations.class);
 		when(redis.opsForValue()).thenReturn(operations);

@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
-import org.springframework.boot.autoconfigure.mongo.MongoAutoConfiguration;
+import org.springframework.boot.mongodb.autoconfigure.MongoAutoConfiguration;
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
@@ -16,7 +16,7 @@ import com.mongodb.client.internal.MongoClientImpl;
 // MongoDB 타임아웃이 실제 클라이언트 설정에 어떻게 반영되는지 Boot 자동 설정과 함께 확인한다 (서버 연결 없음)
 class MongoTimeoutConfigTest {
 
-	private static final String LOCAL_URI = "spring.data.mongodb.uri=mongodb://localhost:27017/jandilog";
+	private static final String LOCAL_URI = "spring.mongodb.uri=mongodb://localhost:27017/jandilog";
 
 	private final ApplicationContextRunner runner = new ApplicationContextRunner()
 			.withConfiguration(AutoConfigurations.of(MongoAutoConfiguration.class))
@@ -54,7 +54,7 @@ class MongoTimeoutConfigTest {
 	@Test
 	void URI에_적힌_옵션은_그대로_두고_없는_항목만_채운다() {
 		runner.withPropertyValues(
-				"spring.data.mongodb.uri=mongodb://localhost:27017/jandilog?connectTimeoutMS=1234&socketTimeoutMS=4567")
+				"spring.mongodb.uri=mongodb://localhost:27017/jandilog?connectTimeoutMS=1234&socketTimeoutMS=4567")
 				.run(context -> {
 					MongoClientSettings settings = settings(context);
 
@@ -70,7 +70,7 @@ class MongoTimeoutConfigTest {
 	@Test
 	void URI의_서버_선택과_풀_대기_옵션도_우선한다() {
 		runner.withPropertyValues(
-				"spring.data.mongodb.uri=mongodb://localhost:27017/jandilog?serverSelectionTimeoutMS=7000&waitQueueTimeoutMS=8000")
+				"spring.mongodb.uri=mongodb://localhost:27017/jandilog?serverSelectionTimeoutMS=7000&waitQueueTimeoutMS=8000")
 				.run(context -> {
 					MongoClientSettings settings = settings(context);
 

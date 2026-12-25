@@ -144,9 +144,9 @@ class OAuthLoginIntegrationTest extends AuthIntegrationTest {
 
 		assertThat(exchanged.hasErrors()).as(exchanged.rawBody()).isFalse();
 		var payload = exchanged.data().path("exchangeAuthCode");
-		assertThat(payload.path("me").path("status").asText()).isEqualTo("ACTIVE");
-		assertThat(payload.path("me").path("role").asText()).isEqualTo("MEMBER");
-		GraphQlResponse teams = graphQl.post(payload.path("accessToken").asText(), "{ myTeams { id } }");
+		assertThat(payload.path("me").path("status").asString()).isEqualTo("ACTIVE");
+		assertThat(payload.path("me").path("role").asString()).isEqualTo("MEMBER");
+		GraphQlResponse teams = graphQl.post(payload.path("accessToken").asString(), "{ myTeams { id } }");
 		assertThat(teams.hasErrors()).as(teams.rawBody()).isFalse();
 		assertThat(teams.data().path("myTeams").isArray()).isTrue();
 		assertThat(teams.data().path("myTeams")).isEmpty();

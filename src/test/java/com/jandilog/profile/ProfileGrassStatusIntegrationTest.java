@@ -14,8 +14,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.jandilog.judgment.domain.HoldReason;
 import com.jandilog.judgment.domain.JudgmentWeek;
 import com.jandilog.judgment.service.GrassCacheService;
@@ -82,10 +82,10 @@ class ProfileGrassStatusIntegrationTest extends AdminIntegrationTest {
 		long missing = member();
 		grassCacheService.refresh(cached, githubId(cached), login(cached));
 
-		assertThat(profile(viewer, cached).path("grassStatus").asText()).isEqualTo("OK");
-		assertThat(profile(cached, cached).path("grassStatus").asText()).isEqualTo("OK");
+		assertThat(profile(viewer, cached).path("grassStatus").asString()).isEqualTo("OK");
+		assertThat(profile(cached, cached).path("grassStatus").asString()).isEqualTo("OK");
 		JsonNode notLoaded = profile(viewer, missing);
-		assertThat(notLoaded.path("grassStatus").asText()).isEqualTo("NOT_LOADED");
+		assertThat(notLoaded.path("grassStatus").asString()).isEqualTo("NOT_LOADED");
 		assertThat(notLoaded.path("grass").isNull()).isTrue();
 	}
 
@@ -99,9 +99,9 @@ class ProfileGrassStatusIntegrationTest extends AdminIntegrationTest {
 		grassClient.failFor(login(apiError), HoldReason.API_ERROR);
 
 		// 본인 화면 채움이 실패를 남긴다
-		assertThat(profile(renamed, renamed).path("grassStatus").asText()).isEqualTo("IDENTITY_MISMATCH");
-		assertThat(profile(viewer, renamed).path("grassStatus").asText()).isEqualTo("IDENTITY_MISMATCH");
-		assertThat(profile(apiError, apiError).path("grassStatus").asText()).isEqualTo("NOT_LOADED");
+		assertThat(profile(renamed, renamed).path("grassStatus").asString()).isEqualTo("IDENTITY_MISMATCH");
+		assertThat(profile(viewer, renamed).path("grassStatus").asString()).isEqualTo("IDENTITY_MISMATCH");
+		assertThat(profile(apiError, apiError).path("grassStatus").asString()).isEqualTo("NOT_LOADED");
 	}
 
 	@Test
@@ -112,10 +112,10 @@ class ProfileGrassStatusIntegrationTest extends AdminIntegrationTest {
 		grassClient.failFor(before.githubLogin(), HoldReason.IDENTITY_MISMATCH);
 
 		JsonNode failed = profile(me, me);
-		assertThat(failed.path("grassStatus").asText()).isEqualTo("IDENTITY_MISMATCH");
+		assertThat(failed.path("grassStatus").asString()).isEqualTo("IDENTITY_MISMATCH");
 		assertThat(failed.path("grass").isNull()).isTrue();
 		// 쿨다운 중이라 같은 아이디로는 다시 부르지 않는다
-		assertThat(profile(me, me).path("grassStatus").asText()).isEqualTo("IDENTITY_MISMATCH");
+		assertThat(profile(me, me).path("grassStatus").asString()).isEqualTo("IDENTITY_MISMATCH");
 		assertThat(grassClient.calls()).isEqualTo(1);
 
 		String renamed = before.githubLogin() + "-new";
@@ -127,8 +127,8 @@ class ProfileGrassStatusIntegrationTest extends AdminIntegrationTest {
 		// 10분 쿨다운을 기다리지 않고 본인 화면이 바로 다시 불러 채운다
 		JsonNode recovered = profile(me, me);
 		assertThat(grassClient.calls()).isEqualTo(2);
-		assertThat(recovered.path("grassStatus").asText()).isEqualTo("OK");
-		assertThat(recovered.path("grass").path("from").asText()).isNotBlank();
+		assertThat(recovered.path("grassStatus").asString()).isEqualTo("OK");
+		assertThat(recovered.path("grass").path("from").asString()).isNotBlank();
 	}
 
 	@Test
@@ -143,8 +143,8 @@ class ProfileGrassStatusIntegrationTest extends AdminIntegrationTest {
 		zeroWriter.refresh(quiet, githubId(quiet), login(quiet));
 		data.postIndexRecord(hidden, today());
 
-		assertThat(profile(viewer, hidden).path("grassStatus").asText()).isEqualTo("CONTRIBUTIONS_HIDDEN");
-		assertThat(profile(viewer, quiet).path("grassStatus").asText()).isEqualTo("OK");
+		assertThat(profile(viewer, hidden).path("grassStatus").asString()).isEqualTo("CONTRIBUTIONS_HIDDEN");
+		assertThat(profile(viewer, quiet).path("grassStatus").asString()).isEqualTo("OK");
 	}
 
 	@Test

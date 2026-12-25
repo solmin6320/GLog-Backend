@@ -3,7 +3,7 @@ package com.jandilog.chat.github.service;
 import java.util.Locale;
 import java.util.Map;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 // 웹훅 이벤트를 봇 메시지로 바꾼다 (기능명세서 12장 알리는 사건)
 // issues: opened·closed·reopened·assigned, issue_comment: created. 그 밖은 무시
@@ -54,11 +54,11 @@ public final class GithubEventParser {
 	// 본문의 repository.full_name. 없으면 null
 	public static String repoFullName(JsonNode payload) {
 		JsonNode name = payload == null ? null : payload.path("repository").path("full_name");
-		return name != null && name.isTextual() ? name.asText() : null;
+		return name != null && name.isString() ? name.asString() : null;
 	}
 
 	private static Result parseIssues(JsonNode payload) {
-		String action = payload.path("action").asText("");
+		String action = payload.path("action").asString("");
 		String verb = ISSUE_VERBS.get(action);
 		if (verb == null && !"assigned".equals(action)) {
 			return new Ignored();
@@ -78,7 +78,7 @@ public final class GithubEventParser {
 	}
 
 	private static Result parseIssueComment(JsonNode payload) {
-		if (!"created".equals(payload.path("action").asText(""))) {
+		if (!"created".equals(payload.path("action").asString(""))) {
 			return new Ignored();
 		}
 		// PR 댓글도 issue_comment로 온다. 이슈 댓글만 알린다
@@ -110,7 +110,7 @@ public final class GithubEventParser {
 		if (!number.canConvertToInt() || number.asInt() <= 0) {
 			throw new IllegalArgumentException("issue.number 없음");
 		}
-		return new Issue(number.asLong(), title(issue.path("title").asText("")), issue.path("html_url").asText(""));
+		return new Issue(number.asLong(), title(issue.path("title").asString("")), issue.path("html_url").asString(""));
 	}
 
 	// 이슈 제목은 제어·서식 글자를 정리하고 앞 100자만 (S2-C02)
@@ -120,7 +120,7 @@ public final class GithubEventParser {
 
 	// GitHub 아이디는 제어·서식 글자를 정리하고 39자까지. 비었으면 잘못된 본문 (S2-C02)
 	static String login(JsonNode node) {
-		String login = truncate(clean(node.asText("")), LOGIN_MAX_LENGTH);
+		String login = truncate(clean(node.asString("")), LOGIN_MAX_LENGTH);
 		if (login.isEmpty()) {
 			throw new IllegalArgumentException("필수 값 없음");
 		}

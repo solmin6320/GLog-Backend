@@ -28,8 +28,7 @@ import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import tools.jackson.databind.ObjectMapper;
 import com.jandilog.judgment.repository.JudgmentSourceRepository;
 import com.jandilog.judgment.service.GrassAutoRefreshService;
 import com.jandilog.judgment.service.GrassCacheService;
@@ -60,7 +59,7 @@ class ProfileGrassRedisFailureTest {
 	private final Map<String, String> store = new ConcurrentHashMap<>();
 	private final MutableClock clock = new MutableClock();
 	private final FakeGrassClient fakeGrass = new FakeGrassClient();
-	private final ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
+	private final ObjectMapper objectMapper = new ObjectMapper();
 	private ValueOperations<String, String> operations;
 	private GrassCacheService grass;
 	private GrassHistoryClient historyClient;

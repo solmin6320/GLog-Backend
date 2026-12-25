@@ -64,12 +64,12 @@ class AuthCodeExchangeIntegrationTest extends AuthIntegrationTest {
 
 		assertThat(response.hasErrors()).isFalse();
 		var payload = response.data().path("exchangeAuthCode");
-		assertThat(payload.path("accessToken").asText()).isNotBlank();
+		assertThat(payload.path("accessToken").asString()).isNotBlank();
 		assertThat(payload.path("expiresIn").asLong()).isEqualTo(authProperties.jwt().expiresMinutes() * 60);
 		var me = payload.path("me");
-		assertThat(me.path("id").asText()).isEqualTo(Long.toString(id));
-		assertThat(me.path("status").asText()).isEqualTo("ACTIVE");
-		assertThat(me.path("role").asText()).isEqualTo("MEMBER");
+		assertThat(me.path("id").asString()).isEqualTo(Long.toString(id));
+		assertThat(me.path("status").asString()).isEqualTo("ACTIVE");
+		assertThat(me.path("role").asString()).isEqualTo("MEMBER");
 		assertThat(me.path("profileImageUrl").isNull()).isTrue();
 	}
 
@@ -81,16 +81,16 @@ class AuthCodeExchangeIntegrationTest extends AuthIntegrationTest {
 		var activeMe = exchange(authCodeService.issue(active)).data().path("exchangeAuthCode").path("me");
 		var adminMe = exchange(authCodeService.issue(admin)).data().path("exchangeAuthCode").path("me");
 
-		assertThat(activeMe.path("status").asText()).isEqualTo(MemberStatus.ACTIVE.name());
-		assertThat(activeMe.path("role").asText()).isEqualTo(MemberRole.MEMBER.name());
-		assertThat(adminMe.path("status").asText()).isEqualTo(MemberStatus.ACTIVE.name());
-		assertThat(adminMe.path("role").asText()).isEqualTo(MemberRole.ADMIN.name());
+		assertThat(activeMe.path("status").asString()).isEqualTo(MemberStatus.ACTIVE.name());
+		assertThat(activeMe.path("role").asString()).isEqualTo(MemberRole.MEMBER.name());
+		assertThat(adminMe.path("status").asString()).isEqualTo(MemberStatus.ACTIVE.name());
+		assertThat(adminMe.path("role").asString()).isEqualTo(MemberRole.ADMIN.name());
 	}
 
 	@Test
 	void 발급된_토큰은_회원_id를_sub로_갖고_상태와_역할은_담지_않는다() {
 		long id = members.admin();
-		String token = exchange(authCodeService.issue(id)).data().path("exchangeAuthCode").path("accessToken").asText();
+		String token = exchange(authCodeService.issue(id)).data().path("exchangeAuthCode").path("accessToken").asString();
 
 		Jwt jwt = jwtDecoder.decode(token);
 
@@ -104,13 +104,13 @@ class AuthCodeExchangeIntegrationTest extends AuthIntegrationTest {
 	@Test
 	void 교환한_토큰으로_me를_조회할_수_있다() {
 		long id = members.active();
-		String token = exchange(authCodeService.issue(id)).data().path("exchangeAuthCode").path("accessToken").asText();
+		String token = exchange(authCodeService.issue(id)).data().path("exchangeAuthCode").path("accessToken").asString();
 
 		GraphQlResponse me = graphQl.post(token, "{ me { id githubLogin status role } }");
 
 		assertThat(me.hasErrors()).isFalse();
-		assertThat(me.data().path("me").path("id").asText()).isEqualTo(Long.toString(id));
-		assertThat(me.data().path("me").path("status").asText()).isEqualTo("ACTIVE");
+		assertThat(me.data().path("me").path("id").asString()).isEqualTo(Long.toString(id));
+		assertThat(me.data().path("me").path("status").asString()).isEqualTo("ACTIVE");
 	}
 
 	@Test
@@ -175,8 +175,8 @@ class AuthCodeExchangeIntegrationTest extends AuthIntegrationTest {
 		var secondMe = exchange(secondCode).data().path("exchangeAuthCode").path("me");
 		var firstMe = exchange(firstCode).data().path("exchangeAuthCode").path("me");
 
-		assertThat(firstMe.path("id").asText()).isEqualTo(Long.toString(first));
-		assertThat(secondMe.path("id").asText()).isEqualTo(Long.toString(second));
+		assertThat(firstMe.path("id").asString()).isEqualTo(Long.toString(first));
+		assertThat(secondMe.path("id").asString()).isEqualTo(Long.toString(second));
 	}
 
 	@Test

@@ -15,7 +15,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.common.pagination.CursorCodec;
 import com.jandilog.judgment.domain.JudgmentWeek;
 import com.jandilog.testsupport.admin.AdminIntegrationTest;
@@ -124,7 +124,7 @@ class WarningHistoryBoundaryIntegrationTest extends AdminIntegrationTest {
 		}
 		JsonNode first = history(member, null);
 		assertThat(weeks(first)).containsExactlyElementsOf(descendingWeeks(25).subList(0, 20));
-		String cursor = first.path("nextCursor").asText();
+		String cursor = first.path("nextCursor").asString();
 
 		// 이미 본 주(10)와 아직 안 본 주(2)의 경고를 삭제하고, 가장 최근 주 뒤에 새 경고를 하나 더한다
 		softDelete(warnings.get(10), team);
@@ -168,10 +168,10 @@ class WarningHistoryBoundaryIntegrationTest extends AdminIntegrationTest {
 
 		JsonNode firstPage = history(first, null);
 		assertThat(weeks(firstPage)).containsExactly(week(0));
-		assertThat(firstPage.path("items").get(0).path("categories").get(0).asText()).isEqualTo(firstTeam);
+		assertThat(firstPage.path("items").get(0).path("categories").get(0).asString()).isEqualTo(firstTeam);
 		JsonNode secondPage = history(second, null);
 		assertThat(weeks(secondPage)).containsExactly(week(2), week(1));
-		assertThat(secondPage.path("items").get(0).path("categories").get(0).asText()).isEqualTo(secondTeam);
+		assertThat(secondPage.path("items").get(0).path("categories").get(0).asString()).isEqualTo(secondTeam);
 	}
 
 	// ---- 이행 완료 기준선 (Q-13, E-58) ----
@@ -326,11 +326,11 @@ class WarningHistoryBoundaryIntegrationTest extends AdminIntegrationTest {
 		JsonNode items = history(member, null).path("items");
 		assertThat(items).hasSize(1);
 		JsonNode row = items.get(0);
-		assertThat(row.path("weekStart").asText()).isEqualTo(week(0).toString());
-		assertThat(row.path("status").asText()).isEqualTo("ACTIVE");
+		assertThat(row.path("weekStart").asString()).isEqualTo(week(0).toString());
+		assertThat(row.path("status").asString()).isEqualTo("ACTIVE");
 		assertThat(row.path("verifiedDays").isNull()).isTrue();
 		assertThat(row.path("recordCount").isNull()).isTrue();
-		assertThat(row.path("categories").get(0).asText()).isEqualTo(teamName);
+		assertThat(row.path("categories").get(0).asString()).isEqualTo(teamName);
 		assertHistoryMatchesProfile(member);
 	}
 
@@ -440,14 +440,14 @@ class WarningHistoryBoundaryIntegrationTest extends AdminIntegrationTest {
 		do {
 			JsonNode page = history(memberId, cursor);
 			pages.add(page);
-			cursor = page.path("nextCursor").isNull() ? null : page.path("nextCursor").asText();
+			cursor = page.path("nextCursor").isNull() ? null : page.path("nextCursor").asString();
 		} while (cursor != null && pages.size() < 10);
 		return pages;
 	}
 
 	private static List<LocalDate> weeks(JsonNode page) {
 		List<LocalDate> weeks = new ArrayList<>();
-		page.path("items").forEach(item -> weeks.add(LocalDate.parse(item.path("weekStart").asText())));
+		page.path("items").forEach(item -> weeks.add(LocalDate.parse(item.path("weekStart").asString())));
 		return weeks;
 	}
 
@@ -468,7 +468,7 @@ class WarningHistoryBoundaryIntegrationTest extends AdminIntegrationTest {
 	// 주차(최근 순) -> 상태
 	private static Map<String, String> statusByWeek(JsonNode page) {
 		Map<String, String> result = new LinkedHashMap<>();
-		page.path("items").forEach(item -> result.put(item.path("weekStart").asText(), item.path("status").asText()));
+		page.path("items").forEach(item -> result.put(item.path("weekStart").asString(), item.path("status").asString()));
 		return result;
 	}
 

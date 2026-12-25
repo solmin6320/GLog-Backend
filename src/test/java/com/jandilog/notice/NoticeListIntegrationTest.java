@@ -17,7 +17,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
 import com.jandilog.testsupport.board.NoticeIntegrationSupport;
@@ -130,14 +130,14 @@ class NoticeListIntegrationTest extends NoticeIntegrationSupport {
 		List<NoticePage> pages = allNoticePages(member);
 
 		List<JsonNode> mineItems = pages.stream().flatMap(page -> page.items().stream())
-				.filter(item -> item.path("title").asText().startsWith(prefix)).toList();
+				.filter(item -> item.path("title").asString().startsWith(prefix)).toList();
 		assertThat(mineItems).hasSize(2);
-		JsonNode pinned = mineItems.stream().filter(item -> item.path("title").asText().endsWith("고정")).findFirst().orElseThrow();
-		JsonNode system = mineItems.stream().filter(item -> item.path("title").asText().endsWith("시스템")).findFirst().orElseThrow();
+		JsonNode pinned = mineItems.stream().filter(item -> item.path("title").asString().endsWith("고정")).findFirst().orElseThrow();
+		JsonNode system = mineItems.stream().filter(item -> item.path("title").asString().endsWith("시스템")).findFirst().orElseThrow();
 		assertThat(pinned.path("isPinned").asBoolean()).isTrue();
 		assertThat(pinned.path("isSystem").asBoolean()).isFalse();
-		assertThat(pinned.path("createdAt").asText()).isEqualTo("2026-10-01T09:00:00");
-		assertThat(system.path("id").asText()).isEqualTo(Long.toString(systemId));
+		assertThat(pinned.path("createdAt").asString()).isEqualTo("2026-10-01T09:00:00");
+		assertThat(system.path("id").asString()).isEqualTo(Long.toString(systemId));
 		assertThat(system.path("isSystem").asBoolean()).isTrue();
 		assertThat(system.path("isPinned").asBoolean()).isTrue();
 	}

@@ -80,7 +80,7 @@ class ProfileConfigTest {
 		assertThat(env.getProperty("spring.datasource.password")).isEqualTo("jandilog");
 		assertThat(env.getProperty("spring.data.redis.host")).isEqualTo("localhost");
 		assertThat(env.getProperty("spring.data.redis.ssl.enabled")).isEqualTo("false");
-		assertThat(env.getProperty("spring.data.mongodb.uri")).isEqualTo("mongodb://localhost:27017/jandilog");
+		assertThat(env.getProperty("spring.mongodb.uri")).isEqualTo("mongodb://localhost:27017/jandilog");
 		assertThat(env.getProperty("jandilog.auth.web-base-url")).isEqualTo("http://localhost:5173");
 		assertThat(env.getProperty("spring.security.oauth2.client.registration.github.redirect-uri"))
 				.isEqualTo("http://localhost:8080/login/oauth2/code/{registrationId}");
@@ -191,7 +191,7 @@ class ProfileConfigTest {
 			"spring.datasource.url, DB_NAME",
 			"spring.datasource.username, DB_USERNAME",
 			"spring.datasource.password, DB_PASSWORD",
-			"spring.data.mongodb.uri, MONGODB_URI",
+			"spring.mongodb.uri, MONGODB_URI",
 			"spring.data.redis.host, REDIS_HOST",
 			"spring.data.redis.port, REDIS_PORT",
 			"spring.data.redis.password, REDIS_PASSWORD",
@@ -213,7 +213,7 @@ class ProfileConfigTest {
 
 		assertThat(env.getProperty("spring.datasource.url")).isEqualTo("jdbc:postgresql://db.internal:5432/jandilog?sslmode=require");
 		assertThat(env.getProperty("spring.datasource.password")).isEqualTo("db-pass");
-		assertThat(env.getProperty("spring.data.mongodb.uri")).isEqualTo("mongodb+srv://atlas.example/jandilog");
+		assertThat(env.getProperty("spring.mongodb.uri")).isEqualTo("mongodb+srv://atlas.example/jandilog");
 		assertThat(env.getProperty("spring.data.redis.host")).isEqualTo("redis.example");
 		assertThat(env.getProperty("spring.data.redis.ssl.enabled")).isEqualTo("true");
 		assertThat(env.getProperty("jandilog.auth.web-base-url")).isEqualTo("https://jandi.example.com");

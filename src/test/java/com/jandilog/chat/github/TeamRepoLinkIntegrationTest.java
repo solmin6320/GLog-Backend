@@ -16,7 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
 import com.jandilog.testsupport.chat.ChatNotifyIntegrationTest;
@@ -54,21 +54,21 @@ class TeamRepoLinkIntegrationTest extends ChatNotifyIntegrationTest {
 
 		assertGraphQlOk(created);
 		JsonNode link = created.data().path("linkTeamRepo");
-		String linkId = link.path("id").asText();
-		assertThat(link.path("repoFullName").asText()).isEqualTo("Jandi-Org/GLog");
+		String linkId = link.path("id").asString();
+		assertThat(link.path("repoFullName").asString()).isEqualTo("Jandi-Org/GLog");
 		assertThat(link.path("channel").path("id").asLong()).isEqualTo(channelId);
-		assertThat(link.path("channel").path("name").asText()).isEqualTo("이슈");
-		assertThat(link.path("webhookUrl").asText()).isEqualTo("http://localhost:8080/webhooks/github/" + linkId);
-		assertThat(link.path("webhookSecret").asText()).matches("[0-9a-f]{64}");
-		assertThat(link.path("createdAt").asText()).isNotBlank();
+		assertThat(link.path("channel").path("name").asString()).isEqualTo("이슈");
+		assertThat(link.path("webhookUrl").asString()).isEqualTo("http://localhost:8080/webhooks/github/" + linkId);
+		assertThat(link.path("webhookSecret").asString()).matches("[0-9a-f]{64}");
+		assertThat(link.path("createdAt").asString()).isNotBlank();
 		assertThat(jdbc.queryForObject("select webhook_secret from team_repo_link where id = ?", String.class,
-				Long.parseLong(linkId))).isEqualTo(link.path("webhookSecret").asText());
+				Long.parseLong(linkId))).isEqualTo(link.path("webhookSecret").asString());
 
 		GraphQlResponse list = gql(leader, LIST, Map.of("teamId", team.id()));
 		assertGraphQlOk(list);
 		assertThat(list.data().path("teamRepoLinks")).hasSize(1);
-		assertThat(list.data().path("teamRepoLinks").path(0).path("webhookSecret").asText())
-				.isEqualTo(link.path("webhookSecret").asText());
+		assertThat(list.data().path("teamRepoLinks").path(0).path("webhookSecret").asString())
+				.isEqualTo(link.path("webhookSecret").asString());
 	}
 
 	@Test
@@ -78,9 +78,9 @@ class TeamRepoLinkIntegrationTest extends ChatNotifyIntegrationTest {
 		long channelId = channel(team.id(), "이슈");
 
 		String first = link(leader, team.id(), "a/one", channelId).data().path("linkTeamRepo").path("webhookSecret")
-				.asText();
+				.asString();
 		String second = link(leader, team.id(), "a/two", channelId).data().path("linkTeamRepo").path("webhookSecret")
-				.asText();
+				.asString();
 
 		assertThat(first).isNotEqualTo(second);
 	}
@@ -94,7 +94,7 @@ class TeamRepoLinkIntegrationTest extends ChatNotifyIntegrationTest {
 		long channelId = channel(team.id(), "이슈");
 		JsonNode created = link(leader, team.id(), "Owner/Repo", channelId).data().path("linkTeamRepo");
 		long linkId = created.path("id").asLong();
-		String oldSecret = created.path("webhookSecret").asText();
+		String oldSecret = created.path("webhookSecret").asString();
 		String body = issuesBody("opened", "Owner/Repo", 3, "x");
 		assertThat(webhook(linkId, "issues", oldSecret, newDeliveryId(), body).status()).isEqualTo(200);
 
@@ -102,15 +102,15 @@ class TeamRepoLinkIntegrationTest extends ChatNotifyIntegrationTest {
 
 		assertGraphQlOk(regenerated);
 		JsonNode link = regenerated.data().path("regenerateTeamRepoSecret");
-		String newSecret = link.path("webhookSecret").asText();
+		String newSecret = link.path("webhookSecret").asString();
 		assertThat(newSecret).matches("[0-9a-f]{64}").isNotEqualTo(oldSecret);
 		assertThat(link.path("id").asLong()).isEqualTo(linkId);
 		assertThat(link.path("channel").path("id").asLong()).isEqualTo(channelId);
-		assertThat(link.path("webhookUrl").asText()).endsWith("/webhooks/github/" + linkId);
+		assertThat(link.path("webhookUrl").asString()).endsWith("/webhooks/github/" + linkId);
 		assertThat(webhook(linkId, "issues", oldSecret, newDeliveryId(), body).status()).isEqualTo(401);
 		assertThat(webhook(linkId, "issues", newSecret, newDeliveryId(), body).status()).isEqualTo(200);
 		assertThat(gql(leader, LIST, Map.of("teamId", team.id())).data().path("teamRepoLinks").path(0)
-				.path("webhookSecret").asText()).isEqualTo(newSecret);
+				.path("webhookSecret").asString()).isEqualTo(newSecret);
 	}
 
 	@Test
@@ -145,7 +145,7 @@ class TeamRepoLinkIntegrationTest extends ChatNotifyIntegrationTest {
 			assertGraphQlOk(response);
 			JsonNode regeneratedLink = response.data().path("regenerateTeamRepoSecret");
 			assertThat(jdbc.queryForObject("select webhook_secret from team_repo_link where id = ?", String.class,
-					linkId)).isEqualTo(regeneratedLink.path("webhookSecret").asText());
+					linkId)).isEqualTo(regeneratedLink.path("webhookSecret").asString());
 			// 잠그지 않고 먼저 읽으면 옛 채널로 응답하고 저장도 옛 채널로 되돌렸다
 			assertThat(regeneratedLink.path("channel").path("id").asLong()).isEqualTo(otherChannel);
 			assertThat(jdbc.queryForObject("select channel_id from team_repo_link where id = ?", Long.class, linkId))
