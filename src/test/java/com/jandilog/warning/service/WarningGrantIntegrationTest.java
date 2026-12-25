@@ -180,7 +180,7 @@ class WarningGrantIntegrationTest extends WarningIntegrationTest {
 		long teamB = fixture.team(member);
 		saveJudgment(member, 0, JudgmentResult.hold(HoldReason.API_ERROR), teamA);
 
-		// 재실행 때 넘긴 소속은 쓰지 않는다: 소속은 주 종료 시각 기준 스냅샷 (Q-04)
+		// 재실행 때 넘긴 소속은 쓰지 않는다: 소속은 처음 저장한 스냅샷 (E-37)
 		Outcome outcome = saveJudgment(member, 0, fail(week(0)), teamB);
 
 		assertThat(outcome.type()).isEqualTo(Type.UPDATED);

@@ -121,7 +121,7 @@ class WeeklyActivityServiceTest {
 	// ----- 갱신 중 표시 (2026-12-22 사용자 결정) -----
 
 	@Test
-	void 본인_조회만_10분_기준으로_맡기고_갱신_중을_낸다() {
+	void 본인_조회만_본인_기준으로_맡기고_갱신_중을_낸다() {
 		GrassSnapshot snapshot = snapshot(Map.of());
 		cache(snapshot);
 		when(autoRefreshService.offerOwn(MEMBER_ID, Optional.of(snapshot))).thenReturn(true);

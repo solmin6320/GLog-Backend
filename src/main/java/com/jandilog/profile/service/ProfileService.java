@@ -40,7 +40,7 @@ import com.jandilog.team.query.TeamReadModel;
 import com.jandilog.warning.service.WarningRecalculationService;
 
 // 프로필 조회 (기능명세서 8장, PR-01). 본인 · 타인이 같은 모양이고 활성 회원만 볼 수 있다.
-// 잔디는 하루 한 번 갱신한 캐시를 그대로 보여준다 (기능명세서 5장). 본인 프로필에서 두 캐시가 모두 없을 때만
+// 잔디는 캐시를 그대로 보여주고 오래됐으면 뒤에서 갱신을 맡긴다 (본인 2분, 남의 것 1시간, 기능명세서 5장). 본인 프로필에서 두 캐시가 모두 없을 때만
 // 판정용 2주 캐시를 GitHub에서 한 번 채운다 (2026-12-05 PM 결정 D-a·D-b). 이 클래스는 트랜잭션을 걸지 않는다(D-e).
 // GitHub 가입일부터의 전체 이력 캐시를 먼저 쓰고, 없으면 판정용 2주 캐시를 쓴다 (2026-10-31 사용자 지시)
 @Service

@@ -32,9 +32,9 @@ import com.jandilog.judgment.dto.GrassSnapshot;
 
 // 잔디 조회의 단일 창구. 홈·프로필·주간 활동·팀 현황판·판정이 모두 이 캐시를 본다.
 // Redis grass:{memberId}:{yyyy-MM-dd}(조회한 날 KST), JSON, TTL 26시간 (DB명세서 2장).
-// GitHub는 회원당 하루 1회만 부른다(기능명세서 5장). 새벽 6시 일괄 갱신·기동 보충이 채우고, 판정이 못 찾으면 그때 한 번 더 부른다.
+// 새벽 6시 일괄 갱신·기동 보충·자동 갱신·[새로고침]이 채우고(기능명세서 5장), 판정은 오늘 캐시가 없을 때만 GitHub를 부른다.
 // 화면은 findLatest·findLatestAll만 쓰고, 본인 화면만 캐시가 없을 때 fillForView로 한 번 채운다(2026-12-05 PM 결정 D-a·D-b).
-// getOrFetch·refresh는 일괄 갱신·판정·관리자 재시도용이다
+// getOrFetch는 기동 보충·판정·보류 재시도용, refresh는 일괄 갱신·자동 갱신·[새로고침]용이다
 @Service
 public class GrassCacheService {
 
@@ -256,7 +256,7 @@ public class GrassCacheService {
 		}
 	}
 
-	// 캐시를 무시하고 다시 불러 덮어쓴다. 판정 보류 재시도·새벽 일괄 갱신이 쓴다
+	// 캐시를 무시하고 다시 불러 덮어쓴다. 새벽 일괄 갱신·자동 갱신·[새로고침]이 쓴다
 	public GrassSnapshot refresh(long memberId, Long githubId, String githubLogin) {
 		LocalDate today = today();
 		ReentrantLock lock = lockFor(memberId);

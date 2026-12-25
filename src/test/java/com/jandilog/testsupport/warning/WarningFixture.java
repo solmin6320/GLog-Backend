@@ -143,7 +143,7 @@ public class WarningFixture {
 				memberId, fulfilledAt, adminId, reachedWeek);
 	}
 
-	// ---- 정정·복구 흉내 (서비스가 아직 없어 DB를 직접 고친다) ----
+	// ---- 정정·복구 흉내 (서비스를 거치지 않고 DB를 직접 고친다) ----
 
 	public void setStatus(long memberId, int weekIndex, JudgmentStatus status) {
 		jdbc.update("update weekly_judgment set status = ? where member_id = ? and week_start = ?", status.name(),

@@ -122,7 +122,7 @@ public class JudgmentSourceRepository {
 		return suspended;
 	}
 
-	// 판정·잔디 갱신 대상인 승인된 회원
+	// 판정·잔디 갱신 대상인 활성 회원
 	public List<MemberRef> findActiveMembers() {
 		List<?> rows = em
 				.createNativeQuery("select id, github_login, github_id from member where status = 'ACTIVE' order by id")

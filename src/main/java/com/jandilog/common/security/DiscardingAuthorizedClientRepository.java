@@ -8,7 +8,7 @@ import org.springframework.stereotype.Component;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-// 로그인 때 받은 GitHub 사용자 토큰을 저장하지 않는다 (기능명세서 5장 310행). 저장·조회·삭제 모두 빈 동작
+// 로그인 때 받은 GitHub 사용자 토큰을 저장하지 않는다 (기능명세서 5장). 저장·조회·삭제 모두 빈 동작
 @Component
 public class DiscardingAuthorizedClientRepository implements OAuth2AuthorizedClientRepository {
 

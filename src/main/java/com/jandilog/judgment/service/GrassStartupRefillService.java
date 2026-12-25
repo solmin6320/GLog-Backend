@@ -12,7 +12,7 @@ import com.jandilog.judgment.repository.JudgmentSourceRepository;
 import com.jandilog.judgment.repository.JudgmentSourceRepository.MemberRef;
 
 // 기동 보충: 오늘 잔디 캐시가 없는 활성 회원만 판정용 2주 캐시와 프로필 전체 이력 캐시를 채운다.
-// 새벽 6시 갱신처럼 회원별 실패는 로그만 남기고 나머지는 계속한다. 캐시가 있으면 부르지 않아 하루 1회를 지킨다(기능명세서 5장).
+// 새벽 6시 갱신처럼 회원별 실패는 로그만 남기고 나머지는 계속한다. 캐시가 있으면 부르지 않는다.
 // Redis를 읽지 못한 회원은 건너뛴다(저장도 못 해 GitHub만 부르게 된다)
 @Service
 public class GrassStartupRefillService {

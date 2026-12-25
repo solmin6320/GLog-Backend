@@ -54,7 +54,7 @@ public class WeeklyJudgmentBatchService {
 		return JudgmentWeek.thisMonday(clock).minusWeeks(1);
 	}
 
-	// 모든 승인 회원의 잔디를 GitHub에서 다시 불러 오늘 캐시를 덮어쓴다 (회원당 하루 1회)
+	// 모든 활성 회원의 잔디를 GitHub에서 다시 불러 오늘 캐시를 덮어쓴다 (새벽 일괄 갱신)
 	// 조회 실패는 판정 때 그 회원만 보류된다. 여기서는 세고 넘어간다
 	public GrassRefreshSummary refreshGrass() {
 		GrassBatchRefresh.Result result = GrassBatchRefresh.run(sourceRepository.findActiveMembers(),
@@ -67,12 +67,12 @@ public class WeeklyJudgmentBatchService {
 		return judgeWeek(lastWeekStart());
 	}
 
-	// 승인 회원 전원의 weekStart 주를 판정한다. 확정된 회원은 건너뛰고 보류 회원은 다시 돈다 (E-35)
+	// 활성 회원 전원의 weekStart 주를 판정한다. 확정된 회원은 건너뛰고 보류 회원은 다시 돈다 (E-35)
 	public JudgmentSummary judgeWeek(LocalDate weekStart) {
 		return judgeMembers(sourceRepository.findActiveMembers(), weekStart);
 	}
 
-	// 승인 회원 중 weekStart 주의 판정 행이 없는 회원만 판정한다. 행이 있는 확정·보류 회원은 건드리지 않는다 (E-34, E-35)
+	// 활성 회원 중 weekStart 주의 판정 행이 없는 회원만 판정한다. 행이 있는 확정·보류 회원은 건드리지 않는다 (E-34, E-35)
 	public JudgmentSummary judgeMissingMembers(LocalDate weekStart) {
 		List<MemberRef> missing = sourceRepository.findActiveMembers().stream()
 				.filter(member -> judgmentRepository.findByMemberIdAndWeekStart(member.id(), weekStart).isEmpty())

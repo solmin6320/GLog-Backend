@@ -24,8 +24,9 @@ import com.jandilog.judgment.dto.GrassDay;
 import com.jandilog.judgment.dto.GrassSnapshot;
 
 // 프로필 잔디 전체 이력 캐시 (2026-10-31 사용자 지시). Redis grasshistory:{memberId}, 값은 판정 캐시와 같은 JSON, TTL 26시간.
-// 판정·이번 주 화면은 기존 grass: 캐시(지난 주 월요일~오늘)를 그대로 쓰고 이 캐시는 프로필만 읽는다.
-// 화면은 find만 쓰고 GitHub를 부르지 않는다. refresh는 새벽 일괄 갱신(GrassHistoryScheduler)과 기동 보충, 로그인 때 채우기가 쓴다
+// 판정·이번 주 화면은 기존 grass: 캐시(지난 주 월요일~오늘)를 그대로 쓰고 이 캐시는 프로필·활동 내역 그래프·주간 활동의 지난 주가 읽는다.
+// 화면은 캐시만 읽고 GitHub를 부르지 않는다. refresh는 새벽 일괄 갱신(GrassHistoryScheduler)·기동 보충·로그인 때 채우기·[새로고침]이 쓰고,
+// 최근 구간 날짜는 자동 갱신과 [새로고침]이 mergeRecent로 바꾼다
 @Service
 public class GrassHistoryCacheService {
 

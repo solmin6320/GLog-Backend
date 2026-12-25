@@ -71,6 +71,9 @@ class ErrorCodeTest {
 		assertThat(ErrorCode.INVALID_INPUT.graphQlType()).isEqualTo(ErrorType.BAD_REQUEST);
 		assertCode(ErrorCode.QUERY_TOO_COMPLEX, 400, ErrorType.BAD_REQUEST,
 				"요청이 너무 복잡해요. 조건을 줄여서 다시 시도해 주세요.");
+		assertCode(ErrorCode.JUDGMENT_NOT_CORRECTABLE, 400, ErrorType.BAD_REQUEST, "이 판정은 지금 정정할 수 없어요.");
+		assertCode(ErrorCode.JUDGMENT_CHANGED, 409, ErrorType.BAD_REQUEST,
+				"다른 변경이 먼저 반영됐어요. 바뀐 결과를 다시 확인해 주세요.");
 	}
 
 	@Test

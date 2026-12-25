@@ -72,7 +72,7 @@ public class JudgmentGapService {
 	}
 
 	// 조회 한도 밖의 빠진 주를 오래된 순으로 최대 MAX_EXPIRED_WEEKS주 기록한 주(오래된 순). 대상 회원이 없던 주는 넣지도 세지도 않는다.
-	// 대상은 그 주에 하루라도 팀에 속했던 승인 회원(Q-04)이고, 제외·면제 사유가 있으면 그 사유로, 없으면 LOOKUP_EXPIRED로 저장한다
+	// 대상은 그 주에 하루라도 팀에 속했던 회원(Q-04)이고, 제외·면제 사유가 있으면 그 사유로, 없으면 LOOKUP_EXPIRED로 저장한다
 	public List<LocalDate> recordExpiredGaps() {
 		Optional<LocalDate> earliest = judgmentRepository.findEarliestWeekStart();
 		Optional<LocalDate> latest = historyRepository.findLatestWeekStart();
