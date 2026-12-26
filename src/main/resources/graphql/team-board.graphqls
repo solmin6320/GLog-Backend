@@ -4,7 +4,8 @@
 
 extend type Query {
     """
-    팀 현황판 (TM-05). 그 팀의 현재 팀원·팀장과 시스템 관리자만 볼 수 있다 (그 밖의 비소속 FORBIDDEN, 없거나 삭제된 팀은 관리자도 NOT_FOUND).
+    팀 현황판 (TM-05). 공개 팀은 회원 누구나, 비공개 팀은 현재 팀원·팀장과 시스템 관리자만 볼 수 있다
+    (비공개 팀의 비소속은 FORBIDDEN, 없거나 삭제된 팀은 관리자도 NOT_FOUND).
     인증일·잔디는 캐시를 갱신한 시점 값(grassFetchedAt이 기준 시각)이고, 기록글 수·경고 수는 조회할 때 읽는다.
     캐시가 1시간보다 오래된 팀원은 뒤에서 다시 불러오고, 이번 응답은 지금 캐시로 답한다.
     잔디를 못 불러온 팀원은 인증일이 null이고 나머지 값은 그대로 내려온다
@@ -30,7 +31,7 @@ enum TeamBoardStatus {
 }
 
 type TeamBoard {
-    "팀 이름. 비공개 팀도 실제 이름 (볼 수 있는 사람이 팀원·팀장·시스템 관리자뿐이다)"
+    "팀 이름. 비공개 팀도 실제 이름 (비공개 팀은 팀원·팀장·시스템 관리자만 볼 수 있다)"
     teamName: String!
     "팀 소개. 없으면 null"
     teamDescription: String
@@ -56,7 +57,7 @@ type TeamBoardMember {
     githubLogin: String!
     "프로필 사진 주소. 없으면 null"
     profileImageUrl: String
-    "내 행인가"
+    "내 행인가. 팀원이 아닌 사람이 보면 모두 false"
     isMe: Boolean!
     "월~일 7행"
     days: [TeamBoardDay!]!

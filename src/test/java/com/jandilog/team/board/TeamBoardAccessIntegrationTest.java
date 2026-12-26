@@ -66,6 +66,17 @@ class TeamBoardAccessIntegrationTest extends TeamBoardTestBase {
 	// ----- 비소속·관리자 -----
 
 	@Test
+	void 비소속_회원도_공개_팀의_현황판은_팀원과_똑같이_보고_내_행만_없다() {
+		JsonNode byOutsider = board(outsider, publicTeam.id());
+		JsonNode byMate = board(mate, publicTeam.id());
+
+		assertThat(memberIdsOf(byOutsider)).containsExactly(leader, mate);
+		byOutsider.path("members").forEach(row -> assertThat(row.path("isMe").asBoolean()).isFalse());
+		assertThat(titlesOf(byOutsider)).containsExactly(postTitle);
+		assertThat(rowOf(byOutsider, leader)).isEqualTo(rowOf(byMate, leader));
+	}
+
+	@Test
 	void 현황판의_팀원_행에_프로필_사진_주소가_있고_없으면_null이다() {
 		jdbc.update("update member set profile_image_url = ? where id = ?", "https://avatars.githubusercontent.com/u/1",
 				leader);
@@ -78,14 +89,11 @@ class TeamBoardAccessIntegrationTest extends TeamBoardTestBase {
 		assertThat(rowOf(board, mate).path("profileImageUrl").isNull()).isTrue();
 	}
 
-	@ParameterizedTest
-	@ValueSource(booleans = {true, false})
-	void 비소속_회원은_공개_팀이든_비공개_팀이든_현황판을_볼_수_없고_팀_내용이_새지_않는다(boolean isPublic) {
-		TeamRef team = isPublic ? publicTeam : createTeam(leader, false);
-		if (!isPublic) {
-			join(mate, team);
-			postAt("2026-12-09T12:09:15", mate, PostType.DEVLOG, postTitle + "-비공개", true, team.id());
-		}
+	@Test
+	void 비소속_회원은_비공개_팀의_현황판을_볼_수_없고_팀_내용이_새지_않는다() {
+		TeamRef team = createTeam(leader, false);
+		join(mate, team);
+		postAt("2026-12-09T12:09:15", mate, PostType.DEVLOG, postTitle + "-비공개", true, team.id());
 
 		GraphQlResponse response = boardResponse(outsider, team.id());
 
@@ -121,12 +129,12 @@ class TeamBoardAccessIntegrationTest extends TeamBoardTestBase {
 	}
 
 	@Test
-	void 팀장이어도_다른_팀의_현황판은_볼_수_없다() {
+	void 팀장이어도_다른_비공개_팀의_현황판은_볼_수_없다() {
 		long otherLeader = member();
 		TeamRef other = createTeam(otherLeader, false);
 		settleFirstWeek(otherLeader);
 
-		assertDenied(boardResponse(otherLeader, publicTeam.id()), ErrorCode.FORBIDDEN);
+		assertThat(memberIdsOf(board(otherLeader, publicTeam.id()))).containsExactly(leader, mate);
 		assertDenied(boardResponse(leader, other.id()), ErrorCode.FORBIDDEN);
 		assertDenied(boardResponse(outsider, other.id()), ErrorCode.FORBIDDEN);
 	}
@@ -143,9 +151,9 @@ class TeamBoardAccessIntegrationTest extends TeamBoardTestBase {
 	}
 
 	@Test
-	void 한_팀의_팀원이어도_소속이_아닌_다른_팀의_현황판은_막힌다() {
+	void 한_팀의_팀원이어도_소속이_아닌_다른_비공개_팀의_현황판은_막힌다() {
 		long otherLeader = member();
-		TeamRef other = createTeam(otherLeader, true);
+		TeamRef other = createTeam(otherLeader, false);
 		settleFirstWeek(otherLeader);
 
 		assertThat(memberIdsOf(board(mate, publicTeam.id()))).contains(mate);
@@ -164,20 +172,25 @@ class TeamBoardAccessIntegrationTest extends TeamBoardTestBase {
 	}
 
 	@Test
-	void 팀장이_공개_설정을_바꿔도_비소속은_계속_막히고_팀원은_계속_본다() {
+	void 팀장이_공개_설정을_바꾸면_비소속은_바로_막히거나_열리고_팀원은_계속_본다() {
 		teamService.update(leader, publicTeam.id(), UpdateTeamInput.visibility(false));
 		assertDenied(boardResponse(outsider, publicTeam.id()), ErrorCode.FORBIDDEN);
 		assertThat(memberIdsOf(board(mate, publicTeam.id()))).containsExactly(leader, mate);
 
 		teamService.update(leader, publicTeam.id(), UpdateTeamInput.visibility(true));
-		assertDenied(boardResponse(outsider, publicTeam.id()), ErrorCode.FORBIDDEN);
+		assertThat(memberIdsOf(board(outsider, publicTeam.id()))).containsExactly(leader, mate);
 		assertThat(memberIdsOf(board(mate, publicTeam.id()))).containsExactly(leader, mate);
 	}
 
-	// ----- 추방·탈퇴 -----
+	// ----- 추방·탈퇴 (비공개 팀) -----
+
+	private void makePrivate() {
+		teamService.update(leader, publicTeam.id(), UpdateTeamInput.visibility(false));
+	}
 
 	@Test
 	void 추방된_회원은_바로_막히고_남은_팀원의_현황판에서도_빠진다() {
+		makePrivate();
 		leaveService.kick(leader, publicTeam.id(), mate);
 
 		assertDenied(boardResponse(mate, publicTeam.id()), ErrorCode.FORBIDDEN);
@@ -190,6 +203,7 @@ class TeamBoardAccessIntegrationTest extends TeamBoardTestBase {
 
 	@Test
 	void 자진_탈퇴한_회원은_막히고_초대코드로_다시_참가하면_다시_본다() {
+		makePrivate();
 		leaveService.leave(mate, publicTeam.id());
 
 		assertDenied(boardResponse(mate, publicTeam.id()), ErrorCode.FORBIDDEN);
@@ -203,6 +217,7 @@ class TeamBoardAccessIntegrationTest extends TeamBoardTestBase {
 
 	@Test
 	void 추방된_회원은_초대코드로는_돌아오지_못하고_아이디_초대로_돌아오면_다시_본다() {
+		makePrivate();
 		leaveService.kick(leader, publicTeam.id(), mate);
 
 		assertThatThrownBy(() -> join(mate, publicTeam)).isInstanceOf(ApiException.class)
