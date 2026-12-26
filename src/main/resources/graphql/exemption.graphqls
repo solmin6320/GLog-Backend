@@ -32,6 +32,12 @@ extend type Query {
 
 extend type Mutation {
     """
+    내가 보낸 개인 면제 요청을 취소한다 (TM-08). 대기 중이거나, 승인됐지만 그 주 판정이 아직 확정되지 않았을 때만.
+    남의 요청은 FORBIDDEN, 없거나 이미 취소한 요청은 NOT_FOUND, 거절됐거나 판정이 확정된 뒤면 ALREADY_HANDLED.
+    취소한 요청은 목록에서 사라지고 그 주는 다시 판정을 받는다. 같은 주를 새로 요청할 수 있다
+    """
+    cancelPersonalExemption(id: ID!): Boolean!
+    """
     개인 면제를 요청한다 (그 팀의 팀장만, TM-08). memberId는 그 팀의 팀원이거나 팀장 본인.
     같은 회원·주간에 대기·승인 건이 있으면 EXEMPTION_REQUEST_DUPLICATE, 팀장이 아니면 FORBIDDEN.
     사유는 1~200자, weekStart는 월요일 yyyy-MM-dd
@@ -102,6 +108,8 @@ type PersonalExemption {
     createdAt: String!
     "그 주가 이미 전체 면제 기간이다 (E-44). 두 면제는 독립으로 보존되고 따로 승인하지 않아도 판정에서 빠진다"
     overlapsExemptionPeriod: Boolean!
+    "요청한 팀장이 지금 취소할 수 있는 상태인가 (대기 중이거나, 승인됐지만 그 주 판정이 아직 확정되지 않음)"
+    canCancel: Boolean!
 }
 
 type PersonalExemptionPage {

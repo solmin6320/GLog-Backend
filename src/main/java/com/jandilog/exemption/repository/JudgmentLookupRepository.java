@@ -19,6 +19,11 @@ public interface JudgmentLookupRepository extends Repository<WeeklyJudgment, Lon
 	@Query("select j.memberId from WeeklyJudgment j where j.id = :id")
 	Optional<Long> findMemberIdById(@Param("id") long id);
 
+	// 회원들의 확정된 판정(보류 제외). 개인 면제를 아직 취소할 수 있는지 볼 때 쓴다
+	@Query("select j from WeeklyJudgment j where j.memberId in :memberIds and j.weekStart in :weeks and j.status <> com.jandilog.judgment.domain.JudgmentStatus.HOLD")
+	List<WeeklyJudgment> findConfirmed(@Param("memberIds") Collection<Long> memberIds,
+			@Param("weeks") Collection<LocalDate> weeks);
+
 	// 그 주에 지정한 상태인 판정의 회원 id, 오름차순(여러 회원을 잠글 때 순서를 고정해 교착을 피한다)
 	@Query("select j.memberId from WeeklyJudgment j where j.weekStart = :weekStart and j.status in :statuses order by j.memberId")
 	List<Long> findMemberIdsByWeekAndStatusIn(@Param("weekStart") LocalDate weekStart,

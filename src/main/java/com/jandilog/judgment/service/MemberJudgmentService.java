@@ -118,6 +118,9 @@ public class MemberJudgmentService {
 	// 회원 락을 잡은 뒤 면제를 다시 읽는다. 잔디 조회 사이에 승인·등록된 면제는 소급 면제가 닿지 못하므로(판정 행이 아직 없다)
 	// 여기서 면제 결과로 바꿔 저장한다 (기능명세서 5장 "면제 주간은 판정하지 않는다", 7장). 조회 한도 면제보다 등록된 면제가 앞선다
 	private JudgmentResult recheckExemption(long memberId, JudgmentInput input, JudgmentResult result) {
+		if (result.skipReason() == SkipReason.PERSONAL_EXEMPTION) {
+			return recheckCancelledExemption(memberId, input, result);
+		}
 		if (result.skipReason() != null && result.skipReason() != SkipReason.LOOKUP_EXPIRED) {
 			return result;
 		}
@@ -126,6 +129,17 @@ public class MemberJudgmentService {
 				sourceRepository.hasApprovedPersonalExemption(memberId, input.weekStart()), input.grass(),
 				input.recordPostCounts(), input.suspendedInWeek());
 		return JudgmentCalculator.skipReason(latest) == null ? result : calculator.judge(latest);
+	}
+
+	// 면제로 계산한 사이 팀장이 개인 면제를 취소했으면 면제로 확정하지 않는다.
+	// 잔디를 조회하지 않은 상태라 보류로 저장하고, 재시도가 잔디를 읽어 다시 판정한다
+	private JudgmentResult recheckCancelledExemption(long memberId, JudgmentInput input, JudgmentResult result) {
+		if (sourceRepository.hasApprovedPersonalExemption(memberId, input.weekStart())) {
+			return result;
+		}
+		return calculator.judge(new JudgmentInput(input.weekStart(), input.teamIdsInWeek(), input.firstTeamJoinedAt(),
+				sourceRepository.isExemptionPeriod(input.weekStart()), false, GrassLookup.failed(HoldReason.API_ERROR),
+				input.recordPostCounts(), input.suspendedInWeek()));
 	}
 
 	// 잔디 확보: 오늘 캐시를 쓰고 없으면 GitHub를 한 번 부른다. 실패는 그 회원만 보류 사유로 바꾼다 (Q-09)
