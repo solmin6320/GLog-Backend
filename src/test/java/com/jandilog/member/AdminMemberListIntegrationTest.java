@@ -23,7 +23,7 @@ class AdminMemberListIntegrationTest extends AuthIntegrationTest {
 
 	private static final String LIST = """
 			query($q: String, $s: MemberStatus, $after: String) { adminMembers(query: $q, status: $s, after: $after) {
-			  items { id githubLogin nickname status role createdAt suspendedAt suspendReason } nextCursor } }""";
+			  items { id githubLogin nickname profileImageUrl status role createdAt suspendedAt suspendReason } nextCursor } }""";
 	private static final String SUSPEND = "mutation($id: ID!, $r: String!) { suspendMember(memberId: $id, reason: $r) { id } }";
 
 	private long admin;
@@ -85,6 +85,20 @@ class AdminMemberListIntegrationTest extends AuthIntegrationTest {
 		assertThat(first.path("role").asString()).isEqualTo("MEMBER");
 		assertThat(first.path("createdAt").asString()).isEqualTo("2030-09-01T09:00:00");
 		assertThat(first.path("suspendedAt").isNull()).isTrue();
+	}
+
+	@Test
+	void 프로필_사진_주소를_함께_주고_없으면_null이다() {
+		long withPhoto = memberAt("photo", LocalDateTime.of(2030, 2, 1, 9, 0));
+		long withoutPhoto = memberAt("none", LocalDateTime.of(2030, 1, 1, 9, 0));
+		String url = "https://avatars.githubusercontent.com/u/1";
+		jdbc.update("update member set profile_image_url = ? where id = ?", url, withPhoto);
+		jdbc.update("update member set profile_image_url = null where id = ?", withoutPhoto);
+
+		JsonNode items = page(mark(), null, null).path("items");
+
+		assertThat(items.get(0).path("profileImageUrl").asString()).isEqualTo(url);
+		assertThat(items.get(1).path("profileImageUrl").isNull()).isTrue();
 	}
 
 	@Test
