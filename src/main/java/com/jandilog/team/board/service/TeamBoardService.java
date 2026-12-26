@@ -70,11 +70,11 @@ public class TeamBoardService {
 		this.clock = clock;
 	}
 
-	// 그 팀의 현재 팀원·팀장과 시스템 관리자만 (그 밖은 E-09), 없거나 삭제된 팀은 E-53
+	// 공개 팀은 회원 누구나, 비공개 팀은 현재 팀원·팀장과 시스템 관리자만 (그 밖은 E-09). 없거나 삭제된 팀은 E-53
 	@Transactional(readOnly = true)
 	public TeamBoardResponse teamBoard(long viewerId, long teamId) {
 		Team team = access.requireAlive(teamId);
-		if (access.requireMemberOrAdmin(teamId, viewerId)) {
+		if (access.requireBoardViewer(team, viewerId)) {
 			access.logAdminUse("팀 현황판 조회", viewerId, teamId, null);
 		}
 		LocalDate weekStart = currentWeekStart();
