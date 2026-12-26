@@ -22,8 +22,8 @@ import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.common.time.TimeZones;
 
-// 회원별 쓰기 빈도 제한. Redis 고정 창 1분 (2026-12-12 사용자 결정, 2026-12-09 결정 4의 '앱 회원별 제한 없음'을 쓰기에 한해 바꿈).
-// 창은 그 종류의 첫 쓰기 때 시작한다. 상한을 넘으면 RATE_LIMITED + retryAfterSeconds.
+// 회원별 쓰기·글 검색 빈도 제한. Redis 고정 창 1분 (2026-12-12 사용자 결정, 2026-12-09 결정 4의 '앱 회원별 제한 없음'을 쓰기에 한해 바꿈, 글 검색은 2026-12-26).
+// 창은 그 종류의 첫 요청 때 시작한다. 상한을 넘으면 RATE_LIMITED + retryAfterSeconds.
 // 채팅·글·댓글 쓰기와 아이디 초대는 하루(KST) 상한도 둘 다 통과해야 한다(2026-12-13 P-01). 1분 창에 막힌 요청은 하루 횟수에 넣지 않고,
 // 하루 창에 막힌 요청은 1분 횟수에 든다. GitHub 웹훅은 레포 연결 하나당 1분 상한(P-02).
 // Redis를 못 읽으면 막지 않고 통과시킨다(2차 방어, fail-open)
@@ -130,7 +130,7 @@ public class WriteRateLimiter {
 		if (now.isBefore(last.plusSeconds(FAILURE_LOG_INTERVAL_SECONDS)) || !lastFailureLog.compareAndSet(last, now)) {
 			return;
 		}
-		log.warn("쓰기 빈도 제한을 Redis에서 읽지 못해 통과시켰어요 kind={} type={}", label,
+		log.warn("회원별 빈도 제한을 Redis에서 읽지 못해 통과시켰어요 kind={} type={}", label,
 				e == null ? "empty-result" : e.getClass().getSimpleName());
 	}
 
