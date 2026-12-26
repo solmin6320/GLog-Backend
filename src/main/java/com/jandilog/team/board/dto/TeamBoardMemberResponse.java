@@ -9,6 +9,7 @@ public record TeamBoardMemberResponse(
 		Long memberId,
 		String nickname,
 		String githubLogin,
+		String profileImageUrl,
 		boolean isMe,
 		List<TeamBoardDayResponse> days,
 		Integer verifiedDays,

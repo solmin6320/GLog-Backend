@@ -55,6 +55,14 @@ public class Team {
 		return team;
 	}
 
+	public void rename(String name) {
+		this.name = name;
+	}
+
+	public void changeDescription(String description) {
+		this.description = description;
+	}
+
 	public void changeVisibility(boolean publicTeam) {
 		this.publicTeam = publicTeam;
 	}

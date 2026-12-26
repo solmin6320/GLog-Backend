@@ -54,7 +54,7 @@ abstract class TeamBoardTestBase extends AuthIntegrationTest {
 			  teamBoard(teamId: $id) {
 			    weekStart weekEnd grassFetchedAt grassNotLoaded
 			    members {
-			      memberId nickname githubLogin isMe verifiedDays recordCount warningCount status
+			      memberId nickname githubLogin profileImageUrl isMe verifiedDays recordCount warningCount status
 			      days { date hasGrass hasRecord verified }
 			    }
 			    recentPosts { id type title createdAt isRecord author { id nickname } }

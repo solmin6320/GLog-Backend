@@ -65,6 +65,19 @@ class TeamBoardAccessIntegrationTest extends TeamBoardTestBase {
 
 	// ----- 비소속·관리자 -----
 
+	@Test
+	void 현황판의_팀원_행에_프로필_사진_주소가_있고_없으면_null이다() {
+		jdbc.update("update member set profile_image_url = ? where id = ?", "https://avatars.githubusercontent.com/u/1",
+				leader);
+		jdbc.update("update member set profile_image_url = null where id = ?", mate);
+
+		JsonNode board = board(mate, publicTeam.id());
+
+		assertThat(rowOf(board, leader).path("profileImageUrl").asString())
+				.isEqualTo("https://avatars.githubusercontent.com/u/1");
+		assertThat(rowOf(board, mate).path("profileImageUrl").isNull()).isTrue();
+	}
+
 	@ParameterizedTest
 	@ValueSource(booleans = {true, false})
 	void 비소속_회원은_공개_팀이든_비공개_팀이든_현황판을_볼_수_없고_팀_내용이_새지_않는다(boolean isPublic) {
@@ -152,11 +165,11 @@ class TeamBoardAccessIntegrationTest extends TeamBoardTestBase {
 
 	@Test
 	void 팀장이_공개_설정을_바꿔도_비소속은_계속_막히고_팀원은_계속_본다() {
-		teamService.update(leader, publicTeam.id(), new UpdateTeamInput(false));
+		teamService.update(leader, publicTeam.id(), UpdateTeamInput.visibility(false));
 		assertDenied(boardResponse(outsider, publicTeam.id()), ErrorCode.FORBIDDEN);
 		assertThat(memberIdsOf(board(mate, publicTeam.id()))).containsExactly(leader, mate);
 
-		teamService.update(leader, publicTeam.id(), new UpdateTeamInput(true));
+		teamService.update(leader, publicTeam.id(), UpdateTeamInput.visibility(true));
 		assertDenied(boardResponse(outsider, publicTeam.id()), ErrorCode.FORBIDDEN);
 		assertThat(memberIdsOf(board(mate, publicTeam.id()))).containsExactly(leader, mate);
 	}

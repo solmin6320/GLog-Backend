@@ -113,7 +113,7 @@ public class AdminPostQueryService {
 
 	private static MemberBrief author(Map<Long, Member> members, long authorId) {
 		Member member = members.get(authorId);
-		return member != null ? MemberBrief.from(member) : new MemberBrief(authorId, "", "");
+		return member != null ? MemberBrief.from(member) : new MemberBrief(authorId, "", "", null);
 	}
 
 	private static String excerpt(String content) {

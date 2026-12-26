@@ -28,7 +28,7 @@ class TeamVisibilityIntegrationTest extends TeamIntegrationTest {
 		long leader = member();
 		CreatedTeam team = newTeam(leader, "원래 이름", "원래 소개", true);
 
-		TeamResponse hidden = teamService.update(leader, team.id(), new UpdateTeamInput(false));
+		TeamResponse hidden = teamService.update(leader, team.id(), UpdateTeamInput.visibility(false));
 		assertThat(hidden.isPublic()).isFalse();
 		assertThat(hidden.name()).isEqualTo("원래 이름");
 		assertThat(hidden.description()).isEqualTo("원래 소개");
@@ -38,7 +38,7 @@ class TeamVisibilityIntegrationTest extends TeamIntegrationTest {
 		assertThat(row.get("description")).isEqualTo("원래 소개");
 		assertThat(row.get("is_public")).isIn(false, 0);
 
-		TeamResponse shown = teamService.update(leader, team.id(), new UpdateTeamInput(true));
+		TeamResponse shown = teamService.update(leader, team.id(), UpdateTeamInput.visibility(true));
 		assertThat(shown.isPublic()).isTrue();
 		assertThat(teamRow(team.id()).get("is_public")).isIn(true, 1);
 	}
@@ -48,7 +48,7 @@ class TeamVisibilityIntegrationTest extends TeamIntegrationTest {
 		long leader = member();
 		CreatedTeam team = newTeam(leader, "그대로", "소개", false);
 
-		TeamResponse response = teamService.update(leader, team.id(), new UpdateTeamInput(false));
+		TeamResponse response = teamService.update(leader, team.id(), UpdateTeamInput.visibility(false));
 
 		assertThat(response.isPublic()).isFalse();
 		assertThat(teamRow(team.id()).get("is_public")).isIn(false, 0);
@@ -60,7 +60,7 @@ class TeamVisibilityIntegrationTest extends TeamIntegrationTest {
 		CreatedTeam team = newTeam(leader);
 		long teammate = joinedMember(team);
 
-		teamService.update(leader, team.id(), new UpdateTeamInput(false));
+		teamService.update(leader, team.id(), UpdateTeamInput.visibility(false));
 
 		Map<String, Object> row = teamRow(team.id());
 		assertThat(row.get("invite_code")).isEqualTo(team.inviteCode());
@@ -80,28 +80,6 @@ class TeamVisibilityIntegrationTest extends TeamIntegrationTest {
 		assertThat(onlyPrivate.data().path("updateTeam").path("isPublic").asBoolean()).isFalse();
 		assertThat(onlyPrivate.data().path("updateTeam").path("name").asString()).isEqualTo("원래 이름");
 		assertThat(onlyPrivate.data().path("updateTeam").path("description").asString()).isEqualTo("원래 소개");
-	}
-
-	@Test
-	void updateTeam_입력에는_이름_소개가_없고_공개_설정이_빠지면_거부한다() {
-		long leader = member();
-		CreatedTeam team = newTeam(leader, "원래 이름", "원래 소개", true);
-		String id = Long.toString(team.id());
-
-		GraphQlResponse withName = gql(leader, TeamGql.UPDATE,
-				Map.of("id", id, "input", Map.of("isPublic", false, "name", "바뀌면 안 되는 이름")));
-		GraphQlResponse withDescription = gql(leader, TeamGql.UPDATE,
-				Map.of("id", id, "input", Map.of("isPublic", false, "description", "바뀌면 안 되는 소개")));
-		GraphQlResponse withoutVisibility = gql(leader, TeamGql.UPDATE, Map.of("id", id, "input", Map.of()));
-
-		for (GraphQlResponse response : List.of(withName, withDescription, withoutVisibility)) {
-			assertThat(response.hasErrors()).as(response.rawBody()).isTrue();
-			assertThat(response.dataIsNull()).isTrue();
-		}
-		Map<String, Object> row = teamRow(team.id());
-		assertThat(row.get("name")).isEqualTo("원래 이름");
-		assertThat(row.get("description")).isEqualTo("원래 소개");
-		assertThat(row.get("is_public")).isIn(true, 1);
 	}
 
 	// ----- 소속 팀원에게는 항상 실제 이름 -----
@@ -144,10 +122,10 @@ class TeamVisibilityIntegrationTest extends TeamIntegrationTest {
 		CreatedTeam team = newTeam(leader, "토글 팀", null, true);
 		assertThat(nameService.visibleNames(List.of(team.id()))).containsEntry(team.id(), "토글 팀");
 
-		teamService.update(leader, team.id(), new UpdateTeamInput(false));
+		teamService.update(leader, team.id(), UpdateTeamInput.visibility(false));
 		assertThat(nameService.visibleNames(List.of(team.id()))).isEmpty();
 
-		teamService.update(leader, team.id(), new UpdateTeamInput(true));
+		teamService.update(leader, team.id(), UpdateTeamInput.visibility(true));
 		assertThat(nameService.visibleNames(List.of(team.id()))).containsEntry(team.id(), "토글 팀");
 	}
 

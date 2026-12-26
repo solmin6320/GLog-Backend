@@ -181,7 +181,7 @@ class TeamLeaveTransferIntegrationTest extends TeamIntegrationTest {
 		leaveService.transferLeadership(leader, team.id(), successor);
 
 		assertApiError(() -> teamService.inviteCode(leader, team.id()), ErrorCode.FORBIDDEN);
-		assertApiError(() -> teamService.update(leader, team.id(), new UpdateTeamInput(false)),
+		assertApiError(() -> teamService.update(leader, team.id(), UpdateTeamInput.visibility(false)),
 				ErrorCode.FORBIDDEN);
 		assertApiError(() -> allSent(leader, team.id()), ErrorCode.FORBIDDEN);
 		assertApiError(() -> leaveService.kick(leader, team.id(), target), ErrorCode.FORBIDDEN);
@@ -191,7 +191,7 @@ class TeamLeaveTransferIntegrationTest extends TeamIntegrationTest {
 		assertApiError(() -> leaveService.transferLeadership(leader, team.id(), successor), ErrorCode.FORBIDDEN);
 
 		assertThat(teamService.inviteCode(successor, team.id())).isEqualTo(team.inviteCode());
-		assertThat(teamService.update(successor, team.id(), new UpdateTeamInput(false)).isPublic()).isFalse();
+		assertThat(teamService.update(successor, team.id(), UpdateTeamInput.visibility(false)).isPublic()).isFalse();
 		SentInvitationResponse sent = invitationService.invite(successor, team.id(), loginOf(invitee));
 		assertThat(allSent(successor, team.id())).extracting(SentInvitationResponse::id).containsExactly(sent.id());
 		leaveService.kick(successor, team.id(), target);

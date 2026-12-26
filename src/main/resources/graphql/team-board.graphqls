@@ -54,6 +54,8 @@ type TeamBoardMember {
     memberId: ID!
     nickname: String!
     githubLogin: String!
+    "프로필 사진 주소. 없으면 null"
+    profileImageUrl: String
     "내 행인가"
     isMe: Boolean!
     "월~일 7행"

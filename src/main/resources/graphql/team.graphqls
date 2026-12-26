@@ -31,7 +31,7 @@ extend type Query {
 extend type Mutation {
     "팀을 만든다. 만든 사람이 팀장이고, 초대코드가 이때 한 번 발급된다 (TM-02)"
     createTeam(input: CreateTeamInput!): CreateTeamPayload!
-    "팀의 공개·비공개를 바꾼다 (팀장과 시스템 관리자만, TM-06 ⑦). 이름·소개 수정은 제공하지 않는다"
+    "팀 이름·설명·공개 설정을 바꾼다 (팀장과 시스템 관리자만, TM-06 ⑦). 보낸 값만 바뀐다. 이미 쓴 글과 경고의 팀 이름도 새 이름으로 보인다"
     updateTeam(teamId: ID!, input: UpdateTeamInput!): Team!
     """
     초대코드로 참가한다 (TM-03). 대소문자 구분 없음.
@@ -170,8 +170,13 @@ input CreateTeamInput {
     isPublic: Boolean
 }
 
+"바꿀 값만 넣는다. 생략하거나 null이면 그대로 둔다"
 input UpdateTeamInput {
-    isPublic: Boolean!
+    "1~20자"
+    name: String
+    "100자 이내. 빈 글자를 보내면 설명을 지운다"
+    description: String
+    isPublic: Boolean
 }
 
 "관리자 전체 팀 목록 한 줄"

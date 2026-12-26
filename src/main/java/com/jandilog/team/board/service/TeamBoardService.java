@@ -118,7 +118,7 @@ public class TeamBoardService {
 
 	private static TeamBoardMemberResponse memberResponse(BoardMemberRow row, long viewerId, MemberWeek week,
 			Integer warningCount) {
-		return new TeamBoardMemberResponse(row.memberId(), row.nickname(), row.githubLogin(),
+		return new TeamBoardMemberResponse(row.memberId(), row.nickname(), row.githubLogin(), row.profileImageUrl(),
 				row.memberId() == viewerId, week.days().stream().map(TeamBoardDayResponse::from).toList(),
 				week.verifiedDays(), week.recordCount(), warningCount, week.status());
 	}

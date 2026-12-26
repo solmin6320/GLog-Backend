@@ -104,7 +104,7 @@ class TeamDeleteIntegrationTest extends TeamIntegrationTest {
 			assertApiError(() -> allMembers(viewer, team.id()), ErrorCode.NOT_FOUND);
 			assertApiError(() -> teamService.inviteCode(viewer, team.id()), ErrorCode.NOT_FOUND);
 			assertApiError(() -> allSent(viewer, team.id()), ErrorCode.NOT_FOUND);
-			assertApiError(() -> teamService.update(viewer, team.id(), new UpdateTeamInput(false)),
+			assertApiError(() -> teamService.update(viewer, team.id(), UpdateTeamInput.visibility(false)),
 					ErrorCode.NOT_FOUND);
 			assertApiError(() -> invitationService.invite(viewer, team.id(), loginOf(invitee)), ErrorCode.NOT_FOUND);
 			assertApiError(() -> leaveService.kick(viewer, team.id(), teammate), ErrorCode.NOT_FOUND);
