@@ -40,9 +40,10 @@ class MongoIndexIntegrationTest extends BoardIntegrationTest {
 	void posts에_목록_태그_작성자_팀_인덱스가_있다() {
 		Map<String, IndexInfo> posts = indexes("posts");
 
-		assertThat(posts).containsKeys("posts_type_createdAt", "posts_tags_createdAt", "posts_authorId_writtenDate",
+		assertThat(posts).containsKeys("posts_type_createdAt", "posts_type_deletedAt_id", "posts_tags_createdAt", "posts_authorId_writtenDate",
 				"posts_teamId_createdAt");
 		assertThat(keys(posts.get("posts_type_createdAt"))).containsExactly("type:ASC", "createdAt:DESC");
+		assertThat(keys(posts.get("posts_type_deletedAt_id"))).containsExactly("type:ASC", "deletedAt:ASC", "_id:DESC");
 		assertThat(keys(posts.get("posts_tags_createdAt"))).containsExactly("tags:ASC", "createdAt:DESC");
 		assertThat(keys(posts.get("posts_authorId_writtenDate"))).containsExactly("authorId:ASC", "writtenDate:ASC");
 		assertThat(keys(posts.get("posts_teamId_createdAt"))).containsExactly("teamId:ASC", "createdAt:DESC");
