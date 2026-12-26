@@ -36,14 +36,19 @@ public class GraphQlHttpClient {
 
 	// Authorization 헤더 값을 그대로 넣는다 (null이면 헤더 없음)
 	public GraphQlResponse send(String authorization, String query, Map<String, Object> variables) {
+		Map<String, Object> payload = new LinkedHashMap<>();
+		payload.put("query", query);
+		payload.put("variables", variables);
+		return sendJson(authorization, mapper.writeValueAsString(payload));
+	}
+
+	// JSON 본문을 글자 그대로 보낸다. 짝이 없는 서로게이트처럼 객체로는 만들 수 없는 이스케이프를 시험할 때 쓴다
+	public GraphQlResponse sendJson(String authorization, String json) {
 		try {
-			Map<String, Object> payload = new LinkedHashMap<>();
-			payload.put("query", query);
-			payload.put("variables", variables);
 			HttpRequest.Builder request = HttpRequest.newBuilder(uri)
 					.header("Content-Type", "application/json")
 					.header("Accept", "application/json")
-					.POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(payload)));
+					.POST(HttpRequest.BodyPublishers.ofString(json));
 			if (authorization != null) {
 				request.header("Authorization", authorization);
 			}

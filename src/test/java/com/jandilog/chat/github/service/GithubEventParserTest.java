@@ -182,6 +182,13 @@ class GithubEventParserTest {
 	}
 
 	@Test
+	void 제목의_짝이_없는_서로게이트는_지우고_이모지는_남긴다() {
+		ObjectNode payload = issues("opened", "로그인" + (char) 0xD800 + " 오류 😀");
+
+		assertThat(accepted(GithubEventParser.parse("issues", payload)).issueTitle()).isEqualTo("로그인 오류 😀");
+	}
+
+	@Test
 	void 빈_칸과_서식_문자만_있는_아이디는_잘못된_본문이다() {
 		ObjectNode payload = issues("opened", "x");
 		((ObjectNode) payload.get("sender")).put("login", " \u200B\u202E ");
