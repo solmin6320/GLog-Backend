@@ -29,7 +29,7 @@ import com.jandilog.testsupport.admin.AdminIntegrationTest;
 class ActivityLogIntegrationTest extends AdminIntegrationTest {
 
 	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
-	// 2045-03-08 수요일 12:00 KST. 이번 주 03-06~03-12, 이번 달 03-01~03-31
+	// 2045-03-08 수요일 12:00 KST. 이번 주 03-06~03-12
 	private static final LocalDate TODAY = LocalDate.of(2045, 3, 8);
 	private static final LocalDate MONDAY = LocalDate.of(2045, 3, 6);
 	private static final String MINE = """
@@ -37,6 +37,7 @@ class ActivityLogIntegrationTest extends AdminIntegrationTest {
 			  myActivityLog(period: $period) {
 			    period from to today grassStatus contributionsHidden grassFetchedAt
 			    days { date contributionCount recordCount commentCount }
+			    months { month contributionCount unknownDays recordCount commentCount }
 			  }
 			}
 			""";
@@ -45,6 +46,7 @@ class ActivityLogIntegrationTest extends AdminIntegrationTest {
 			  memberActivityLog(memberId: $id, period: $period) {
 			    period from to today grassStatus contributionsHidden grassFetchedAt
 			    days { date contributionCount recordCount commentCount }
+			    months { month contributionCount unknownDays recordCount commentCount }
 			  }
 			}
 			""";
@@ -157,14 +159,18 @@ class ActivityLogIntegrationTest extends AdminIntegrationTest {
 		assertThat(day(week, MONDAY.plusDays(2)).path("recordCount").asInt()).isZero();
 
 		// 남이 봐도 같은 수
-		JsonNode seen = of(other, me, "THIS_MONTH");
-		assertThat(seen.path("days")).hasSize(31);
-		assertThat(day(seen, MONDAY.minusDays(1)).path("commentCount").asInt()).isEqualTo(1);
+		JsonNode seen = of(other, me, "THIS_WEEK");
+		assertThat(day(seen, MONDAY).path("commentCount").asInt()).isEqualTo(1);
 		assertThat(day(seen, MONDAY.plusDays(1)).path("commentCount").asInt()).isEqualTo(2);
+		// 올해의 3월은 지난 주 일요일 댓글까지 더한다
+		JsonNode march = of(other, me, "THIS_YEAR").path("months").get(2);
+		assertThat(march.path("month").asString()).isEqualTo("2045-03");
+		assertThat(march.path("commentCount").asInt()).isEqualTo(4);
+		assertThat(march.path("recordCount").asInt()).isEqualTo(2);
 	}
 
 	@Test
-	@DisplayName("기여는 2주 캐시와 전체 이력 캐시를 합치고 같은 날은 더 최근 값이며 오늘 뒤와 캐시 밖은 null이다")
+	@DisplayName("기여는 2주 캐시와 전체 이력 캐시를 합치고 같은 날은 더 최근 값이며 오늘 뒤는 null이다")
 	void mergesGrassCaches() {
 		// 2045-03-22 수요일. 2주 캐시는 03-13부터라 03-01~03-12는 전체 이력에서만 온다
 		LocalDate today = LocalDate.of(2045, 3, 22);
@@ -176,19 +182,18 @@ class ActivityLogIntegrationTest extends AdminIntegrationTest {
 		seed(GrassCacheService.key(me, today), me, lastMonday, today, 2, Map.of(), today.atTime(11, 0));
 		seed(GrassHistoryCacheService.key(me), me, LocalDate.of(2045, 3, 2), today, 5, Map.of(), today.atTime(6, 0));
 
-		JsonNode month = of(viewer, me, "THIS_MONTH");
+		JsonNode week = of(viewer, me, "THIS_WEEK");
+		JsonNode march = of(viewer, me, "THIS_YEAR").path("months").get(2);
 
 		assertThat(lastMonday).isEqualTo(LocalDate.of(2045, 3, 13));
-		assertThat(day(month, LocalDate.of(2045, 3, 1)).path("contributionCount").isNull()).isTrue();
-		assertThat(day(month, LocalDate.of(2045, 3, 2)).path("contributionCount").asInt()).isEqualTo(5);
-		assertThat(day(month, lastMonday.minusDays(1)).path("contributionCount").asInt()).isEqualTo(5);
-		assertThat(day(month, lastMonday).path("contributionCount").asInt()).isEqualTo(2);
-		assertThat(day(month, today).path("contributionCount").asInt()).isEqualTo(2);
-		assertThat(day(month, today.plusDays(1)).path("contributionCount").isNull()).isTrue();
-		assertThat(day(month, LocalDate.of(2045, 3, 31)).path("contributionCount").isNull()).isTrue();
-		assertThat(month.path("grassStatus").asString()).isEqualTo("OK");
-		assertThat(month.path("contributionsHidden").asBoolean()).isFalse();
-		assertThat(month.path("grassFetchedAt").asString()).isEqualTo("2045-03-22T11:00:00");
+		assertThat(day(week, today).path("contributionCount").asInt()).isEqualTo(2);
+		assertThat(day(week, today.plusDays(1)).path("contributionCount").isNull()).isTrue();
+		// 전체 이력에서만 온 03-02~03-12는 5씩, 03-13~03-22는 더 최근인 2주 캐시의 2씩
+		assertThat(march.path("contributionCount").asInt()).isEqualTo(11 * 5 + 10 * 2);
+		assertThat(march.path("unknownDays").asInt()).isZero();
+		assertThat(week.path("grassStatus").asString()).isEqualTo("OK");
+		assertThat(week.path("contributionsHidden").asBoolean()).isFalse();
+		assertThat(week.path("grassFetchedAt").asString()).isEqualTo("2045-03-22T11:00:00");
 		assertThat(grassClient.calls()).isZero();
 	}
 
