@@ -18,11 +18,13 @@ extend type Mutation {
     correctJudgment(input: JudgmentCorrectionInput!): CorrectedJudgment!
 }
 
-"이름 · GitHub 아이디 (관리자 목록에 붙는 회원 표시)"
+"이름 · GitHub 아이디 · 사진 (관리자 목록에 붙는 회원 표시)"
 type AdminMemberBrief {
     id: ID!
     nickname: String!
     githubLogin: String!
+    "없으면 null"
+    profileImageUrl: String
 }
 
 enum AdminJudgmentStatus {

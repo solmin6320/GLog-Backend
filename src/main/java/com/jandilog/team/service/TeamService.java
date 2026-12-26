@@ -164,17 +164,30 @@ public class TeamService {
 		return team.getInviteCode();
 	}
 
-	// 공개 설정 변경(팀장 또는 시스템 관리자). 팀 이름·소개 수정은 명세에 없다 (기능명세서 2장)
+	// 팀 이름·설명·공개 설정 변경(팀장 또는 시스템 관리자). 보낸 값만 바꾼다. 글자 규칙은 팀 만들기와 같다 (2026-12-26 사용자 결정)
 	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public TeamResponse update(long viewerId, long teamId, UpdateTeamInput input) {
+		String name = input.name() == null ? null : normalizeName(input.name());
+		String description = normalizeDescription(input.description());
 		Team team = access.requireAliveForUpdate(teamId);
 		boolean asAdmin = access.requireLeaderOrAdmin(team, viewerId);
 
-		team.changeVisibility(input.isPublic());
+		if (name != null) {
+			team.rename(name);
+		}
+		if (input.description() != null) {
+			team.changeDescription(description);
+		}
+		if (input.isPublic() != null) {
+			team.changeVisibility(input.isPublic());
+		}
 		teamRepository.saveAndFlush(team);
 
 		TeamResponse response = response(team, viewerId, access.requireJoinedAtOrAdmin(teamId, viewerId));
-		if (asAdmin) {
+		if (asAdmin && (name != null || input.description() != null)) {
+			access.logAdminUse("팀 이름·설명 변경", viewerId, teamId, null);
+		}
+		if (asAdmin && input.isPublic() != null) {
 			access.logAdminUse("공개 설정 변경", viewerId, teamId, null);
 		}
 		return response;

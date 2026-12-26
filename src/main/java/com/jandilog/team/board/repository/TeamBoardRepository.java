@@ -32,7 +32,7 @@ public class TeamBoardRepository {
 		}
 		return em.createQuery("""
 				select new com.jandilog.team.board.repository.BoardMemberRow(
-				    tm.teamId, m.id, m.nickname, m.githubLogin, m.firstTeamJoinedAt, tm.joinedAt)
+				    tm.teamId, m.id, m.nickname, m.githubLogin, m.profileImageUrl, m.firstTeamJoinedAt, tm.joinedAt)
 				from TeamMember tm, Member m
 				where tm.memberId = m.id and tm.teamId in :teamIds and tm.leftAt is null
 				order by tm.teamId, tm.joinedAt, tm.id
