@@ -13,6 +13,7 @@ public record AdminMemberResponse(
 		Long id,
 		String githubLogin,
 		String nickname,
+		String profileImageUrl,
 		MemberStatus status,
 		MemberRole role,
 		String createdAt,
@@ -26,7 +27,7 @@ public record AdminMemberResponse(
 	public static AdminMemberResponse of(Member member, MemberSuspension suspension) {
 		boolean suspended = member.getStatus() == MemberStatus.SUSPENDED && suspension != null;
 		return new AdminMemberResponse(member.getId(), member.getGithubLogin(), member.getNickname(),
-				member.getStatus(), member.getRole(), DateTimeFormatter.ISO_LOCAL_DATE_TIME.format(member.getCreatedAt()),
+				member.getProfileImageUrl(), member.getStatus(), member.getRole(), DateTimeFormatter.ISO_LOCAL_DATE_TIME.format(member.getCreatedAt()),
 				suspended ? DateTimeFormatter.ISO_LOCAL_DATE_TIME.format(suspension.getSuspendedAt()) : null,
 				suspended ? suspension.getReason() : null);
 	}
