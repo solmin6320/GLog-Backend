@@ -114,7 +114,7 @@ public enum ErrorCode {
 	GRASS_FETCH_FAILED(ErrorType.INTERNAL_ERROR, 502, "GitHub 잔디를 불러오지 못했어요."),
 	// E-08: 잔디 [새로고침]이 GitHub 아이디 변경으로 실패 (2026-12-12 PM 결정)
 	GRASS_IDENTITY_MISMATCH(ErrorType.BAD_REQUEST, 409, "GitHub 아이디가 바뀌었어요. 다시 로그인하면 잔디가 연결돼요."),
-	// 회원별 1분·하루(KST) 쓰기 상한 초과 (2026-12-12·12-13 사용자 결정).
+	// 회원별 1분·하루(KST) 쓰기 상한과 1분 글 검색 상한 초과 (2026-12-12·12-13·12-26 사용자 결정).
 	// 남은 초는 extensions.retryAfterSeconds(하루 상한이면 다음 자정까지)
 	RATE_LIMITED(ErrorType.BAD_REQUEST, 429, "요청이 너무 잦아요. 잠시 뒤에 다시 시도해 주세요."),
 	// E-52

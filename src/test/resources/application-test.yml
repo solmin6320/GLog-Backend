@@ -32,12 +32,17 @@ jandilog:
     comment-update: 100000
     comment-delete: 100000
     team-invite: 100000
+    # 글 검색 상한은 PostReadDefenseIntegrationTest가 본다
+    post-search: 100000
     daily:
       chat-message: 100000
       post-create: 100000
       comment-create: 100000
       team-invite: 100000
     github-webhook: 100000
+  # 글을 쓰고 바로 건수·태그를 확인하는 기존 테스트가 그대로 통과하게 저장하지 않는다. 저장은 PostReadDefenseIntegrationTest가 본다
+  post-read-cache:
+    ttl: 0s
   auth:
     # code_challenge 없이 발급한 코드로 교환하는 기존 테스트용. 검증을 켠 흐름은 LoginCodeBindingIntegrationTest가 본다
     require-code-verifier: false

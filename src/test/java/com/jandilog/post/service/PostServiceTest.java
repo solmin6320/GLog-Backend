@@ -9,10 +9,12 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -78,7 +80,12 @@ class PostServiceTest {
 	void setUp() {
 		clock = new MutableClock();
 		clock.fixAt(Instant.parse("2026-10-01T03:00:00Z"));
-		service = new PostService(postRepository, postIndexService, commentRepository, teamAccess, transactionManager, clock);
+		service = serviceWithCache(Duration.ZERO);
+	}
+
+	private PostService serviceWithCache(Duration ttl) {
+		return new PostService(postRepository, postIndexService, commentRepository, teamAccess, transactionManager, clock,
+				new PostReadCacheProperties(ttl));
 	}
 
 	private static CreatePostInput completeTroubleshooting() {
@@ -689,6 +696,39 @@ class PostServiceTest {
 		assertThat(service.count(condition)).isEqualTo(37);
 	}
 
+	@Test
+	void 저장_시간_안에는_같은_조건의_건수를_다시_세지_않는다() {
+		service = serviceWithCache(Duration.ofSeconds(60));
+		PostSearchCondition condition = new PostSearchCondition(PostType.DEVLOG, null, List.of("캐시"));
+		PostSearchCondition other = new PostSearchCondition(PostType.DEVLOG, null, List.of("서버"));
+		when(postRepository.count(condition)).thenReturn(3L, 4L);
+		when(postRepository.count(other)).thenReturn(9L);
+
+		assertThat(service.count(condition)).isEqualTo(3);
+		assertThat(service.count(new PostSearchCondition(PostType.DEVLOG, null, List.of("캐시")))).isEqualTo(3);
+		assertThat(service.count(other)).isEqualTo(9);
+		verify(postRepository).count(condition);
+
+		clock.fixAt(Instant.parse("2026-10-01T03:01:00Z"));
+		assertThat(service.count(condition)).isEqualTo(4);
+	}
+
+	@Test
+	void 건수_읽기에_실패하면_저장하지_않는다() {
+		service = serviceWithCache(Duration.ofSeconds(60));
+		PostSearchCondition condition = new PostSearchCondition(PostType.DEVLOG, null, List.of());
+		when(postRepository.count(condition)).thenThrow(new IllegalStateException("mongo down")).thenReturn(5L);
+
+		assertThatThrownBy(() -> service.count(condition)).isInstanceOf(IllegalStateException.class);
+		assertThat(service.count(condition)).isEqualTo(5);
+	}
+
+	@Test
+	void 저장_시간은_0_이상이어야_한다() {
+		assertThatThrownBy(() -> new PostReadCacheProperties(Duration.ofSeconds(-1)))
+				.isInstanceOf(IllegalArgumentException.class);
+	}
+
 	// ----- 인기 태그 -----
 
 	private static PostRepository.TagUsage usage(String tag, int total, int recent) {
@@ -752,6 +792,24 @@ class PostServiceTest {
 
 		assertThat(service.popularTags(PostType.DEVLOG)).isEmpty();
 		verify(postRepository).popularTags(PostType.DEVLOG, Instant.parse("2026-11-14T15:00:00Z"), 10);
+	}
+
+	@Test
+	void 저장_시간_안에는_종류마다_한_번만_집계한다() {
+		service = serviceWithCache(Duration.ofSeconds(60));
+		when(postRepository.popularTags(any(), any(Instant.class), eq(10)))
+				.thenReturn(new PostRepository.PopularTagRows(List.of(usage("redis", 5, 2)), List.of()));
+
+		for (int i = 0; i < 3; i++) {
+			assertThat(service.popularTags(null)).containsExactly(new TagCount("redis", 5));
+			assertThat(service.popularTags(PostType.DEVLOG)).containsExactly(new TagCount("redis", 5));
+		}
+		verify(postRepository).popularTags(isNull(), any(Instant.class), eq(10));
+		verify(postRepository).popularTags(eq(PostType.DEVLOG), any(Instant.class), eq(10));
+
+		clock.fixAt(Instant.parse("2026-10-01T03:01:00Z"));
+		service.popularTags(null);
+		verify(postRepository, times(2)).popularTags(isNull(), any(Instant.class), eq(10));
 	}
 
 	// ----- 커서 -----
