@@ -141,7 +141,8 @@ public final class GithubEventParser {
 		return value.chars().allMatch(c -> c < 0x80);
 	}
 
-	// 줄바꿈·탭은 빈 칸으로, 그 밖의 제어 문자(Cc)·서식 문자(Cf, 방향 바꾸기·제로폭)·줄/문단 구분자는 지우고 빈 칸을 하나로 모은다
+	// 줄바꿈·탭은 빈 칸으로, 그 밖의 제어 문자(Cc)·서식 문자(Cf, 방향 바꾸기·제로폭)·줄/문단 구분자와
+	// 짝이 없는 서로게이트(MongoDB가 거부)는 지우고 빈 칸을 하나로 모은다
 	static String clean(String raw) {
 		StringBuilder out = new StringBuilder(Math.min(raw.length(), 4 * CONTENT_MAX_LENGTH));
 		boolean space = false;
@@ -154,7 +155,7 @@ public final class GithubEventParser {
 				continue;
 			}
 			if (type == Character.CONTROL || type == Character.FORMAT || type == Character.LINE_SEPARATOR
-					|| type == Character.PARAGRAPH_SEPARATOR) {
+					|| type == Character.PARAGRAPH_SEPARATOR || type == Character.SURROGATE) {
 				continue;
 			}
 			if (space && !out.isEmpty()) {

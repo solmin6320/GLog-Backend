@@ -93,6 +93,11 @@ public final class InputRules {
 				&& !(allowLineBreakAndTab && (c == '\n' || c == '\r' || c == '\t')));
 	}
 
+	// DB에 저장하거나 찾을 수 없는 글자가 있는가: NUL(PostgreSQL이 거부), 짝이 없는 서로게이트(MongoDB가 거부)
+	public static boolean hasUnstorableChar(String value) {
+		return value.codePoints().anyMatch(c -> c == 0 || (c >= Character.MIN_SURROGATE && c <= Character.MAX_SURROGATE));
+	}
+
 	// null이거나 빈 칸 글자만 있는가
 	public static boolean isBlank(String value) {
 		return value == null || value.codePoints().allMatch(InputRules::isBlankChar);
