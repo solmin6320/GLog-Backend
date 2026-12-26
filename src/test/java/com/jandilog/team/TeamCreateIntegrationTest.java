@@ -82,7 +82,7 @@ class TeamCreateIntegrationTest extends TeamIntegrationTest {
 		String first = teamService.inviteCode(leader, team.id());
 		// 참가자·공개 설정 변경이 있어도 처음 발급된 코드 그대로다 (재발급 없음)
 		joinedMember(team);
-		teamService.update(leader, team.id(), new UpdateTeamInput(false));
+		teamService.update(leader, team.id(), UpdateTeamInput.visibility(false));
 		String second = teamService.inviteCode(leader, team.id());
 
 		assertThat(first).isEqualTo(team.inviteCode());
