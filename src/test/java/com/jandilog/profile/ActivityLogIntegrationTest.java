@@ -35,7 +35,7 @@ class ActivityLogIntegrationTest extends AdminIntegrationTest {
 	private static final String MINE = """
 			query($period: ActivityPeriod!) {
 			  myActivityLog(period: $period) {
-			    period from to today grassStatus contributionsHidden grassFetchedAt
+			    period from to today joinedOn grassStatus contributionsHidden grassFetchedAt
 			    days { date contributionCount recordCount commentCount }
 			    months { month contributionCount unknownDays recordCount commentCount }
 			  }
@@ -44,7 +44,7 @@ class ActivityLogIntegrationTest extends AdminIntegrationTest {
 	private static final String MEMBER = """
 			query($id: ID!, $period: ActivityPeriod!) {
 			  memberActivityLog(memberId: $id, period: $period) {
-			    period from to today grassStatus contributionsHidden grassFetchedAt
+			    period from to today joinedOn grassStatus contributionsHidden grassFetchedAt
 			    days { date contributionCount recordCount commentCount }
 			    months { month contributionCount unknownDays recordCount commentCount }
 			  }
@@ -207,6 +207,7 @@ class ActivityLogIntegrationTest extends AdminIntegrationTest {
 		assertThat(grassClient.calls()).isZero();
 		assertThat(other.path("grassStatus").asString()).isEqualTo("NOT_LOADED");
 		assertThat(other.path("grassFetchedAt").isNull()).isTrue();
+		assertThat(other.path("joinedOn").isNull()).isTrue();
 		for (JsonNode day : other.path("days")) {
 			assertThat(day.path("contributionCount").isNull()).isTrue();
 		}
@@ -214,6 +215,8 @@ class ActivityLogIntegrationTest extends AdminIntegrationTest {
 		JsonNode mine = mine(me, "THIS_WEEK");
 		assertThat(grassClient.calls()).isEqualTo(1);
 		assertThat(mine.path("grassStatus").asString()).isEqualTo("OK");
+		// 2주 캐시만 채웠으므로 가입일은 모른다
+		assertThat(mine.path("joinedOn").isNull()).isTrue();
 		assertThat(day(mine, TODAY).path("contributionCount").asInt()).isEqualTo(1);
 		assertThat(day(mine, TODAY.plusDays(1)).path("contributionCount").isNull()).isTrue();
 	}
@@ -240,7 +243,7 @@ class ActivityLogIntegrationTest extends AdminIntegrationTest {
 			  b: memberActivityLog(memberId: $id, period: THIS_YEAR) { ...Log }
 			}
 			fragment Log on ActivityLog {
-			  period from to today grassStatus contributionsHidden grassFetchedAt grassRefreshing
+			  period from to today joinedOn grassStatus contributionsHidden grassFetchedAt grassRefreshing
 			  days { date contributionCount recordCount commentCount }
 			  months { month contributionCount unknownDays recordCount commentCount }
 			}
@@ -269,6 +272,8 @@ class ActivityLogIntegrationTest extends AdminIntegrationTest {
 		assertThat(log.path("period").asString()).isEqualTo("THIS_YEAR");
 		assertThat(log.path("from").asString()).isEqualTo("2045-01-01");
 		assertThat(log.path("to").asString()).isEqualTo("2045-03-08");
+		assertThat(log.path("joinedOn").asString()).isEqualTo("2045-02-27");
+		assertThat(both.path("a").path("joinedOn").isNull()).isTrue();
 		assertThat(log.path("days")).isEmpty();
 		assertThat(log.path("grassRefreshing").asBoolean(true)).isFalse();
 		assertThat(log.path("months")).hasSize(3);
