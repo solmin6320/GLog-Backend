@@ -124,7 +124,7 @@ public class TeamImageService {
 		return change.team();
 	}
 
-	// 지금 쓰는 토큰의 이미지 키. 형식이 틀리면 DB를 부르지 않는다
+	// 지금 쓰는 토큰의 이미지 키. 형식이 틀리면 DB를 부르지 않는다(부르는 쪽도 먼저 거른다)
 	public Optional<String> findKey(String token) {
 		return TeamImageTokens.isValid(token) ? repository.findImageKey(token) : Optional.empty();
 	}
