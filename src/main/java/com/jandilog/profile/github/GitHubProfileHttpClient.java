@@ -55,7 +55,7 @@ public class GitHubProfileHttpClient implements GitHubProfileClient {
 	private static final Pattern COLOR = Pattern.compile("#[0-9A-Fa-f]{6}");
 
 	private static final String REPOSITORY_FIELDS = "name nameWithOwner url description isPrivate visibility isFork"
-			+ " stargazerCount forkCount pushedAt primaryLanguage { name color }";
+			+ " stargazerCount forkCount pushedAt primaryLanguage { name color } owner { __typename }";
 
 	static final String REPOSITORY_QUERY = "query($login: String!) { user(login: $login) { databaseId"
 			+ " repositories(first: " + REPOSITORY_LIMIT + ", privacy: PUBLIC, ownerAffiliations: [OWNER],"
@@ -306,7 +306,7 @@ public class GitHubProfileHttpClient implements GitHubProfileClient {
 			repositories.add(new GitHubRepository(nameWithOwner, name, url, text(node.path("description")),
 					text(language.path("name")), color(language.path("color")), count(node.path("stargazerCount")),
 					count(node.path("forkCount")), node.path("isFork").asBoolean(false),
-					time(node.path("pushedAt"))));
+					time(node.path("pushedAt")), ownerIsOrganization(node)));
 		}
 		return repositories;
 	}
@@ -316,6 +316,11 @@ public class GitHubProfileHttpClient implements GitHubProfileClient {
 		JsonNode isPrivate = repository.path("isPrivate");
 		return isPrivate.isBoolean() && !isPrivate.asBoolean()
 				&& "PUBLIC".equals(repository.path("visibility").asString(null));
+	}
+
+	// 레포 주인이 조직일 때만 true. 없거나 모르는 값은 false
+	private static boolean ownerIsOrganization(JsonNode repository) {
+		return "Organization".equals(text(repository.path("owner").path("__typename")));
 	}
 
 	// 확인할 수 없으면(회원 숫자 id나 응답 databaseId가 없음) 다른 계정으로 본다(fail-closed)
