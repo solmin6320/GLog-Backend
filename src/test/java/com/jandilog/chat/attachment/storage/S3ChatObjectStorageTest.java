@@ -1,17 +1,25 @@
 package com.jandilog.chat.attachment.storage;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+
+import com.sun.net.httpserver.HttpServer;
 
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
@@ -70,6 +78,38 @@ class S3ChatObjectStorageTest {
 		assertThat(query.get("response-content-type")).isEqualTo("image/png");
 		assertThat(query.get("response-content-disposition")).isEqualTo("inline; filename=\"image.png\"");
 		assertThat(query).containsKey("X-Amz-Signature");
+	}
+
+	@Test
+	void 서버가_저장할_때는_형식과_덮어쓰기_금지를_싣고_거절되면_저장소_오류다() throws Exception {
+		AtomicInteger status = new AtomicInteger(200);
+		List<String> requests = new CopyOnWriteArrayList<>();
+		HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+		server.createContext("/", exchange -> {
+			String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.ISO_8859_1);
+			requests.add(exchange.getRequestMethod() + " " + exchange.getRequestURI().getPath() + " "
+					+ exchange.getRequestHeaders().getFirst("Content-Type") + " "
+					+ exchange.getRequestHeaders().getFirst("If-None-Match") + " " + body.contains("image-body"));
+			exchange.sendResponseHeaders(status.get(), -1);
+			exchange.close();
+		});
+		server.start();
+		URI endpoint = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
+		try (S3Client local = S3Client.builder().region(Region.AP_NORTHEAST_2).credentialsProvider(FAKE)
+				.endpointOverride(endpoint).forcePathStyle(true).build()) {
+			S3ChatObjectStorage target = new S3ChatObjectStorage(local, presigner, "test-bucket");
+			byte[] bytes = "image-body".getBytes(StandardCharsets.ISO_8859_1);
+
+			target.store("team/1/image/abc", bytes, "image/png");
+			assertThat(requests).containsExactly("PUT /test-bucket/team/1/image/abc image/png * true");
+
+			status.set(412);
+			assertThatThrownBy(() -> target.store("team/1/image/abc", bytes, "image/png"))
+					.isInstanceOf(ChatStorageException.class);
+		}
+		finally {
+			server.stop(0);
+		}
 	}
 
 	private static String header(PresignedUpload upload, String name) {

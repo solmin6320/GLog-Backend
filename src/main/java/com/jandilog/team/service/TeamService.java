@@ -33,6 +33,7 @@ import com.jandilog.team.dto.TeamMemberResponse;
 import com.jandilog.team.dto.TeamPersonResponse;
 import com.jandilog.team.dto.TeamResponse;
 import com.jandilog.team.dto.UpdateTeamInput;
+import com.jandilog.team.image.service.TeamImageTokens;
 import com.jandilog.team.repository.TeamMemberCount;
 import com.jandilog.team.repository.TeamMemberRepository;
 import com.jandilog.team.repository.TeamRepository;
@@ -179,6 +180,10 @@ public class TeamService {
 			team.changeDescription(description);
 		}
 		if (input.isPublic() != null) {
+			// 비공개로 바꾸면 공개일 때 알려진 이미지 주소를 끊는다 (2026-12-27 사용자 결정)
+			if (team.isPublic() && !input.isPublic()) {
+				team.changeImageToken(TeamImageTokens.next());
+			}
 			team.changeVisibility(input.isPublic());
 		}
 		teamRepository.saveAndFlush(team);
@@ -191,6 +196,31 @@ public class TeamService {
 			access.logAdminUse("공개 설정 변경", viewerId, teamId, null);
 		}
 		return response;
+	}
+
+	// 팀 이미지를 바꾼 결과. previousKey는 이제 쓰지 않는 S3 키(없었으면 null)
+	public record ImageChange(TeamResponse team, String previousKey) {
+	}
+
+	// 팀 이미지 바꾸기, imageKey가 null이면 지우기(팀장 또는 시스템 관리자). 바꿀 때마다 읽기 주소가 새로 정해진다.
+	// S3는 부르지 않는다. 커밋된 뒤 부른 쪽(TeamImageService)이 옛 파일을 지운다
+	@Transactional(isolation = Isolation.READ_COMMITTED)
+	public ImageChange changeImage(long viewerId, long teamId, String imageKey) {
+		Team team = access.requireAliveForUpdate(teamId);
+		boolean asAdmin = access.requireLeaderOrAdmin(team, viewerId);
+		String previousKey = team.getImageKey();
+		if (imageKey == null) {
+			team.clearImage();
+		}
+		else {
+			team.changeImage(imageKey, TeamImageTokens.next());
+		}
+		teamRepository.saveAndFlush(team);
+		TeamResponse response = response(team, viewerId, access.requireJoinedAtOrAdmin(teamId, viewerId));
+		if (asAdmin) {
+			access.logAdminUse(imageKey == null ? "팀 이미지 삭제" : "팀 이미지 변경", viewerId, teamId, null);
+		}
+		return new ImageChange(response, previousKey);
 	}
 
 	// Team.nextLeader: 그 팀의 팀장과 시스템 관리자에게만 넘겨받을 사람을 보인다. 팀이 여럿이어도 쿼리는 고정 횟수 (2026-12-14)

@@ -11,7 +11,7 @@
 - 기본 암호화: SSE-S3
 - 버전 관리: **끔** (켜면 지운 객체가 이전 버전으로 남는다)
 
-서버가 쓰는 키는 `chat/{teamId}/{channelId}/{uuid}` 하나뿐이다. 원래 파일 이름은 키에 넣지 않는다.
+채팅 첨부가 쓰는 키는 `chat/{teamId}/{channelId}/{uuid}` 하나뿐이다. 같은 버킷의 `team/`은 팀 이미지가 쓴다([team-images-s3.md](team-images-s3.md)). 원래 파일 이름은 키에 넣지 않는다.
 
 ## 2. CORS
 

@@ -24,6 +24,8 @@ public enum WriteKind {
 	COMMENT_DELETE("deleteComment", "comment-delete"),
 	// 아이디 초대 (2026-12-14 사용자 결정, 팀원 누구나 초대)
 	TEAM_INVITE("inviteToTeam", "team-invite"),
+	// 팀 이미지 업로드 주소 발급 (2026-12-27 사용자 결정)
+	TEAM_IMAGE_UPLOAD("createTeamImageUpload", "team-image-upload"),
 	// 검색어가 있는 글 목록 조회 (2026-12-26 사용자 결정)
 	POST_SEARCH("posts", "post-search");
 

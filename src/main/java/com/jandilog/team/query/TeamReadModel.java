@@ -19,7 +19,7 @@ public class TeamReadModel {
 	}
 
 	// 프로필 소속 팀 카드에 쓰는 공개 팀. leader: 그 회원이 이 팀의 팀장인가
-	public record PublicMembership(long id, String name, String description, boolean leader) {
+	public record PublicMembership(long id, String name, String description, boolean leader, String imageToken) {
 	}
 
 	private final JdbcClient jdbc;
@@ -64,14 +64,14 @@ public class TeamReadModel {
 	// 지금 소속인 삭제되지 않은 공개 팀들, 참가한 순서
 	public List<PublicMembership> findCurrentPublicTeams(long memberId) {
 		return jdbc.sql("""
-				select t.id, t.name, t.description, t.leader_id = tm.member_id as leader
+				select t.id, t.name, t.description, t.leader_id = tm.member_id as leader, t.image_token
 				from team_member tm join team t on t.id = tm.team_id
 				where tm.member_id = :memberId and tm.left_at is null and t.deleted_at is null and t.is_public
 				order by tm.joined_at, t.id
 				""")
 				.param("memberId", memberId)
 				.query((rs, rowNum) -> new PublicMembership(rs.getLong("id"), rs.getString("name"),
-						rs.getString("description"), rs.getBoolean("leader")))
+						rs.getString("description"), rs.getBoolean("leader"), rs.getString("image_token")))
 				.list();
 	}
 

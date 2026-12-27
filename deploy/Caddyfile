@@ -4,6 +4,15 @@
 	# 빈도 제한 플러그인 순서 지정
 	order rate_limit before basic_auth
 
+	# 기본 로거(접근 로그 밖의 경고 · 오류)에도 팀 이미지 주소의 무작위 값을 남기지 않는다.
+	# 받다가 끊긴 요청의 'aborting with incomplete response' 경고에 주소가 들어 있었다 (보안 점검 L-1)
+	log {
+		format filter {
+			request>uri regexp (?i)^/team-images/.* /team-images/-
+			wrap json
+		}
+	}
+
 	servers {
 		timeouts {
 			# 느린 요청(slowloris) 차단: 헤더·본문을 이 시간 안에 다 보내지 않으면 끊는다 (S2-03)
@@ -103,6 +112,15 @@
 			events 300
 			window 1m
 		}
+		# 팀 이미지 읽기: 로그인 없이 열리고 브라우저가 하루 저장한다. 한 공용 와이파이의 여러 명이 목록을 열어도 남는 값 (2026-12-27)
+		zone team_image {
+			match {
+				path /team-images/*
+			}
+			key {remote_host}
+			events 300
+			window 1m
+		}
 	}
 
 	# 빈도 제한 429(/graphql)를 브라우저가 읽게 앱의 RATE_LIMITED와 같은 GraphQL 오류 JSON으로 내린다 (2026-12-14)
@@ -130,6 +148,14 @@
 	}
 	respond @github_webhook_bad 404
 
+	# 팀 이미지는 응답(최대 300KB) 앞 64KB를 Caddy가 담고 나머지는 소켓 버퍼에 들어가 앱을 바로 놓아 준다 (보안 점검 H-1)
+	# 더 크게 담으면 Caddy 메모리 한도(512MB)에 가까워진다
+	@team_image path /team-images/*
+	reverse_proxy @team_image app:8080 {
+		request_buffers 260KB
+		response_buffers 64KB
+	}
+
 	# 앱 컨테이너(같은 Docker 네트워크의 app:8080)로 넘긴다. 앱 포트는 밖에 열지 않는다
 	reverse_proxy app:8080 {
 		# 본문을 Caddy가 끝까지 받은 뒤 앱에 넘긴다. 느린 본문이 앱 작업 스레드를 붙잡지 못한다 (S2-11)
@@ -139,6 +165,10 @@
 
 	log {
 		output stdout
-		format json
+		# 팀 이미지 주소의 무작위 값은 로그에 남기지 않는다 (2026-12-27)
+		format filter {
+			request>uri regexp (?i)^/team-images/.* /team-images/-
+			wrap json
+		}
 	}
 }

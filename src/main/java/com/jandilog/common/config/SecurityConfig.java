@@ -80,6 +80,8 @@ public class SecurityConfig {
 						.requestMatchers("/graphql", "/error").permitAll()
 						// GitHub 웹훅은 토큰 없이 받고 서명(X-Hub-Signature-256)으로 검증한다 (기능명세서 12장)
 						.requestMatchers(HttpMethod.POST, "/webhooks/github/*").permitAll()
+						// 팀 이미지는 주소의 무작위 값을 아는 사람이면 로그인 없이 본다 (기능명세서 2장 '팀 이미지')
+						.requestMatchers(HttpMethod.GET, "/team-images/*").permitAll()
 						// 팀 채팅 웹소켓 핸드셰이크. 인증은 STOMP CONNECT에서 한다 (ChatStompInterceptor)
 						.requestMatchers("/ws").permitAll()
 						.anyRequest().hasRole("MEMBER"))

@@ -43,7 +43,7 @@ class WriteRateLimiterTest {
 			Clock.fixed(NOW.toInstant(), TimeZones.KST));
 
 	static WriteLimitProperties defaults() {
-		return new WriteLimitProperties(30, 5, 20, 3, 20, 30, 30, 30, 30, 30, 30, 10, 60, new Daily(1000, 50, 300, 50), 60);
+		return new WriteLimitProperties(30, 5, 20, 3, 20, 30, 30, 30, 30, 30, 30, 10, 10, 60, new Daily(1000, 50, 300, 50, 30), 60);
 	}
 
 	@SuppressWarnings({"unchecked", "rawtypes"})
@@ -85,6 +85,7 @@ class WriteRateLimiterTest {
 			assertThat(defaults.limitOf(kind)).as(kind.name()).isEqualTo(30);
 		}
 		assertThat(defaults.limitOf(WriteKind.TEAM_INVITE)).isEqualTo(10);
+		assertThat(defaults.limitOf(WriteKind.TEAM_IMAGE_UPLOAD)).isEqualTo(10);
 		assertThat(defaults.limitOf(WriteKind.POST_SEARCH)).isEqualTo(60);
 		assertThat(defaults.githubWebhook()).isEqualTo(60);
 	}
@@ -177,33 +178,34 @@ class WriteRateLimiterTest {
 	@Test
 	void 상한은_1_이상이어야_한다() {
 		assertThatIllegalArgumentException().isThrownBy(
-				() -> new WriteLimitProperties(0, 5, 20, 3, 20, 30, 30, 30, 30, 30, 30, 10, 60, new Daily(1000, 50, 300, 50), 60));
+				() -> new WriteLimitProperties(0, 5, 20, 3, 20, 30, 30, 30, 30, 30, 30, 10, 10, 60, new Daily(1000, 50, 300, 50, 30), 60));
 		assertThatIllegalArgumentException().isThrownBy(
-				() -> new WriteLimitProperties(30, 5, 20, -1, 20, 30, 30, 30, 30, 30, 30, 10, 60, new Daily(1000, 50, 300, 50), 60));
+				() -> new WriteLimitProperties(30, 5, 20, -1, 20, 30, 30, 30, 30, 30, 30, 10, 10, 60, new Daily(1000, 50, 300, 50, 30), 60));
 		assertThatIllegalArgumentException().isThrownBy(
-				() -> new WriteLimitProperties(30, 5, 20, 3, 20, 30, 30, 0, 30, 30, 30, 10, 60, new Daily(1000, 50, 300, 50), 60));
+				() -> new WriteLimitProperties(30, 5, 20, 3, 20, 30, 30, 0, 30, 30, 30, 10, 10, 60, new Daily(1000, 50, 300, 50, 30), 60));
 		assertThatIllegalArgumentException().isThrownBy(
-				() -> new WriteLimitProperties(30, 5, 20, 3, 20, 30, 30, 30, 30, 30, 30, 10, 60, new Daily(1000, 50, 300, 50), 0));
+				() -> new WriteLimitProperties(30, 5, 20, 3, 20, 30, 30, 30, 30, 30, 30, 10, 10, 60, new Daily(1000, 50, 300, 50, 30), 0));
 		assertThatIllegalArgumentException().isThrownBy(
-				() -> new WriteLimitProperties(30, 5, 20, 3, 20, 30, 30, 30, 30, 30, 30, 10, 60, null, 60));
-		assertThatIllegalArgumentException().isThrownBy(() -> new Daily(1000, 0, 300, 50));
-		assertThatIllegalArgumentException().isThrownBy(() -> new Daily(1000, 50, 300, 0));
+				() -> new WriteLimitProperties(30, 5, 20, 3, 20, 30, 30, 30, 30, 30, 30, 10, 10, 60, null, 60));
+		assertThatIllegalArgumentException().isThrownBy(() -> new Daily(1000, 0, 300, 50, 30));
+		assertThatIllegalArgumentException().isThrownBy(() -> new Daily(1000, 50, 300, 0, 30));
 		assertThatIllegalArgumentException().isThrownBy(
-				() -> new WriteLimitProperties(30, 5, 20, 3, 20, 30, 30, 30, 30, 30, 30, 0, 60, new Daily(1000, 50, 300, 50), 60));
+				() -> new WriteLimitProperties(30, 5, 20, 3, 20, 30, 30, 30, 30, 30, 30, 0, 10, 60, new Daily(1000, 50, 300, 50, 30), 60));
 		assertThatIllegalArgumentException().isThrownBy(
-				() -> new WriteLimitProperties(30, 5, 20, 3, 20, 30, 30, 30, 30, 30, 30, 10, 0, new Daily(1000, 50, 300, 50), 60));
+				() -> new WriteLimitProperties(30, 5, 20, 3, 20, 30, 30, 30, 30, 30, 30, 10, 10, 0, new Daily(1000, 50, 300, 50, 30), 60));
 	}
 
 	// ----- 하루 창 -----
 
 	@Test
-	void 하루_기본_상한은_채팅1000_글50_댓글300_초대50이고_나머지는_없다() {
+	void 하루_기본_상한은_채팅1000_글50_댓글300_초대50_팀이미지30이고_나머지는_없다() {
 		assertThat(defaults.dailyLimitOf(WriteKind.CHAT_MESSAGE)).isEqualTo(1000);
 		assertThat(defaults.dailyLimitOf(WriteKind.POST_CREATE)).isEqualTo(50);
 		assertThat(defaults.dailyLimitOf(WriteKind.COMMENT_CREATE)).isEqualTo(300);
 		assertThat(defaults.dailyLimitOf(WriteKind.TEAM_INVITE)).isEqualTo(50);
+		assertThat(defaults.dailyLimitOf(WriteKind.TEAM_IMAGE_UPLOAD)).isEqualTo(30);
 		List<WriteKind> daily = List.of(WriteKind.CHAT_MESSAGE, WriteKind.POST_CREATE, WriteKind.COMMENT_CREATE,
-				WriteKind.TEAM_INVITE);
+				WriteKind.TEAM_INVITE, WriteKind.TEAM_IMAGE_UPLOAD);
 		for (WriteKind kind : WriteKind.values()) {
 			if (!daily.contains(kind)) {
 				assertThat(defaults.dailyLimitOf(kind)).as(kind.name()).isZero();
@@ -214,7 +216,7 @@ class WriteRateLimiterTest {
 	@Test
 	void 하루_상한_번째까지는_통과하고_다음은_자정까지_남은_초로_막는다() {
 		for (WriteKind kind : List.of(WriteKind.CHAT_MESSAGE, WriteKind.POST_CREATE, WriteKind.COMMENT_CREATE,
-				WriteKind.TEAM_INVITE)) {
+				WriteKind.TEAM_INVITE, WriteKind.TEAM_IMAGE_UPLOAD)) {
 			int dailyLimit = defaults.dailyLimitOf(kind);
 			redisReturns(kind, 1, 59);
 			dayReturns(kind, TODAY, dailyLimit);
