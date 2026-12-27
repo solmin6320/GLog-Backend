@@ -72,6 +72,14 @@ public class InMemoryChatObjectStorage implements ChatObjectStorage {
 	}
 
 	@Override
+	public void store(String key, byte[] bytes, String contentType) {
+		check();
+		if (objects.putIfAbsent(key, new StoredBytes(bytes.clone(), contentType)) != null) {
+			throw new ChatStorageException("이미 있는 키", null);
+		}
+	}
+
+	@Override
 	public String presignDownload(String key, String contentType, String contentDisposition, Duration ttl) {
 		check();
 		return BASE_URL + key + "?op=get&type=" + contentType + "&disposition="

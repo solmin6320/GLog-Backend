@@ -123,6 +123,7 @@ public abstract class TeamIntegrationTest extends AuthIntegrationTest {
 				+ t + ")");
 		jdbc.update("delete from team_member where member_id in (" + m + ") or team_id in (" + t + ")");
 		jdbc.update("delete from chat_channel where team_id in (select id from team where id in (" + t + ") or leader_id in (" + m + "))");
+		jdbc.update("delete from team_image_upload where member_id in (" + m + ") or team_id in (" + t + ")");
 		jdbc.update("delete from team where id in (" + t + ") or leader_id in (" + m + ")");
 	}
 
