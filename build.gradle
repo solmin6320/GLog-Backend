@@ -70,5 +70,7 @@ tasks.named('bootRun') {
 
 tasks.named('test') {
 	useJUnitPlatform()
+	// 기본값 512MB로는 전체 테스트가 메모리 부족으로 멈춤 (2026-12-27 main CI)
+	maxHeapSize = '1g'
 	systemProperty 'user.timezone', 'Asia/Seoul'
 }
