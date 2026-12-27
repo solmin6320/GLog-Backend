@@ -1,0 +1,49 @@
+# 팀 이미지 (기능명세서 2장 '팀 이미지', 2026-12-27 사용자 결정).
+# 올리기: createTeamImageUpload → 받은 주소로 S3에 PUT → setTeamImage
+
+extend type Mutation {
+    """
+    팀 이미지 업로드 주소 발급 (팀장과 시스템 관리자만). contentType은 image/png · image/jpeg, size는 1~1048576바이트(아니면 TEAM_IMAGE_INVALID).
+    저장소가 꺼져 있거나 응답하지 않으면 TEAM_IMAGE_UNAVAILABLE. 회원당 1분 10번 · 하루(KST) 30번, 넘으면 RATE_LIMITED(extensions.retryAfterSeconds)
+    """
+    createTeamImageUpload(teamId: ID!, contentType: String!, size: Int!): TeamImageUpload!
+    """
+    올린 파일을 팀 이미지로 확정한다 (팀장과 시스템 관리자만). 발급받은 본인이 10분 안에 한 번만 쓸 수 있고, 실패해도 다시 쓸 수 없다(새로 발급).
+    없거나 만료됐거나 이미 썼거나 남의 업로드면 TEAM_IMAGE_UPLOAD_EXPIRED.
+    올린 파일이 없거나, 크기 · 형식이 신고와 다르거나, 가로 · 세로가 1024를 넘거나, 그림으로 읽히지 않으면 TEAM_IMAGE_INVALID.
+    서버가 그림을 다시 저장해 위치 정보 같은 부가 정보를 지운다. 이전 이미지 주소는 바로 끊긴다
+    """
+    setTeamImage(teamId: ID!, uploadId: ID!): Team!
+    "팀 이미지를 지운다 (팀장과 시스템 관리자만). 주소도 바로 끊긴다. 이미지가 없으면 그대로 둔다"
+    removeTeamImage(teamId: ID!): Team!
+}
+
+type TeamImageUpload {
+    uploadId: ID!
+    "S3 presigned PUT 주소(5분). 이 주소로 파일 본문을 PUT한다"
+    uploadUrl: String!
+    "PUT에 그대로 실어야 하는 헤더(Content-Type·If-None-Match 등). Content-Length는 브라우저가 파일 크기로 채운다. 412는 이미 올라간 것"
+    requiredHeaders: [TeamImageUploadHeader!]!
+    "업로드 주소 만료 시각 (KST, ISO-8601)"
+    expiresAt: String!
+}
+
+type TeamImageUploadHeader {
+    name: String!
+    value: String!
+}
+
+extend type Team {
+    "팀 이미지 주소. 로그인 없이 열리고, 이미지를 바꾸거나 팀을 비공개로 바꾸면 새 주소가 된다. 없으면 null"
+    imageUrl: String
+}
+
+extend type TeamBoard {
+    "팀 이미지 주소(Team.imageUrl과 같은 값). 없으면 null"
+    imageUrl: String
+}
+
+extend type ProfileTeam {
+    "팀 이미지 주소(Team.imageUrl과 같은 값). 없으면 null"
+    imageUrl: String
+}

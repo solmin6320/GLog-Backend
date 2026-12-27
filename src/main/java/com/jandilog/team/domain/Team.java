@@ -34,6 +34,13 @@ public class Team {
 	@Column(name = "is_public", nullable = false)
 	private boolean publicTeam;
 
+	// 팀 이미지의 S3 키와 읽기 주소의 무작위 값. 둘 다 있거나 둘 다 없다
+	@Column(name = "image_key", length = 200)
+	private String imageKey;
+
+	@Column(name = "image_token", length = 64)
+	private String imageToken;
+
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private LocalDateTime createdAt;
 
@@ -71,8 +78,26 @@ public class Team {
 		this.leaderId = newLeaderId;
 	}
 
+	public void changeImage(String imageKey, String imageToken) {
+		this.imageKey = imageKey;
+		this.imageToken = imageToken;
+	}
+
+	public void clearImage() {
+		changeImage(null, null);
+	}
+
+	// 파일은 그대로 두고 읽기 주소만 바꾼다. 이미지가 없으면 그대로 둔다
+	public void changeImageToken(String imageToken) {
+		if (imageKey != null) {
+			this.imageToken = imageToken;
+		}
+	}
+
+	// 이미지 주소도 함께 끊는다
 	public void markDeleted(LocalDateTime now) {
 		this.deletedAt = now;
+		clearImage();
 	}
 
 	public boolean isDeleted() {
@@ -105,6 +130,14 @@ public class Team {
 
 	public boolean isPublic() {
 		return publicTeam;
+	}
+
+	public String getImageKey() {
+		return imageKey;
+	}
+
+	public String getImageToken() {
+		return imageToken;
 	}
 
 	public LocalDateTime getCreatedAt() {

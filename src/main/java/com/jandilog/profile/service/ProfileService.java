@@ -242,7 +242,8 @@ public class ProfileService {
 	// 지금 소속인 공개 팀만. 비공개 팀은 목록에서 뺀다
 	public List<ProfileTeam> publicTeams(long memberId) {
 		return teamReadModel.findCurrentPublicTeams(memberId).stream()
-				.map(team -> new ProfileTeam(team.id(), team.name(), team.description(), team.leader()))
+				.map(team -> new ProfileTeam(team.id(), team.name(), team.description(), team.leader(),
+						team.imageToken()))
 				.toList();
 	}
 

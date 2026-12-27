@@ -20,6 +20,11 @@ public class DisabledChatObjectStorage implements ChatObjectStorage {
 	}
 
 	@Override
+	public void store(String key, byte[] bytes, String contentType) {
+		throw unavailable();
+	}
+
+	@Override
 	public String presignDownload(String key, String contentType, String contentDisposition, Duration ttl) {
 		throw unavailable();
 	}

@@ -11,6 +11,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import software.amazon.awssdk.core.exception.SdkException;
+import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectsResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
@@ -70,6 +71,16 @@ public class S3ChatObjectStorage implements ChatObjectStorage, AutoCloseable {
 	}
 
 	@Override
+	public void store(String key, byte[] bytes, String contentType) {
+		try {
+			s3.putObject(b -> b.bucket(bucket).key(key).contentType(contentType).ifNoneMatch("*"),
+					RequestBody.fromBytes(bytes));
+		} catch (SdkException e) {
+			throw new ChatStorageException("객체 저장 실패", e);
+		}
+	}
+
+	@Override
 	public String presignDownload(String key, String contentType, String contentDisposition, Duration ttl) {
 		GetObjectRequest get = GetObjectRequest.builder().bucket(bucket).key(key).responseContentType(contentType)
 				.responseContentDisposition(contentDisposition).build();
@@ -93,7 +104,7 @@ public class S3ChatObjectStorage implements ChatObjectStorage, AutoCloseable {
 			if (e.statusCode() == 404) {
 				return Optional.empty();
 			}
-			// 버킷 전체 ListBucket 권한이 없으면 없는 객체도 403으로 온다(역할은 chat/ 접두사만 받는다). 권한 설정이 틀렸을 때 보이게 남긴다
+			// 버킷 전체 ListBucket 권한이 없으면 없는 객체도 403으로 온다(역할은 정한 접두사만 받는다). 권한 설정이 틀렸을 때 보이게 남긴다
 			if (e.statusCode() == 403) {
 				log.warn("S3 객체 확인이 403이에요. 올리지 않은 파일이거나 인스턴스 역할 권한이 틀렸어요. (key={})", key);
 				return Optional.empty();
