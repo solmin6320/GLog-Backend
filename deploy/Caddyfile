@@ -103,6 +103,15 @@
 			events 300
 			window 1m
 		}
+		# 팀 이미지 읽기: 로그인 없이 열리고 브라우저가 하루 저장한다. 한 공용 와이파이의 여러 명이 목록을 열어도 남는 값 (2026-12-27)
+		zone team_image {
+			match {
+				path /team-images/*
+			}
+			key {remote_host}
+			events 300
+			window 1m
+		}
 	}
 
 	# 빈도 제한 429(/graphql)를 브라우저가 읽게 앱의 RATE_LIMITED와 같은 GraphQL 오류 JSON으로 내린다 (2026-12-14)
@@ -139,6 +148,10 @@
 
 	log {
 		output stdout
-		format json
+		# 팀 이미지 주소의 무작위 값은 로그에 남기지 않는다 (2026-12-27)
+		format filter {
+			request>uri regexp (?i)^/team-images/.* /team-images/-
+			wrap json
+		}
 	}
 }
