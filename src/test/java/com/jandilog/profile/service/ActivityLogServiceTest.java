@@ -224,6 +224,7 @@ class ActivityLogServiceTest {
 
 		assertThat(log.months()).containsExactly(new ActivityLogMonth("2026-01", null, 31, 0, 0),
 				new ActivityLogMonth("2026-02", 18, 22, 0, 0), new ActivityLogMonth("2026-03", 27, 1, 0, 0));
+		assertThat(log.joinedOn()).isNull();
 	}
 
 	@Test
@@ -237,6 +238,7 @@ class ActivityLogServiceTest {
 		assertThat(log.months()).containsExactly(new ActivityLogMonth("2026-01", 0, 0, 0, 0),
 				new ActivityLogMonth("2026-02", 0, 0, 0, 0), new ActivityLogMonth("2026-03", 14, 0, 0, 0),
 				new ActivityLogMonth("2026-04", 7, 1, 0, 0));
+		assertThat(log.joinedOn()).isEqualTo("2026-03-30");
 	}
 
 	@Test

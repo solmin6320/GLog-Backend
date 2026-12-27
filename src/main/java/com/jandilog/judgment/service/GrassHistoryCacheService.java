@@ -60,6 +60,12 @@ public class GrassHistoryCacheService {
 		return Optional.ofNullable(lookup(memberId).snapshot());
 	}
 
+	// GitHub 가입일(UTC 일자). 전체 이력의 첫 날이고 전체 이력이 없으면 null.
+	// 2주 캐시의 첫 날은 가입일이 아니므로 find·lookup으로 읽은 전체 이력만 넘긴다 (2026-12-27 사용자 결정)
+	public static LocalDate joinedOn(Optional<GrassSnapshot> history) {
+		return history.map(GrassSnapshot::from).orElse(null);
+	}
+
 	// 기동 보충이 채울지 정할 때 쓴다. Redis를 읽지 못하면 UNREADABLE, 값이 깨졌으면 ABSENT
 	public GrassCacheState state(long memberId) {
 		return lookup(memberId).state();

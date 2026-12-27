@@ -31,7 +31,7 @@ class ProfileGrassHistoryIntegrationTest extends AdminIntegrationTest {
 	private static final String PROFILE = """
 			query($id: ID!) {
 			  profile(memberId: $id) {
-			    grass { from to fetchedAt days { date count } }
+			    grass { from to joinedOn fetchedAt days { date count } }
 			  }
 			}
 			""";
@@ -95,6 +95,7 @@ class ProfileGrassHistoryIntegrationTest extends AdminIntegrationTest {
 
 		assertThat(grass.path("from").asString()).isEqualTo(JOINED.toString());
 		assertThat(grass.path("to").asString()).isEqualTo(today.toString());
+		assertThat(grass.path("joinedOn").asString()).isEqualTo(JOINED.toString());
 		assertThat(grass.path("days").size()).isEqualTo(JOINED.datesUntil(today.plusDays(1)).count());
 		assertThat(grass.path("days").get(0).path("date").asString()).isEqualTo(JOINED.toString());
 		assertThat(grass.path("days").get(17).path("count").asInt()).isEqualTo(4);
@@ -104,7 +105,7 @@ class ProfileGrassHistoryIntegrationTest extends AdminIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("전체 이력 캐시가 없거나 깨졌으면 지난 주 월요일부터의 2주 캐시가 보인다")
+	@DisplayName("전체 이력 캐시가 없거나 깨졌으면 지난 주 월요일부터의 2주 캐시가 보이고 가입일은 null이다")
 	void fallsBackToTwoWeeks() {
 		long viewer = activeMember();
 		long missing = activeMember();
@@ -117,6 +118,8 @@ class ProfileGrassHistoryIntegrationTest extends AdminIntegrationTest {
 
 		assertThat(grassOf(viewer, missing).path("from").asString()).isEqualTo(twoWeeksFrom);
 		assertThat(grassOf(viewer, broken).path("from").asString()).isEqualTo(twoWeeksFrom);
+		assertThat(grassOf(viewer, missing).path("joinedOn").isNull()).isTrue();
+		assertThat(grassOf(viewer, broken).path("joinedOn").isNull()).isTrue();
 	}
 
 	@Test
