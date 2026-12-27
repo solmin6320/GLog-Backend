@@ -13,10 +13,12 @@ import java.util.Optional;
 import org.bson.types.ObjectId;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.jandilog.common.cache.TimedCache;
 import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.common.pagination.CursorCodec;
@@ -39,12 +41,15 @@ import com.jandilog.team.service.TeamAccessService;
 // 쓰기는 MongoDB를 먼저, post_index를 나중에 쓴다. 분산 트랜잭션은 쓰지 않고, 색인 쓰기가 실패하면
 // 방금 쓴 MongoDB 변경을 되돌려 두 곳이 어긋나지 않게 한다 (DB명세서 4-1)
 @Service
+@EnableConfigurationProperties(PostReadCacheProperties.class)
 public class PostService {
 
 	static final int PAGE_SIZE = CursorCodec.PAGE_SIZE;
 	private static final int POPULAR_TAG_LIMIT = 10;
 	// 태그 줄의 '최근' 기간: 오늘 포함 30일
 	private static final int POPULAR_TAG_RECENT_DAYS = 30;
+	// 저장해 두는 검색 조건 수 상한
+	private static final int READ_CACHE_MAX_ENTRIES = 1_000;
 
 	private static final Logger log = LoggerFactory.getLogger(PostService.class);
 
@@ -54,16 +59,21 @@ public class PostService {
 	private final TeamAccessService teamAccess;
 	private final TransactionTemplate transaction;
 	private final Clock clock;
+	// 조건별 글 수와 종류별 인기 태그. 둘 다 글을 많이 읽어서 잠깐 저장해 다시 쓴다
+	private final TimedCache<PostSearchCondition, Integer> countCache;
+	private final TimedCache<PostType, List<TagCount>> popularTagCache;
 
 	public PostService(PostRepository postRepository, PostIndexService postIndexService,
 			CommentRepository commentRepository, TeamAccessService teamAccess,
-			PlatformTransactionManager transactionManager, Clock clock) {
+			PlatformTransactionManager transactionManager, Clock clock, PostReadCacheProperties readCache) {
 		this.postRepository = postRepository;
 		this.postIndexService = postIndexService;
 		this.commentRepository = commentRepository;
 		this.teamAccess = teamAccess;
 		this.transaction = new TransactionTemplate(transactionManager);
 		this.clock = clock;
+		this.countCache = new TimedCache<>(readCache.ttl(), READ_CACHE_MAX_ENTRIES, clock);
+		this.popularTagCache = new TimedCache<>(readCache.ttl(), READ_CACHE_MAX_ENTRIES, clock);
 	}
 
 	// 작성일(written_date)은 서버 저장 시각의 KST 날짜다. 클라이언트 시계는 쓰지 않는다 (E-27)
@@ -190,13 +200,19 @@ public class PostService {
 				condition);
 	}
 
+	// 저장 시간 안에는 같은 조건의 건수를 다시 세지 않는다
 	public int count(PostSearchCondition condition) {
-		return (int) postRepository.count(condition);
+		return countCache.get(condition, () -> (int) postRepository.count(condition));
 	}
 
 	// 태그 줄: 최근 30일(오늘 포함, KST 0시 기준, 최초 작성 시각) 글에서 많이 쓴 상위 10개, 모자라면 전체 기간에서 많이 쓴 순으로
 	// 겹치지 않게 채운다. 같은 수는 이름순. count는 전체 기간에서 그 태그를 단 글 수 (기능명세서 3장, 2026-12-14)
+	// 저장 시간 안에는 같은 종류를 다시 집계하지 않는다
 	public List<TagCount> popularTags(PostType type) {
+		return popularTagCache.get(type, () -> readPopularTags(type));
+	}
+
+	private List<TagCount> readPopularTags(PostType type) {
 		Instant since = LocalDate.now(clock.withZone(TimeZones.KST)).minusDays(POPULAR_TAG_RECENT_DAYS - 1)
 				.atStartOfDay(TimeZones.KST).toInstant();
 		PostRepository.PopularTagRows rows = postRepository.popularTags(type, since, POPULAR_TAG_LIMIT);

@@ -41,21 +41,37 @@ class RequestHardeningIntegrationTest extends AuthIntegrationTest {
 	private ServletWebServerApplicationContext webContext;
 
 	private HttpResponse<String> postRaw(String bearer, String body) throws Exception {
-		return postRaw("/graphql", bearer, body);
-	}
-
-	private HttpResponse<String> postRaw(String path, String bearer, String body) throws Exception {
-		HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create("http://localhost:" + serverPort + path))
+		HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + serverPort + "/graphql"))
 				.header("Content-Type", "application/json")
-				.POST(HttpRequest.BodyPublishers.ofString(body));
-		if (bearer != null) {
-			builder.header("Authorization", "Bearer " + bearer);
-		}
-		return HttpClient.newHttpClient().send(builder.build(), HttpResponse.BodyHandlers.ofString());
+				.header("Authorization", "Bearer " + bearer)
+				.POST(HttpRequest.BodyPublishers.ofString(body))
+				.build();
+		return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
 	}
 
-	private String errorCode(HttpResponse<String> response) throws Exception {
-		JsonNode errors = objectMapper.readTree(response.body()).path("errors");
+	// 본문 길이만 알리는 머리말을 보내고 응답 전체를 읽는다. 서버는 길이만 보고 거부한 뒤 바로 연결을 닫아서,
+	// 본문까지 보내면 응답을 읽기 전에 연결이 끊길 수 있다
+	private String postHeadersOnly(String path, int contentLength) throws Exception {
+		try (Socket socket = new Socket("localhost", serverPort)) {
+			socket.setSoTimeout(30_000);
+			OutputStream out = socket.getOutputStream();
+			out.write(("POST " + path + " HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\n"
+					+ "Content-Length: " + contentLength + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+			out.flush();
+			socket.shutdownOutput();
+			return new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+		}
+	}
+
+	private void assertTooLargeRejected(String response) {
+		assertThat(response).startsWith("HTTP/1.1 400");
+		// 머리말과 청크 길이를 뺀 JSON 본문
+		String json = response.substring(response.indexOf('{'), response.lastIndexOf('}') + 1);
+		assertThat(errorCode(json)).isEqualTo("INVALID_INPUT");
+	}
+
+	private String errorCode(String json) {
+		JsonNode errors = objectMapper.readTree(json).path("errors");
 		return errors.path(0).path("extensions").path("code").asString(null);
 	}
 
@@ -66,19 +82,13 @@ class RequestHardeningIntegrationTest extends AuthIntegrationTest {
 
 	@Test
 	void 비로그인_1MB_초과_본문은_인증_전에_INVALID_INPUT으로_거부한다() throws Exception {
-		HttpResponse<String> response = postRaw(null, paddedQuery(1024 * 1024 + 10));
-
-		assertThat(response.statusCode()).isEqualTo(400);
-		assertThat(errorCode(response)).isEqualTo("INVALID_INPUT");
+		assertTooLargeRejected(postHeadersOnly("/graphql", 1024 * 1024 + 1));
 	}
 
 	// 보안 1 회귀: 디코딩 전 경로로 비교하던 필터를 /%67raphql로 건너뛰었다
 	@Test
 	void 인코딩한_경로로_보낸_1MB_초과_본문도_거부한다() throws Exception {
-		HttpResponse<String> response = postRaw("/%67raphql", null, paddedQuery(2 * 1024 * 1024));
-
-		assertThat(response.statusCode()).isEqualTo(400);
-		assertThat(errorCode(response)).isEqualTo("INVALID_INPUT");
+		assertTooLargeRejected(postHeadersOnly("/%67raphql", 2 * 1024 * 1024));
 	}
 
 	@Test
@@ -88,7 +98,7 @@ class RequestHardeningIntegrationTest extends AuthIntegrationTest {
 		HttpResponse<String> response = postRaw(bearer, paddedQuery(900 * 1024));
 
 		assertThat(response.statusCode()).isEqualTo(200);
-		assertThat(errorCode(response)).isNull();
+		assertThat(errorCode(response.body())).isNull();
 		assertThat(objectMapper.readTree(response.body()).path("data").path("me").path("id").asString()).isNotEmpty();
 	}
 

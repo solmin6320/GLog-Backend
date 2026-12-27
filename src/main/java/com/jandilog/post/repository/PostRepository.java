@@ -99,7 +99,7 @@ public class PostRepository {
 	// 태그별 쓴 수: 전체 기간(total)과 since 이후 작성 글(recent). 삭제된 글은 세지 않는다. type이 null이면 두 종류 전체.
 	// 한 번 훑어서 최근 쓴 순 상위 limit개(recent)와 전체 기간 쓴 순 상위 limit×2개(all)를 함께 돌려준다. 같은 수는 이름순
 	public PopularTagRows popularTags(PostType type, Instant since, int limit) {
-		// 종류를 늘 조건에 넣어 posts_type_createdAt 인덱스를 쓰게 한다
+		// 종류를 늘 조건에 넣어 type으로 시작하는 인덱스를 쓰게 한다
 		Document match = new Document("deletedAt", null).append("type", type != null ? type.name()
 				: new Document("$in", Arrays.stream(PostType.values()).map(PostType::name).toList()));
 		Document group = new Document("_id", "$tags")
@@ -143,7 +143,7 @@ public class PostRepository {
 	}
 
 	// 삭제되지 않은 글 + 종류 + 태그(정확히 일치) + 검색어(제목·내용·태그 텍스트 인덱스, 모든 검색어를 포함)
-	private static Document filter(PostSearchCondition condition) {
+	static Document filter(PostSearchCondition condition) {
 		Document filter = new Document("type", condition.type().name()).append("deletedAt", null);
 		if (condition.tag() != null) {
 			filter.append("tags", condition.tag());

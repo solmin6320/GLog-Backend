@@ -29,6 +29,13 @@ public class PersonalExemptionController {
 		return exemptionService.request(member.id(), teamId, memberId, weekStart, reason);
 	}
 
+	@MutationMapping
+	@PreAuthorize("hasRole('MEMBER')")
+	public boolean cancelPersonalExemption(@AuthenticationPrincipal AuthenticatedMember member, @Argument String id) {
+		exemptionService.cancel(member.id(), id);
+		return true;
+	}
+
 	@QueryMapping
 	@PreAuthorize("hasRole('MEMBER')")
 	public CursorPage<PersonalExemptionResponse> myPersonalExemptionRequests(@AuthenticationPrincipal AuthenticatedMember member,

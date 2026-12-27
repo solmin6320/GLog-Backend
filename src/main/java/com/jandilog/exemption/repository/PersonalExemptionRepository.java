@@ -23,6 +23,10 @@ public interface PersonalExemptionRepository extends JpaRepository<PersonalExemp
 	@Query("select p.memberId from PersonalExemption p where p.id = :id")
 	Optional<Long> findMemberIdById(@Param("id") long id);
 
+	// 요청한 본인의 요청일 때만 대상 회원을 돌려준다(취소 권한 확인)
+	@Query("select p.memberId from PersonalExemption p where p.id = :id and p.requestedBy = :requesterId")
+	Optional<Long> findMemberIdByIdAndRequestedBy(@Param("id") long id, @Param("requesterId") long requesterId);
+
 	long countByStatus(PersonalExemptionStatus status);
 
 	// 관리자 목록: 상태별 최신순(id 내림차순) 커서

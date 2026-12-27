@@ -29,6 +29,8 @@ type AdminMember {
     id: ID!
     githubLogin: String!
     nickname: String!
+    "프로필 사진 주소. 없으면 null"
+    profileImageUrl: String
     status: MemberStatus!
     role: MemberRole!
     "가입 시각 (KST, ISO-8601)"

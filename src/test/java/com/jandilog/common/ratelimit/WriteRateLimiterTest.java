@@ -43,7 +43,7 @@ class WriteRateLimiterTest {
 			Clock.fixed(NOW.toInstant(), TimeZones.KST));
 
 	static WriteLimitProperties defaults() {
-		return new WriteLimitProperties(30, 5, 20, 3, 20, 30, 30, 30, 30, 30, 30, 10, new Daily(1000, 50, 300, 50), 60);
+		return new WriteLimitProperties(30, 5, 20, 3, 20, 30, 30, 30, 30, 30, 30, 10, 60, new Daily(1000, 50, 300, 50), 60);
 	}
 
 	@SuppressWarnings({"unchecked", "rawtypes"})
@@ -74,7 +74,7 @@ class WriteRateLimiterTest {
 	// ----- 1분 창 -----
 
 	@Test
-	void 기본_상한은_채팅30_글5_댓글20_팀3_첨부20_수정삭제30_웹훅60() {
+	void 기본_상한은_채팅30_글5_댓글20_팀3_첨부20_수정삭제30_검색60_웹훅60() {
 		assertThat(defaults.limitOf(WriteKind.CHAT_MESSAGE)).isEqualTo(30);
 		assertThat(defaults.limitOf(WriteKind.POST_CREATE)).isEqualTo(5);
 		assertThat(defaults.limitOf(WriteKind.COMMENT_CREATE)).isEqualTo(20);
@@ -85,6 +85,7 @@ class WriteRateLimiterTest {
 			assertThat(defaults.limitOf(kind)).as(kind.name()).isEqualTo(30);
 		}
 		assertThat(defaults.limitOf(WriteKind.TEAM_INVITE)).isEqualTo(10);
+		assertThat(defaults.limitOf(WriteKind.POST_SEARCH)).isEqualTo(60);
 		assertThat(defaults.githubWebhook()).isEqualTo(60);
 	}
 
@@ -169,24 +170,28 @@ class WriteRateLimiterTest {
 		// 공지는 관리자만 써서 넣지 않았다
 		assertThat(WriteKind.ofField("updateNotice")).isNull();
 		assertThat(WriteKind.ofField("markNotificationsRead")).isNull();
+		// 글 검색은 Query라 Mutation 이름으로 찾지 않는다
+		assertThat(WriteKind.ofField("posts")).isNull();
 	}
 
 	@Test
 	void 상한은_1_이상이어야_한다() {
 		assertThatIllegalArgumentException().isThrownBy(
-				() -> new WriteLimitProperties(0, 5, 20, 3, 20, 30, 30, 30, 30, 30, 30, 10, new Daily(1000, 50, 300, 50), 60));
+				() -> new WriteLimitProperties(0, 5, 20, 3, 20, 30, 30, 30, 30, 30, 30, 10, 60, new Daily(1000, 50, 300, 50), 60));
 		assertThatIllegalArgumentException().isThrownBy(
-				() -> new WriteLimitProperties(30, 5, 20, -1, 20, 30, 30, 30, 30, 30, 30, 10, new Daily(1000, 50, 300, 50), 60));
+				() -> new WriteLimitProperties(30, 5, 20, -1, 20, 30, 30, 30, 30, 30, 30, 10, 60, new Daily(1000, 50, 300, 50), 60));
 		assertThatIllegalArgumentException().isThrownBy(
-				() -> new WriteLimitProperties(30, 5, 20, 3, 20, 30, 30, 0, 30, 30, 30, 10, new Daily(1000, 50, 300, 50), 60));
+				() -> new WriteLimitProperties(30, 5, 20, 3, 20, 30, 30, 0, 30, 30, 30, 10, 60, new Daily(1000, 50, 300, 50), 60));
 		assertThatIllegalArgumentException().isThrownBy(
-				() -> new WriteLimitProperties(30, 5, 20, 3, 20, 30, 30, 30, 30, 30, 30, 10, new Daily(1000, 50, 300, 50), 0));
+				() -> new WriteLimitProperties(30, 5, 20, 3, 20, 30, 30, 30, 30, 30, 30, 10, 60, new Daily(1000, 50, 300, 50), 0));
 		assertThatIllegalArgumentException().isThrownBy(
-				() -> new WriteLimitProperties(30, 5, 20, 3, 20, 30, 30, 30, 30, 30, 30, 10, null, 60));
+				() -> new WriteLimitProperties(30, 5, 20, 3, 20, 30, 30, 30, 30, 30, 30, 10, 60, null, 60));
 		assertThatIllegalArgumentException().isThrownBy(() -> new Daily(1000, 0, 300, 50));
 		assertThatIllegalArgumentException().isThrownBy(() -> new Daily(1000, 50, 300, 0));
 		assertThatIllegalArgumentException().isThrownBy(
-				() -> new WriteLimitProperties(30, 5, 20, 3, 20, 30, 30, 30, 30, 30, 30, 0, new Daily(1000, 50, 300, 50), 60));
+				() -> new WriteLimitProperties(30, 5, 20, 3, 20, 30, 30, 30, 30, 30, 30, 0, 60, new Daily(1000, 50, 300, 50), 60));
+		assertThatIllegalArgumentException().isThrownBy(
+				() -> new WriteLimitProperties(30, 5, 20, 3, 20, 30, 30, 30, 30, 30, 30, 10, 0, new Daily(1000, 50, 300, 50), 60));
 	}
 
 	// ----- 하루 창 -----

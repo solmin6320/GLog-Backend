@@ -5,7 +5,9 @@ extend type Query {
     """
     게시판 목록. 최신순, 커서 기반 20개.
     tag는 정확히 일치하는 태그, q는 제목·내용·태그 검색(앞뒤 공백 제외 2~50자, 공백으로 나눈 단어를 모두 포함한 글).
-    q·tag는 함께 쓰면 둘 다 만족하는 글만 나온다
+    q·tag는 함께 쓰면 둘 다 만족하는 글만 나온다.
+    q가 있으면 회원당 1분 60번(별칭마다 센다), 넘으면 RATE_LIMITED(extensions.retryAfterSeconds).
+    쿼리 복잡도는 하위 필드를 뺀 이 필드 하나를 10으로 센다(한도 50)
     """
     posts(type: PostType!, tag: String, q: String, "이전 페이지의 nextCursor" after: String): PostPage!
     "글 상세. 없으면 NOT_FOUND, 삭제된 글은 POST_DELETED"
@@ -13,7 +15,8 @@ extend type Query {
     """
     태그 줄에 보여줄 태그 10개. type을 생략하면 두 종류 전체. 삭제된 글은 세지 않는다.
     최근 30일(오늘 포함, KST 0시 기준, 최초 작성 시각) 글에서 많이 쓴 순으로 먼저 고르고,
-    10개가 안 되면 전체 기간에서 많이 쓴 순으로 겹치지 않게 채운다. 쓴 수가 같으면 태그 이름 오름차순
+    10개가 안 되면 전체 기간에서 많이 쓴 순으로 겹치지 않게 채운다. 쓴 수가 같으면 태그 이름 오름차순.
+    최대 1분 전에 집계한 값이다. 쿼리 복잡도는 하위 필드를 뺀 이 필드 하나를 10으로 센다(한도 50)
     """
     popularTags(type: PostType): [TagCount!]!
 }
@@ -102,7 +105,7 @@ type PostPage {
     items: [Post!]!
     "다음 페이지 커서. null이면 마지막"
     nextCursor: String
-    "현재 조건(종류·태그·검색어)의 전체 글 수. 요청했을 때만 센다"
+    "현재 조건(종류·태그·검색어)의 전체 글 수. 요청했을 때만 센다. 최대 1분 전에 센 값이다"
     totalCount: Int!
 }
 

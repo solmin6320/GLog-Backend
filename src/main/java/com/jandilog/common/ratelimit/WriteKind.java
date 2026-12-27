@@ -5,7 +5,8 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-// 회원별 쓰기 제한을 거는 Mutation 루트 필드와 Redis 키 이름 (2026-12-12 사용자 결정, 수정·삭제는 2026-12-13 P-03, 아이디 초대는 2026-12-14)
+// 회원별 빈도 제한을 거는 루트 필드와 Redis 키 이름 (2026-12-12 사용자 결정, 수정·삭제는 2026-12-13 P-03, 아이디 초대는 2026-12-14).
+// 글 검색(POST_SEARCH)만 Query이고 나머지는 Mutation이다 (2026-12-26 사용자 결정)
 public enum WriteKind {
 
 	// 스레드 답글 포함. 채팅 보내기는 GraphQL로만 받는다(STOMP SEND는 거부, C-01)
@@ -22,9 +23,12 @@ public enum WriteKind {
 	COMMENT_UPDATE("updateComment", "comment-update"),
 	COMMENT_DELETE("deleteComment", "comment-delete"),
 	// 아이디 초대 (2026-12-14 사용자 결정, 팀원 누구나 초대)
-	TEAM_INVITE("inviteToTeam", "team-invite");
+	TEAM_INVITE("inviteToTeam", "team-invite"),
+	// 검색어가 있는 글 목록 조회 (2026-12-26 사용자 결정)
+	POST_SEARCH("posts", "post-search");
 
 	private static final Map<String, WriteKind> BY_FIELD = Arrays.stream(values())
+			.filter(kind -> kind != POST_SEARCH)
 			.collect(Collectors.toUnmodifiableMap(WriteKind::fieldName, Function.identity()));
 
 	private final String fieldName;

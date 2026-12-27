@@ -39,6 +39,9 @@ public class MongoIndexInitializer implements ApplicationRunner {
 	public void run(ApplicationArguments args) {
 		ensure(Post.class, List.of(
 				new Index().on("type", Sort.Direction.ASC).on("createdAt", Sort.Direction.DESC).named("posts_type_createdAt"),
+				// 글 목록(최신순)과 건수. 삭제된 글을 인덱스에서 거른다 (2026-12-26)
+				new Index().on("type", Sort.Direction.ASC).on("deletedAt", Sort.Direction.ASC).on("_id", Sort.Direction.DESC)
+						.named("posts_type_deletedAt_id"),
 				new Index().on("tags", Sort.Direction.ASC).on("createdAt", Sort.Direction.DESC).named("posts_tags_createdAt"),
 				new Index().on("authorId", Sort.Direction.ASC).on("writtenDate", Sort.Direction.ASC)
 						.named("posts_authorId_writtenDate"),

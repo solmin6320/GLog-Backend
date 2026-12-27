@@ -128,6 +128,29 @@ class GraphQlLimitIntegrationTest extends AuthIntegrationTest {
 	}
 
 	@Test
+	void posts와_popularTags_루트_필드는_10으로_센다() {
+		// posts { totalCount }와 popularTags { tag }는 각각 11, me { id }는 2
+		String posts = "posts(type: DEVLOG) { totalCount }";
+		String tags = "popularTags { tag }";
+		String heavy = "p0: " + posts + " p1: " + posts + " t0: " + tags + " t1: " + tags;
+
+		assertExecuted(graphQl.post(bearerFor(memberId), "{ " + heavy + " m0: me { id } m1: me { id } m2: me { id } }"));
+		assertLimitExceeded(
+				graphQl.post(bearerFor(memberId), "{ " + heavy + " m0: me { id } m1: me { id } m2: me { id nickname } }"));
+		assertLimitExceeded(graphQl.post(bearerFor(memberId), aliased(5, posts)));
+		assertLimitExceeded(graphQl.post(bearerFor(memberId), aliased(5, tags)));
+	}
+
+	@Test
+	void 웹의_글_목록_요청은_한도_안이다() {
+		assertExecuted(graphQl.post(bearerFor(memberId), """
+				{ posts(type: DEVLOG) { items { id authorId author { id nickname profileImageUrl } teamId teamName type title
+				  tags isRecord createdAt updatedAt commentCount sections { problem cause solution did learned } }
+				  nextCursor totalCount } }
+				"""));
+	}
+
+	@Test
 	void 한도를_넘긴_요청은_관리자라도_막는다() {
 		assertLimitExceeded(graphQl.post(bearerFor(adminId), aliased(100, "adminDashboardSummary { pendingExemptions }")));
 	}

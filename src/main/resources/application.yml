@@ -140,6 +140,8 @@ jandilog:
     comment-delete: ${WRITE_LIMIT_COMMENT_DELETE:30}
     # 아이디 초대 1분 상한 (2026-12-14 사용자 결정)
     team-invite: ${WRITE_LIMIT_TEAM_INVITE:10}
+    # 검색어가 있는 글 목록 조회 1분 상한. 별칭마다 센다 (2026-12-26 사용자 결정)
+    post-search: ${WRITE_LIMIT_POST_SEARCH:60}
     # 하루(KST 자정 기준) 상한, 1분 상한과 둘 다 통과해야 쓴다 (2026-12-13 사용자 결정, P-01)
     daily:
       chat-message: ${WRITE_LIMIT_DAILY_CHAT_MESSAGE:1000}
@@ -148,6 +150,10 @@ jandilog:
       team-invite: ${WRITE_LIMIT_DAILY_TEAM_INVITE:50}
     # GitHub 웹훅 레포 연결 하나당 1분 상한. 서명이 맞는 요청만 세고 넘으면 429 (2026-12-13 사용자 결정, P-02)
     github-webhook: ${WRITE_LIMIT_GITHUB_WEBHOOK:60}
+
+  # 태그 줄과 글 목록 건수를 서버 메모리에 저장해 두는 시간. 0이면 저장하지 않는다 (2026-12-26 사용자 결정)
+  post-read-cache:
+    ttl: ${POST_READ_CACHE_TTL:60s}
 
   github-webhook:
     # 레포 연결 화면에 보여 줄 웹훅 주소의 앞부분. OAuth 콜백과 같은 백엔드 공개 주소를 쓴다

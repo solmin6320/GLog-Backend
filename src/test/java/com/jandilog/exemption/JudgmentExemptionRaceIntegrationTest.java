@@ -207,6 +207,45 @@ class JudgmentExemptionRaceIntegrationTest extends ExemptionIntegrationTest {
 		}
 	}
 
+	@Test
+	@DisplayName("면제로 계산한 뒤 저장 전에 면제가 취소되면 면제로 확정하지 않고 보류로 두었다가 다시 판정한다")
+	void exemptionCancelledBeforeRecordIsHeldAndJudgedAgain() throws Exception {
+		long leader = activeMember();
+		long team = newTeam("경쟁취소팀", leader);
+		long member = activeMember();
+		join(team, member);
+		approve(requestPersonal(leader, team, member, WEEK, "시험").path("id").asLong());
+		AtomicReference<Thread> judgingThread = new AtomicReference<>();
+		ExecutorService pool = Executors.newSingleThreadExecutor(task -> {
+			Thread thread = new Thread(task, "judging-under-test");
+			judgingThread.set(thread);
+			return thread;
+		});
+		try (Connection canceller = dataSource.getConnection()) {
+			canceller.setAutoCommit(false);
+			try (PreparedStatement lock = canceller.prepareStatement("select id from member where id = ? for update")) {
+				lock.setLong(1, member);
+				lock.executeQuery().close();
+			}
+			Future<Outcome> judging = pool.submit(() -> memberJudgment.judge(member, WEEK));
+			awaitLockWait(judgingThread.get());
+			try (PreparedStatement delete = canceller.prepareStatement("delete from personal_exemption where member_id = ?")) {
+				delete.setLong(1, member);
+				delete.executeUpdate();
+			}
+			canceller.commit();
+
+			Outcome outcome = judging.get(30, TimeUnit.SECONDS);
+			assertThat(outcome.judgment().getStatus().name()).isEqualTo("HOLD");
+			assertThat(warningRowCount(member)).isZero();
+		}
+		finally {
+			pool.shutdownNow();
+		}
+		assertThat(memberJudgment.judge(member, WEEK, true).judgment().getStatus().name()).isEqualTo("FAIL");
+		assertThat(warningRowCount(member)).isEqualTo(1);
+	}
+
 	// 판정 저장이 회원 락을 잡으러 들어갈 때까지 기다린다. 승인 쪽이 락을 쥐고 있어 들어간 스레드는 락 대기에 머문다
 	private static void awaitLockWait(Thread thread) throws InterruptedException {
 		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
