@@ -88,7 +88,16 @@ type ProfileWarning {
     streak: Int
 }
 
+"소속 팀 카드. 공개 팀 값만 담는다"
 type ProfileTeam {
     id: ID!
     name: String!
+    "팀 소개. 없으면 null"
+    description: String
+    "지금 팀원 수 (팀장 포함)"
+    memberCount: Int!
+    "이 프로필의 회원이 그 팀의 팀장인가 (보는 사람 기준이 아니다)"
+    isLeader: Boolean!
+    "이번 주 요약. 팀 현황판과 같은 기준이고 잔디는 캐시만 읽는다. 팀이 여러 개여도 쿼리가 팀 수만큼 늘지 않는다"
+    weekSummary: TeamWeekSummary!
 }
