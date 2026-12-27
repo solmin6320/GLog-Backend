@@ -4,6 +4,15 @@
 	# 빈도 제한 플러그인 순서 지정
 	order rate_limit before basic_auth
 
+	# 기본 로거(접근 로그 밖의 경고 · 오류)에도 팀 이미지 주소의 무작위 값을 남기지 않는다.
+	# 받다가 끊긴 요청의 'aborting with incomplete response' 경고에 주소가 들어 있었다 (보안 점검 L-1)
+	log {
+		format filter {
+			request>uri regexp (?i)^/team-images/.* /team-images/-
+			wrap json
+		}
+	}
+
 	servers {
 		timeouts {
 			# 느린 요청(slowloris) 차단: 헤더·본문을 이 시간 안에 다 보내지 않으면 끊는다 (S2-03)
@@ -138,6 +147,14 @@
 		not path_regexp ^/webhooks/github/[1-9][0-9]{0,17}$
 	}
 	respond @github_webhook_bad 404
+
+	# 팀 이미지는 응답(최대 300KB) 앞 64KB를 Caddy가 담고 나머지는 소켓 버퍼에 들어가 앱을 바로 놓아 준다 (보안 점검 H-1)
+	# 더 크게 담으면 Caddy 메모리 한도(512MB)에 가까워진다
+	@team_image path /team-images/*
+	reverse_proxy @team_image app:8080 {
+		request_buffers 260KB
+		response_buffers 64KB
+	}
 
 	# 앱 컨테이너(같은 Docker 네트워크의 app:8080)로 넘긴다. 앱 포트는 밖에 열지 않는다
 	reverse_proxy app:8080 {

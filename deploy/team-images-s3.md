@@ -36,10 +36,23 @@ EC2 인스턴스 역할의 S3 정책 `Statement`에 아래 하나를 더한다(`
 | 키 | 내용 | 지우는 때 |
 |---|---|---|
 | `team/{teamId}/upload/{uploadId}` | 브라우저가 올린 원본 | 확정 직후. 확정하지 않으면 24시간 뒤 정리 |
-| `team/{teamId}/image/{uploadId}` | 서버가 부가 정보 없이 다시 저장한 이미지 | 바꾸기 · 지우기 · 팀 삭제 직후. 실패하면 24시간 뒤 정리 |
+| `team/{teamId}/image/{uploadId}` | 서버가 긴 변 256 이하로 줄이고 부가 정보 없이 다시 저장한 이미지(300KB 이하) | 바꾸기 · 지우기 · 팀 삭제 직후. 실패하면 24시간 뒤 정리 |
 
 ## 4. 켠 뒤 확인
 
 1. 팀장으로 이미지를 올리고 팀 화면에서 보이는지 본다.
 2. 이미지를 지우고 아까 주소가 404인지 본다.
 3. 다음 날 04:40 로그에 `팀 이미지 정리: …`가 나오고 실패가 0개인지 본다.
+
+## 5. 되돌렸다가 다시 올릴 때
+
+팀 이미지를 모르는 예전 버전은 팀을 비공개로 바꿔도 이미지 주소를 바꾸지 않는다. 그대로 다시 올리면 공개일 때 알려진 주소가 살아난다. 새 버전이 뜨고 예전 앱이 내려간 뒤 비공개 팀의 주소를 한 번 바꾼다. 파일은 그대로이고 화면에는 새 주소가 나온다.
+
+```sql
+UPDATE team
+SET image_token = translate(encode(substring(sha256(convert_to(
+      gen_random_uuid()::text || gen_random_uuid()::text, 'UTF8')) FROM 1 FOR 24), 'base64'), '+/', '-_')
+WHERE is_public = false AND image_token IS NOT NULL AND deleted_at IS NULL;
+```
+
+처음 배포할 때와 되돌리지 않고 올릴 때는 하지 않는다.
