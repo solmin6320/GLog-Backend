@@ -48,7 +48,7 @@ class GitHubProfileCacheServiceTest {
 	static GitHubProfileData data() {
 		return new GitHubProfileData(
 				List.of(new GitHubRepository("octocat/open", "open", "https://github.com/octocat/open", "설명", "Java",
-						"#b07219", 3, 1, true, "2026-12-02T00:30:00")),
+						"#b07219", 3, 1, true, "2026-12-02T00:30:00", true)),
 				1, List.of(), GitHubSectionStatus.OK,
 				List.of(new GitHubOrganization("jandi-org", "https://github.com/jandi-org", null)),
 				GitHubSectionStatus.NO_PERMISSION, List.of(), 5);
@@ -74,7 +74,8 @@ class GitHubProfileCacheServiceTest {
 		ArgumentCaptor<String> json = ArgumentCaptor.forClass(String.class);
 		verify(values).set(eq("githubprofile:7"), json.capture(), eq(Duration.ofHours(26)));
 		assertThat(stored.fetchedAt()).isEqualTo("2026-12-14T06:00:00");
-		assertThat(json.getValue()).contains("\"isFork\":true").contains("\"projectsStatus\":\"NO_PERMISSION\"");
+		assertThat(json.getValue()).contains("\"isFork\":true").contains("\"ownerIsOrganization\":true")
+				.contains("\"projectsStatus\":\"NO_PERMISSION\"");
 		// Projects를 불러오지 못했으면 공개 수는 null로 둔다
 		assertThat(stored.data().projectCount()).isNull();
 
@@ -82,6 +83,42 @@ class GitHubProfileCacheServiceTest {
 		GitHubProfileCacheService.Lookup lookup = service.lookup(MEMBER);
 		assertThat(lookup.state()).isEqualTo(GrassCacheState.PRESENT);
 		assertThat(lookup.snapshot()).isEqualTo(stored);
+	}
+
+	// 저장된 레포 한 줄의 필드 모양만 바꾼 캐시
+	private GitHubProfileCacheService.Lookup lookupWith(String repositoryFields) {
+		String repository = "{\"nameWithOwner\":\"jandi-org/open\",\"name\":\"open\","
+				+ "\"url\":\"https://github.com/jandi-org/open\",\"description\":null,\"primaryLanguage\":null,"
+				+ "\"languageColor\":null,\"stargazerCount\":3,\"forkCount\":1,\"isFork\":false,"
+				+ "\"pushedAt\":\"2026-12-02T00:30:00\"" + repositoryFields + "}";
+		when(values.get("githubprofile:7")).thenReturn("{\"memberId\":7,\"fetchedAt\":\"2026-12-14T06:00:00\","
+				+ "\"data\":{\"repositories\":[" + repository + "],\"repositoryCount\":1,\"pinnedRepositories\":["
+				+ repository + "],\"organizationsStatus\":\"OK\",\"organizations\":[],\"projectsStatus\":\"OK\","
+				+ "\"projects\":[],\"projectCount\":0}}");
+		return service.lookup(MEMBER);
+	}
+
+	@Test
+	void 주인_종류가_없는_옛_캐시도_읽고_조직이_아닌_것으로_본다() {
+		for (String fields : List.of("", ",\"ownerIsOrganization\":null")) {
+			GitHubProfileCacheService.Lookup lookup = lookupWith(fields);
+
+			assertThat(lookup.state()).as(fields).isEqualTo(GrassCacheState.PRESENT);
+			assertThat(lookup.snapshot().data().pinnedRepositories()).singleElement().satisfies(repository -> {
+				assertThat(repository.nameWithOwner()).isEqualTo("jandi-org/open");
+				assertThat(repository.ownerIsOrganization()).isFalse();
+			});
+			assertThat(lookup.snapshot().data().repositories()).hasSize(1);
+		}
+	}
+
+	// 되돌린 옛 서버가 새 값이 든 캐시를 읽는 경우와 같다
+	@Test
+	void 모르는_필드가_든_캐시도_읽는다() {
+		GitHubProfileCacheService.Lookup lookup = lookupWith(",\"ownerIsOrganization\":true,\"futureField\":true");
+
+		assertThat(lookup.state()).isEqualTo(GrassCacheState.PRESENT);
+		assertThat(lookup.snapshot().data().pinnedRepositories().get(0).ownerIsOrganization()).isTrue();
 	}
 
 	@Test

@@ -13,5 +13,12 @@ public record GitHubRepository(
 		@JsonProperty("stargazerCount") int stargazerCount,
 		@JsonProperty("forkCount") int forkCount,
 		@JsonProperty("isFork") boolean isFork,
-		@JsonProperty("pushedAt") String pushedAt) {
+		@JsonProperty("pushedAt") String pushedAt,
+		@JsonProperty("ownerIsOrganization") Boolean ownerIsOrganization) {
+
+	// 이 값이 없는 옛 캐시는 false로 읽음. boolean이면 Jackson 3이 빠진 값에서 실패해 캐시를 통째로 버린다
+	public GitHubRepository {
+		ownerIsOrganization = Boolean.TRUE.equals(ownerIsOrganization);
+	}
+
 }

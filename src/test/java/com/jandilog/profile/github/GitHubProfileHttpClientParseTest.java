@@ -85,7 +85,8 @@ class GitHubProfileHttpClientParseTest {
 		missingPrivate.remove("isPrivate");
 		String body = repositoriesBody(GITHUB_ID, 6, List.of(publicRepo("open"), repo("secret", true, "PRIVATE"),
 				repo("inner", false, "INTERNAL"), repo("mixed", true, "PUBLIC"), missingVisibility, missingPrivate),
-				List.of(repo("pinned-secret", true, "PRIVATE"), publicRepo("pinned-open")));
+				List.of(repo("pinned-secret", true, "PRIVATE"), repo("pinned-inner", false, "INTERNAL"),
+						publicRepo("pinned-open")));
 
 		GitHubProfileHttpClient.Repositories result = GitHubProfileHttpClient.parseRepositories(body, GITHUB_ID);
 
@@ -105,9 +106,32 @@ class GitHubProfileHttpClientParseTest {
 
 		assertThat(items.get(0)).isEqualTo(new GitHubRepository("octocat/open", "open",
 				"https://github.com/octocat/open", "<b>설명</b> open", "Java", "#b07219", 3, 1, false,
-				"2026-12-02T00:30:00"));
+				"2026-12-02T00:30:00", false));
 		assertThat(items.get(1).isFork()).isTrue();
 		assertThat(items.get(1).primaryLanguage()).isNull();
+	}
+
+	@Test
+	void 레포_주인은_Organization일_때만_조직이고_없거나_모르는_값은_false다() {
+		Map<String, Object> organization = publicRepo("org");
+		organization.put("owner", Map.of("__typename", "Organization"));
+		List<Object> nodes = new ArrayList<>(List.of(organization, publicRepo("no-owner")));
+		for (Object owner : new Object[] { Map.of("__typename", "User"), Map.of("__typename", "Enterprise"),
+				Map.of("__typename", "organization"), Map.of("__typename", true), Map.of(), "Organization", null }) {
+			Map<String, Object> repo = publicRepo("r" + nodes.size());
+			repo.put("owner", owner);
+			nodes.add(repo);
+		}
+
+		List<GitHubRepository> items = GitHubProfileHttpClient
+				.parseRepositories(repositoriesBody(GITHUB_ID, 9, nodes, List.of()), GITHUB_ID).items();
+		List<GitHubRepository> pinned = GitHubProfileHttpClient.parseRepositories(
+				repositoriesBody(GITHUB_ID, 0, List.of(), nodes.subList(0, 3)), GITHUB_ID).pinned();
+
+		assertThat(items).hasSize(9);
+		assertThat(items).filteredOn(GitHubRepository::ownerIsOrganization).extracting(GitHubRepository::name)
+				.containsExactly("org");
+		assertThat(pinned).extracting(GitHubRepository::ownerIsOrganization).containsExactly(true, false, false);
 	}
 
 	@Test
@@ -155,7 +179,8 @@ class GitHubProfileHttpClientParseTest {
 				.contains("repositories(first: 30, privacy: PUBLIC, ownerAffiliations: [OWNER],")
 				.contains("orderBy: {field: PUSHED_AT, direction: DESC}")
 				.contains("pinnedItems(first: 6, types: [REPOSITORY])")
-				.contains("isPrivate visibility");
+				.contains("isPrivate visibility")
+				.containsPattern("repositories\\(.*owner \\{ __typename } } }.*pinnedItems\\(.*owner \\{ __typename } } }");
 		assertThat(GitHubProfileHttpClient.PROJECT_QUERY)
 				.contains("projectsV2(first: 100, orderBy: {field: UPDATED_AT, direction: DESC})")
 				.contains("public");
