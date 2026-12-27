@@ -37,6 +37,7 @@ import com.jandilog.judgment.service.GrassHistoryClient;
 import com.jandilog.judgment.service.GrassViewFillService;
 import com.jandilog.member.domain.Member;
 import com.jandilog.member.repository.MemberRepository;
+import com.jandilog.profile.dto.ActivityLogDay;
 import com.jandilog.profile.dto.ActivityPeriod;
 import com.jandilog.profile.dto.ProfileGrass;
 import com.jandilog.profile.dto.ProfileView;
@@ -148,6 +149,16 @@ class GrassJoinedOnTest {
 		storeHistory(TODAY.minusDays(1));
 
 		assertJoinedOnEverywhere("2026-10-13");
+	}
+
+	// 2주 캐시가 없으면 가입 전 날이 어느 캐시에도 없다
+	@Test
+	void 이번_주에_가입하고_2주_캐시가_없으면_가입_전_날은_0이고_오늘_뒤는_null이다() {
+		storeHistory(TODAY.minusDays(1));
+
+		assertThat(activityLogs.of(VIEWER_ID, Long.toString(MEMBER_ID), ActivityPeriod.THIS_WEEK).days())
+				.extracting(ActivityLogDay::contributionCount)
+				.containsExactly(0, 1, 1, null, null, null, null);
 	}
 
 	@Test

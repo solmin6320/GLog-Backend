@@ -140,18 +140,18 @@ class ActivityLogServiceTest {
 
 	@Test
 	void 기여는_두_캐시를_합치고_오늘_뒤와_캐시_밖은_null이다() {
-		// 오늘 12-18(금). 2주 캐시 12-16~12-18(12시, 2), 전체 이력 12-15~12-17(6시, 5)
+		// 오늘 12-18(금, 캐시에 아직 없음). 2주 캐시 12-16~12-17(12시, 2), 전체 이력 12-14~12-16(6시, 5)
 		at(LocalDateTime.of(2026, 12, 18, 12, 0));
 		when(grassCacheService.findLatest(ME)).thenReturn(Optional.of(
-				snapshot(ME, LocalDate.of(2026, 12, 16), LocalDate.of(2026, 12, 18), 2,
+				snapshot(ME, LocalDate.of(2026, 12, 16), LocalDate.of(2026, 12, 17), 2,
 						LocalDateTime.of(2026, 12, 18, 12, 0))));
 		when(historyCacheService.lookup(ME)).thenReturn(new GrassHistoryCacheService.Lookup(GrassCacheState.PRESENT,
-				snapshot(ME, LocalDate.of(2026, 12, 15), LocalDate.of(2026, 12, 17), 5,
+				snapshot(ME, LocalDate.of(2026, 12, 14), LocalDate.of(2026, 12, 16), 5,
 						LocalDateTime.of(2026, 12, 18, 6, 0))));
 
 		ActivityLog log = service.mine(ME, ActivityPeriod.THIS_WEEK);
 
-		assertThat(contributions(log)).containsExactly(null, 5, 2, 2, 2, null, null);
+		assertThat(contributions(log)).containsExactly(5, 5, 2, 2, null, null, null);
 		assertThat(log.grassFetchedAt()).isEqualTo("2026-12-18T12:00:00");
 		verify(fillService, never()).fillOwn(anyLong());
 	}
