@@ -124,7 +124,7 @@ class RepositoryViewHttpClientTest {
 
 	static GitHubRepository repository(String name, boolean fork, String pushedAt) {
 		return new GitHubRepository("octocat/" + name, name, "https://github.com/octocat/" + name, null, null, null, 0,
-				0, fork, pushedAt);
+				0, fork, pushedAt, false);
 	}
 
 	private RepositoryFirstView fetch() {

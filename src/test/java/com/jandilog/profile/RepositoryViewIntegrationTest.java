@@ -67,11 +67,16 @@ class RepositoryViewIntegrationTest extends AdminIntegrationTest {
 	}
 
 	private void saveProfile(long memberId, String... names) throws Exception {
+		saveProfileWithPinned(memberId, List.of(), names);
+	}
+
+	private void saveProfileWithPinned(long memberId, List<GitHubRepository> pinned, String... names)
+			throws Exception {
 		List<GitHubRepository> repositories = java.util.Arrays.stream(names)
 				.map(name -> new GitHubRepository("octocat/" + name, name, "https://github.com/octocat/" + name, null,
-						null, null, 0, 0, false, "2026-12-14T10:00:00"))
+						null, null, 0, 0, false, "2026-12-14T10:00:00", false))
 				.toList();
-		GitHubProfileData data = new GitHubProfileData(repositories, repositories.size(), List.of(),
+		GitHubProfileData data = new GitHubProfileData(repositories, repositories.size(), pinned,
 				GitHubSectionStatus.OK, List.of(), GitHubSectionStatus.OK, List.of(), 0);
 		redis.opsForValue().set(GitHubProfileCacheService.key(memberId),
 				objectMapper.writeValueAsString(new GitHubProfileSnapshot(memberId, "2026-12-15T06:00:00", data)));
@@ -144,6 +149,19 @@ class RepositoryViewIntegrationTest extends AdminIntegrationTest {
 		assertNotFound(owner, Long.toString(owner), "nowprivate");
 		assertNotFound(owner, Long.toString(owner), "../open");
 		assertNotFound(owner, "999999999", "open");
+	}
+
+	@Test
+	@DisplayName("고정한 조직 레포는 이름으로 부르면 NOT_FOUND다. 본인 소유 레포만 연다")
+	void pinnedOrganizationRepository() throws Exception {
+		long owner = member();
+		saveProfileWithPinned(owner, List.of(new GitHubRepository("jandi-org/team-repo", "team-repo",
+				"https://github.com/jandi-org/team-repo", null, null, null, 0, 0, false, null, true)), "open");
+		saveView(owner, "team-repo");
+
+		assertNotFound(owner, Long.toString(owner), "team-repo");
+		assertNotFound(owner, Long.toString(owner), "jandi-org/team-repo");
+		assertThat(view(owner, owner, "open").path("status").asString()).isEqualTo("NOT_LOADED");
 	}
 
 	@Test

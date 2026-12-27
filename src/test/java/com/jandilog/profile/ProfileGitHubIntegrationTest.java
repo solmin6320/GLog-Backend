@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.BooleanNode;
 import com.jandilog.profile.github.GitHubOrganization;
 import com.jandilog.profile.github.GitHubProfileCacheService;
 import com.jandilog.profile.github.GitHubProfileData;
@@ -30,8 +31,8 @@ class ProfileGitHubIntegrationTest extends AdminIntegrationTest {
 			  profile(memberId: $id) {
 			    github {
 			      status fetchedAt repositoryCount organizationsStatus projectsStatus projectCount
-			      repositories { nameWithOwner name url description primaryLanguage languageColor stargazerCount forkCount isFork pushedAt }
-			      pinnedRepositories { name }
+			      repositories { nameWithOwner name url description primaryLanguage languageColor stargazerCount forkCount isFork pushedAt ownerIsOrganization }
+			      pinnedRepositories { name ownerIsOrganization }
 			      organizations { login url avatarUrl }
 			      projects { title url shortDescription closed updatedAt }
 			    }
@@ -66,9 +67,9 @@ class ProfileGitHubIntegrationTest extends AdminIntegrationTest {
 		long viewer = member();
 		GitHubProfileData data = new GitHubProfileData(
 				List.of(new GitHubRepository("octocat/open", "open", "https://github.com/octocat/open", "<설명>",
-						"Java", "#b07219", 3, 1, true, "2026-12-02T00:30:00")),
+						"Java", "#b07219", 3, 1, true, "2026-12-02T00:30:00", false)),
 				42, List.of(new GitHubRepository("org/pinned", "pinned", "https://github.com/org/pinned", null, null,
-						null, 0, 0, false, null)),
+						null, 0, 0, false, null, true)),
 				GitHubSectionStatus.OK, List.of(new GitHubOrganization("jandi-org", "https://github.com/jandi-org", null)),
 				GitHubSectionStatus.NO_PERMISSION, List.<GitHubProject>of(), null);
 		redis.opsForValue().set(GitHubProfileCacheService.key(owner),
@@ -86,11 +87,34 @@ class ProfileGitHubIntegrationTest extends AdminIntegrationTest {
 		assertThat(repository.path("description").asString()).isEqualTo("<설명>");
 		assertThat(repository.path("pushedAt").asString()).isEqualTo("2026-12-02T00:30:00");
 		assertThat(mine.path("pinnedRepositories").get(0).path("name").asString()).isEqualTo("pinned");
+		assertThat(repository.path("ownerIsOrganization")).isEqualTo(BooleanNode.FALSE);
+		assertThat(mine.path("pinnedRepositories").get(0).path("ownerIsOrganization")).isEqualTo(BooleanNode.TRUE);
 		assertThat(mine.path("organizations").get(0).path("avatarUrl").isNull()).isTrue();
 		assertThat(mine.path("organizationsStatus").asString()).isEqualTo("OK");
 		assertThat(mine.path("projectsStatus").asString()).isEqualTo("NO_PERMISSION");
 		assertThat(mine.path("projects")).isEmpty();
 		assertThat(mine.path("projectCount").isNull()).isTrue();
+	}
+
+	@Test
+	@DisplayName("ownerIsOrganization이 없는 옛 캐시와 모르는 필드가 든 캐시도 그대로 읽는다")
+	void otherVersionCache() {
+		long owner = member();
+		String repository = "{\"nameWithOwner\":\"org/pinned\",\"name\":\"pinned\","
+				+ "\"url\":\"https://github.com/org/pinned\",\"stargazerCount\":0,\"forkCount\":0,\"isFork\":false%s}";
+		String cache = "{\"memberId\":" + owner + ",\"fetchedAt\":\"2026-12-14T06:00:00\",\"data\":{\"repositories\":[],"
+				+ "\"repositoryCount\":0,\"pinnedRepositories\":[" + repository + "],\"organizationsStatus\":\"OK\","
+				+ "\"organizations\":[],\"projectsStatus\":\"OK\",\"projects\":[],\"projectCount\":0}}";
+		for (String fields : List.of("", ",\"futureField\":true")) {
+			redis.opsForValue().set(GitHubProfileCacheService.key(owner), cache.formatted(fields));
+
+			JsonNode github = github(owner, owner);
+
+			assertThat(github.path("status").asString()).as(fields).isEqualTo("OK");
+			assertThat(github.path("pinnedRepositories").get(0).path("name").asString()).isEqualTo("pinned");
+			assertThat(github.path("pinnedRepositories").get(0).path("ownerIsOrganization"))
+					.isEqualTo(BooleanNode.FALSE);
+		}
 	}
 
 	@Test
