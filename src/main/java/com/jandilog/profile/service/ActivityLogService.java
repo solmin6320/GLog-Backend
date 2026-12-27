@@ -107,7 +107,7 @@ public class ActivityLogService {
 
 		LocalDate joinedOn = GrassHistoryCacheService.joinedOn(history);
 		boolean yearly = period == ActivityPeriod.THIS_YEAR;
-		List<ActivityLogDay> days = yearly ? List.of() : days(from, to, today, grass, records, comments);
+		List<ActivityLogDay> days = yearly ? List.of() : days(from, to, today, grass, joinedOn, records, comments);
 		List<ActivityLogMonth> months = yearly
 				? months(from, today, grass, joinedOn, records, comments)
 				: List.of();
@@ -117,17 +117,16 @@ public class ActivityLogService {
 	}
 
 	private static List<ActivityLogDay> days(LocalDate from, LocalDate to, LocalDate today, MergedGrass grass,
-			Map<LocalDate, Integer> records, Map<LocalDate, Integer> comments) {
+			LocalDate joinedOn, Map<LocalDate, Integer> records, Map<LocalDate, Integer> comments) {
 		List<ActivityLogDay> days = new ArrayList<>();
 		for (LocalDate date = from; !date.isAfter(to); date = date.plusDays(1)) {
-			days.add(new ActivityLogDay(date.toString(), contribution(grass, date, today),
+			days.add(new ActivityLogDay(date.toString(), contribution(grass, date, today, joinedOn),
 					records.getOrDefault(date, 0), comments.getOrDefault(date, 0)));
 		}
 		return days;
 	}
 
 	// from이 있는 달부터 이번 달까지 달별 합계. 이번 달은 오늘까지 센다.
-	// joinedOn: GitHub 가입일. 그 앞은 0으로 세고, 가입일을 모르면(null) 모르는 날이다
 	private static List<ActivityLogMonth> months(LocalDate from, LocalDate today, MergedGrass grass,
 			LocalDate joinedOn, Map<LocalDate, Integer> records, Map<LocalDate, Integer> comments) {
 		List<ActivityLogMonth> months = new ArrayList<>();
@@ -139,10 +138,7 @@ public class ActivityLogService {
 			int recordCount = 0;
 			int commentCount = 0;
 			for (; !date.isAfter(today) && YearMonth.from(date).equals(month); date = date.plusDays(1)) {
-				Integer count = contribution(grass, date, today);
-				if (count == null && joinedOn != null && date.isBefore(joinedOn)) {
-					count = 0;
-				}
+				Integer count = contribution(grass, date, today, joinedOn);
 				if (count == null) {
 					unknownDays++;
 				}
@@ -196,13 +192,16 @@ public class ActivityLogService {
 		}
 	}
 
-	// 오늘 뒤의 날과 캐시에 없는 날은 null
-	private static Integer contribution(MergedGrass grass, LocalDate date, LocalDate today) {
+	// 오늘 뒤의 날과 캐시에 없는 날은 null. 캐시에 없어도 가입 전 날은 0
+	private static Integer contribution(MergedGrass grass, LocalDate date, LocalDate today, LocalDate joinedOn) {
 		if (grass == null || date.isAfter(today)) {
 			return null;
 		}
 		GrassDay day = grass.day(date);
-		return day == null ? null : day.count();
+		if (day == null) {
+			return joinedOn != null && date.isBefore(joinedOn) ? 0 : null;
+		}
+		return day.count();
 	}
 
 }
