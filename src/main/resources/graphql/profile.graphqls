@@ -66,6 +66,8 @@ type ProfileGrass {
     from: String!
     "캐시가 덮는 마지막 날 (yyyy-MM-dd)"
     to: String!
+    "GitHub 가입일 (계정 생성일의 UTC 일자, yyyy-MM-dd). 전체 이력 캐시가 없거나 깨졌거나 읽지 못해 지난 주 월요일부터의 값(from)으로 답할 때는 모르므로 null. 같은 회원의 ActivityLog.joinedOn과 같은 값이다"
+    joinedOn: String
     "갱신 기준 시각 (KST, ISO-8601). '오늘 오전 6시 기준'에 쓴다"
     fetchedAt: String!
     "날짜 오름차순, 날짜마다 기여 수 (0이면 잔디 없음)"

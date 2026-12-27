@@ -102,19 +102,19 @@ public class ProfileService {
 
 	// 갱신은 2주 캐시를 먼저 쓰고 전체 이력을 합친다. 2주 캐시 → 갱신 여부 → 전체 이력 순으로 읽어야
 	// 전체 이력이 옛 값인데 갱신 중이 아니라고 답하지 않는다
-	private Optional<GrassSnapshot> ownGrass(ProfileView profile) {
+	private Optional<ProfileGrass> ownGrass(ProfileView profile) {
 		long memberId = profile.id();
 		Optional<GrassSnapshot> twoWeeks = grassCacheService.findLatest(memberId);
 		offerOwnRefresh(profile, twoWeeks);
 		GrassHistoryCacheService.Lookup history = grassHistoryCacheService.lookup(memberId);
 		if (history.state() == GrassCacheState.PRESENT) {
-			return Optional.of(history.snapshot());
+			return ofHistory(Optional.of(history.snapshot()));
 		}
 		if (history.state() == GrassCacheState.ABSENT) {
 			grassViewFillService.fillOwn(memberId);
-			return twoWeeks.isPresent() ? twoWeeks : grassCacheService.findLatest(memberId);
+			return ofTwoWeeks(twoWeeks.isPresent() ? twoWeeks : grassCacheService.findLatest(memberId));
 		}
-		return twoWeeks;
+		return ofTwoWeeks(twoWeeks);
 	}
 
 	// 본인 잔디를 뒤에서 다시 불러오는 중인가 (2026-12-22 사용자 결정). 남의 프로필은 늘 false
@@ -208,9 +208,9 @@ public class ProfileService {
 			Optional<GrassSnapshot> history = grassHistoryCacheService.find(memberId);
 			if (history.isPresent()) {
 				offerRefresh(memberId);
-				return history;
+				return ofHistory(history);
 			}
-			return latestWithRefresh(memberId);
+			return ofTwoWeeks(latestWithRefresh(memberId));
 		});
 	}
 
@@ -225,9 +225,18 @@ public class ProfileService {
 		grassAutoRefreshService.offer(memberId, grassCacheService.findLatest(memberId));
 	}
 
-	private ProfileGrass readGrass(long memberId, Supplier<Optional<GrassSnapshot>> reader) {
+	private static Optional<ProfileGrass> ofHistory(Optional<GrassSnapshot> history) {
+		return history.map(snapshot -> ProfileGrass.from(snapshot, GrassHistoryCacheService.joinedOn(history)));
+	}
+
+	// 2주 캐시로는 가입일을 모른다
+	private static Optional<ProfileGrass> ofTwoWeeks(Optional<GrassSnapshot> twoWeeks) {
+		return twoWeeks.map(snapshot -> ProfileGrass.from(snapshot, null));
+	}
+
+	private ProfileGrass readGrass(long memberId, Supplier<Optional<ProfileGrass>> reader) {
 		try {
-			return reader.get().map(ProfileGrass::from).orElse(null);
+			return reader.get().orElse(null);
 		}
 		catch (DataAccessException e) {
 			log.warn("프로필 잔디 캐시를 읽지 못했어요 memberId={} type={}", memberId, e.getClass().getSimpleName());

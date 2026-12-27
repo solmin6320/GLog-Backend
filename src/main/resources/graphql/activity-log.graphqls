@@ -28,6 +28,8 @@ type ActivityLog {
     to: String!
     "서버 기준 오늘 (KST, yyyy-MM-dd)"
     today: String!
+    "GitHub 가입일 (계정 생성일의 UTC 일자, yyyy-MM-dd). 기간과 상관없이 주며 from보다 앞일 수 있다. 전체 이력 캐시가 없거나 깨졌거나 읽지 못했으면 모르므로 null. 같은 회원의 ProfileGrass.joinedOn과 같은 값이다"
+    joinedOn: String
     "from~to 하루씩, 날짜 오름차순. THIS_YEAR면 빈 목록"
     days: [ActivityLogDay!]!
     "1월~이번 달, 오름차순. THIS_YEAR가 아니면 빈 목록"

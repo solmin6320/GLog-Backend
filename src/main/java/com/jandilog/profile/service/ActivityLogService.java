@@ -105,12 +105,14 @@ public class ActivityLogService {
 		Map<LocalDate, Integer> records = sourceRepository.countRecordPostsByDay(memberId, from, to);
 		Map<LocalDate, Integer> comments = activityRepository.countCommentsByDay(memberId, from, to);
 
+		LocalDate joinedOn = GrassHistoryCacheService.joinedOn(history);
 		boolean yearly = period == ActivityPeriod.THIS_YEAR;
 		List<ActivityLogDay> days = yearly ? List.of() : days(from, to, today, grass, records, comments);
 		List<ActivityLogMonth> months = yearly
-				? months(from, today, grass, history.map(GrassSnapshot::from).orElse(null), records, comments)
+				? months(from, today, grass, joinedOn, records, comments)
 				: List.of();
-		return new ActivityLog(period, from.toString(), to.toString(), today.toString(), days, months, state.status(),
+		return new ActivityLog(period, from.toString(), to.toString(), today.toString(),
+				joinedOn == null ? null : joinedOn.toString(), days, months, state.status(),
 				state.contributionsHidden(), grass == null ? null : KstFormats.of(grass.fetchedAt()), refreshing);
 	}
 
@@ -125,7 +127,7 @@ public class ActivityLogService {
 	}
 
 	// from이 있는 달부터 이번 달까지 달별 합계. 이번 달은 오늘까지 센다.
-	// joinedOn: 전체 이력 캐시의 첫 날(GitHub 가입일). 그 앞은 0으로 세고, 캐시가 없으면(null) 모르는 날이다
+	// joinedOn: GitHub 가입일. 그 앞은 0으로 세고, 가입일을 모르면(null) 모르는 날이다
 	private static List<ActivityLogMonth> months(LocalDate from, LocalDate today, MergedGrass grass,
 			LocalDate joinedOn, Map<LocalDate, Integer> records, Map<LocalDate, Integer> comments) {
 		List<ActivityLogMonth> months = new ArrayList<>();
