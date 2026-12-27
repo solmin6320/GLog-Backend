@@ -1,8 +1,10 @@
 package com.jandilog.profile.graphql;
 
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.graphql.data.method.annotation.Argument;
+import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -22,7 +24,9 @@ import com.jandilog.profile.github.GitHubProfileService;
 import com.jandilog.profile.github.ProfileGitHub;
 import com.jandilog.profile.service.ProfileJudgmentHistoryService;
 import com.jandilog.profile.service.ProfileService;
+import com.jandilog.profile.service.ProfileTeamCardService;
 import com.jandilog.profile.service.ProfileTeamWarningService;
+import com.jandilog.team.board.dto.TeamWeekSummaryResponse;
 import com.jandilog.team.dto.ProfileInviteOptionResponse;
 import com.jandilog.team.service.TeamInviteOptionService;
 
@@ -36,15 +40,17 @@ public class ProfileController {
 	private final ProfileTeamWarningService teamWarningService;
 	private final TeamInviteOptionService inviteOptionService;
 	private final GitHubProfileService gitHubProfileService;
+	private final ProfileTeamCardService teamCardService;
 
 	public ProfileController(ProfileService profileService, ProfileJudgmentHistoryService judgmentHistoryService,
 			ProfileTeamWarningService teamWarningService, TeamInviteOptionService inviteOptionService,
-			GitHubProfileService gitHubProfileService) {
+			GitHubProfileService gitHubProfileService, ProfileTeamCardService teamCardService) {
 		this.profileService = profileService;
 		this.judgmentHistoryService = judgmentHistoryService;
 		this.teamWarningService = teamWarningService;
 		this.inviteOptionService = inviteOptionService;
 		this.gitHubProfileService = gitHubProfileService;
+		this.teamCardService = teamCardService;
 	}
 
 	@QueryMapping
@@ -109,6 +115,16 @@ public class ProfileController {
 	@SchemaMapping(typeName = "Profile", field = "teams")
 	public List<ProfileTeam> teams(ProfileView profile) {
 		return profileService.publicTeams(profile.id());
+	}
+
+	@BatchMapping(typeName = "ProfileTeam", field = "memberCount")
+	public Map<ProfileTeam, Integer> teamMemberCount(List<ProfileTeam> teams) {
+		return teamCardService.memberCounts(teams);
+	}
+
+	@BatchMapping(typeName = "ProfileTeam", field = "weekSummary")
+	public Map<ProfileTeam, TeamWeekSummaryResponse> teamWeekSummary(List<ProfileTeam> teams) {
+		return teamCardService.weekSummaries(teams);
 	}
 
 }
