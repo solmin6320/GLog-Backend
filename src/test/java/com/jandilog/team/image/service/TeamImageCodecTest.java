@@ -13,6 +13,7 @@ import java.awt.image.DataBuffer;
 import java.io.ByteArrayOutputStream;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import javax.imageio.ImageIO;
@@ -36,19 +37,69 @@ class TeamImageCodecTest {
 	}
 
 	@Test
-	void png와_jpg는_1024까지_같은_형식으로_다시_저장한다() {
+	void png와_jpg는_1024까지_받아_긴_변을_256으로_줄이고_같은_형식으로_저장한다() {
 		byte[] png = codec.reencode(ChatImageType.PNG, TeamImages.png(1024, 1024));
 		byte[] jpeg = codec.reencode(ChatImageType.JPEG, TeamImages.jpeg(1024, 512));
 
 		assertThat(ChatImageType.PNG.matches(png)).isTrue();
 		assertThat(ChatImageType.JPEG.matches(jpeg)).isTrue();
-		BufferedImage pngImage = TeamImages.decode(png);
-		assertThat(pngImage.getWidth()).isEqualTo(1024);
-		assertThat(pngImage.getRGB(10, 10)).isEqualTo(Color.RED.getRGB());
-		assertThat(pngImage.getRGB(1000, 10)).isEqualTo(Color.BLUE.getRGB());
-		BufferedImage jpegImage = TeamImages.decode(jpeg);
-		assertThat(jpegImage.getHeight()).isEqualTo(512);
-		assertThat(new Color(jpegImage.getRGB(10, 10)).getRed()).isGreaterThan(240);
+		assertSize(png, 256, 256);
+		assertThat(TeamImages.decode(png).getRGB(3, 3)).isEqualTo(Color.RED.getRGB());
+		assertThat(TeamImages.decode(png).getRGB(250, 3)).isEqualTo(Color.BLUE.getRGB());
+		assertSize(jpeg, 256, 128);
+		assertThat(new Color(TeamImages.decode(jpeg).getRGB(3, 3)).getRed()).isGreaterThan(240);
+	}
+
+	@Test
+	void 비율을_지켜_줄이고_256_이하는_키우거나_줄이지_않는다() {
+		assertSize(codec.reencode(ChatImageType.PNG, TeamImages.png(300, 1000)), 77, 256);
+		assertSize(codec.reencode(ChatImageType.PNG, TeamImages.png(257, 257)), 256, 256);
+		assertSize(codec.reencode(ChatImageType.PNG, TeamImages.png(1024, 1)), 256, 1);
+		assertSize(codec.reencode(ChatImageType.PNG, TeamImages.png(256, 100)), 256, 100);
+		assertSize(codec.reencode(ChatImageType.JPEG, TeamImages.jpeg(16, 9)), 16, 9);
+	}
+
+	@Test
+	void 압축되지_않는_가장_큰_그림도_300KB_안에_든다() {
+		byte[] png = codec.reencode(ChatImageType.PNG, TeamImages.noisePng(256, 256));
+		byte[] shrunk = codec.reencode(ChatImageType.PNG, TeamImages.noisePng(500, 500));
+		byte[] jpeg = codec.reencode(ChatImageType.JPEG, TeamImages.noiseJpeg(256, 256));
+
+		assertThat(png.length).isBetween(256 * 1024, 300 * 1024);
+		assertThat(shrunk.length).isLessThan(300 * 1024);
+		assertThat(jpeg.length).isLessThan(300 * 1024);
+	}
+
+	@Test
+	void 줄일_때_투명한_곳의_색은_섞이지_않는다() throws Exception {
+		// 두 점마다 빨강과 투명한 초록을 번갈아 둔다
+		BufferedImage image = new BufferedImage(512, 512, BufferedImage.TYPE_INT_ARGB);
+		for (int i = 0; i < 512 * 512; i++) {
+			image.setRGB(i % 512, i / 512, i % 2 == 0 ? 0xFFFF0000 : 0x0000FF00);
+		}
+
+		int pixel = TeamImages.decode(codec.reencode(ChatImageType.PNG, bytes(image, "png"))).getRGB(100, 100);
+
+		assertThat(pixel >>> 24).isBetween(127, 128);
+		assertThat(pixel & 0xFFFFFF).isEqualTo(0xFF0000);
+	}
+
+	@Test
+	void 십육비트_그림은_8비트로_저장하고_회색은_밝기를_지킨다() throws Exception {
+		BufferedImage deep = new BufferedImage(64, 64, BufferedImage.TYPE_USHORT_GRAY);
+		BufferedImage gray = new BufferedImage(64, 64, BufferedImage.TYPE_BYTE_GRAY);
+		for (int i = 0; i < 64 * 64; i++) {
+			deep.getRaster().setSample(i % 64, i / 64, 0, 100 * 257);
+			gray.getRaster().setSample(i % 64, i / 64, 0, 100);
+		}
+
+		for (byte[] result : List.of(codec.reencode(ChatImageType.PNG, bytes(deep, "png")),
+				codec.reencode(ChatImageType.PNG, bytes(gray, "png")),
+				codec.reencode(ChatImageType.JPEG, bytes(gray, "jpg")))) {
+			BufferedImage image = TeamImages.decode(result);
+			assertThat(image.getColorModel().getComponentSize()).containsOnly(8);
+			assertThat(new Color(image.getRGB(20, 20)).getGreen()).isBetween(98, 102);
+		}
 	}
 
 	@Test
@@ -142,6 +193,11 @@ class TeamImageCodecTest {
 				"a".repeat(32) + "\n"}) {
 			assertThat(TeamImageTokens.isValid(wrong)).as(String.valueOf(wrong)).isFalse();
 		}
+	}
+
+	private static void assertSize(byte[] bytes, int width, int height) {
+		BufferedImage image = TeamImages.decode(bytes);
+		assertThat(List.of(image.getWidth(), image.getHeight())).containsExactly(width, height);
 	}
 
 	private static byte[] bytes(BufferedImage image, String format) throws Exception {

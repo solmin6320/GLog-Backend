@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.Random;
 import java.util.zip.CRC32;
 
 import javax.imageio.ImageIO;
@@ -28,6 +29,24 @@ public final class TeamImages {
 		return encode("jpg", width, height, BufferedImage.TYPE_INT_RGB);
 	}
 
+	// 점마다 색이 무작위라 거의 압축되지 않는 그림
+	public static byte[] noisePng(int width, int height) {
+		return noise("png", width, height, BufferedImage.TYPE_INT_ARGB);
+	}
+
+	public static byte[] noiseJpeg(int width, int height) {
+		return noise("jpg", width, height, BufferedImage.TYPE_INT_RGB);
+	}
+
+	private static byte[] noise(String format, int width, int height, int type) {
+		BufferedImage image = new BufferedImage(width, height, type);
+		Random random = new Random(1);
+		for (int i = 0; i < width * height; i++) {
+			image.setRGB(i % width, i / width, random.nextInt());
+		}
+		return write(format, image);
+	}
+
 	public static BufferedImage decode(byte[] bytes) {
 		try {
 			return ImageIO.read(new ByteArrayInputStream(bytes));
@@ -44,6 +63,10 @@ public final class TeamImages {
 				image.setRGB(x, y, (x < width / 2 ? Color.RED : Color.BLUE).getRGB());
 			}
 		}
+		return write(format, image);
+	}
+
+	private static byte[] write(String format, BufferedImage image) {
 		ByteArrayOutputStream out = new ByteArrayOutputStream();
 		try {
 			ImageIO.write(image, format, out);

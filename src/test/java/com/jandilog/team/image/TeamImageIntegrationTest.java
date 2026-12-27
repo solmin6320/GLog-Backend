@@ -1,12 +1,16 @@
 package com.jandilog.team.image;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -419,6 +423,44 @@ class TeamImageIntegrationTest extends TeamIntegrationTest {
 		assertThat(imageUrl(leader, team.id())).isEqualTo(url);
 		assertGraphQlOk(gql(leader, REMOVE, id(team.id())));
 		assertNotFound(open(url));
+	}
+
+	@Test
+	void 받지_않고_멈춘_연결이_220개여도_다른_요청은_바로_답하고_끊으면_다시_열린다() throws Exception {
+		long leader = member();
+		CreatedTeam team = newTeam(leader);
+		String url = setImage(leader, team.id(), "image/png", TeamImages.noisePng(256, 256));
+		assertThat(open(url).body().length).isGreaterThan(256 * 1024);
+		byte[] request = ("GET " + URI.create(url).getPath() + " HTTP/1.1\r\nHost: localhost\r\n\r\n")
+				.getBytes(StandardCharsets.US_ASCII);
+		List<Socket> stalled = new ArrayList<>();
+		try {
+			for (int i = 0; i < 220; i++) {
+				Socket socket = new Socket();
+				stalled.add(socket);
+				socket.setReceiveBufferSize(1024);
+				socket.connect(new InetSocketAddress("localhost", serverPort), 5000);
+				socket.getOutputStream().write(request);
+			}
+			// 응답 첫 줄만 읽고 멈춘다
+			for (Socket socket : stalled) {
+				socket.setSoTimeout(5000);
+				assertThat(new String(socket.getInputStream().readNBytes(12), StandardCharsets.US_ASCII))
+						.isIn("HTTP/1.1 200", "HTTP/1.1 503");
+			}
+			assertTimeoutPreemptively(Duration.ofSeconds(5), () -> assertThat(send("GET", "/team-images/short")
+					.statusCode()).isEqualTo(404));
+		}
+		finally {
+			for (Socket socket : stalled) {
+				socket.close();
+			}
+		}
+		Instant limit = Instant.now().plusSeconds(20);
+		while (open(url).statusCode() != 200) {
+			assertThat(Instant.now()).as("끊긴 연결의 자리를 돌려주지 않았다").isBefore(limit);
+			Thread.sleep(100);
+		}
 	}
 
 	// ----- 매일 정리 -----
