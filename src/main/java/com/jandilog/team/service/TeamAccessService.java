@@ -101,6 +101,12 @@ public class TeamAccessService {
 		throw new ApiException(ErrorCode.FORBIDDEN);
 	}
 
+	// 팀 현황판 조회의 검사. 공개 팀은 회원 누구나, 비공개 팀은 팀원 전용 조회와 같다 (2026-12-26 사용자 결정).
+	// 관리자 권한으로 비공개 팀을 봤으면 true
+	public boolean requireBoardViewer(Team team, long memberId) {
+		return !team.isPublic() && requireMemberOrAdmin(team.getId(), memberId);
+	}
+
 	// 응답에 싣는 "내가 참가한 시각". 팀원이면 실제 시각, 팀원이 아닌 시스템 관리자는 null, 그 밖은 E-09
 	public LocalDateTime requireJoinedAtOrAdmin(long teamId, long memberId) {
 		Optional<TeamMember> membership = teamMemberRepository.findByTeamIdAndMemberIdAndLeftAtIsNull(teamId, memberId);

@@ -133,7 +133,8 @@ class TeamBoardRosterIntegrationTest extends TeamBoardTestBase {
 	}
 
 	@Test
-	void 위임한_뒤_이전_팀장이_나가면_현황판에서_빠지고_접근도_막힌다() {
+	void 위임한_뒤_이전_팀장이_나가면_현황판에서_빠지고_비공개_팀이면_접근도_막힌다() {
+		teamService.update(leader, team.id(), UpdateTeamInput.visibility(false));
 		leaveService.transferLeadership(leader, team.id(), third);
 		leaveService.leave(leader, team.id());
 
