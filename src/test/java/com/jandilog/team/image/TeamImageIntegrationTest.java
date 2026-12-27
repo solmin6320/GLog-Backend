@@ -426,6 +426,26 @@ class TeamImageIntegrationTest extends TeamIntegrationTest {
 	}
 
 	@Test
+	void 한_화면이_이미지_40개를_한꺼번에_불러도_모두_열린다() throws Exception {
+		long leader = member();
+		String url = setImage(leader, newTeam(leader).id(), "image/png", TeamImages.noisePng(256, 256));
+		CountDownLatch start = new CountDownLatch(1);
+		List<Future<Integer>> results = new ArrayList<>();
+		try (ExecutorService pool = Executors.newFixedThreadPool(40)) {
+			for (int i = 0; i < 40; i++) {
+				results.add(pool.submit(() -> {
+					start.await();
+					return open(url).statusCode();
+				}));
+			}
+			start.countDown();
+			for (Future<Integer> result : results) {
+				assertThat(result.get()).isEqualTo(200);
+			}
+		}
+	}
+
+	@Test
 	void 받지_않고_멈춘_연결이_220개여도_다른_요청은_바로_답하고_끊으면_다시_열린다() throws Exception {
 		long leader = member();
 		CreatedTeam team = newTeam(leader);
