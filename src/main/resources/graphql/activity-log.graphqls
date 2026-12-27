@@ -65,7 +65,7 @@ type ActivityLogMonth {
 type ActivityLogDay {
     "yyyy-MM-dd (KST)"
     date: String!
-    "GitHub 기여 수. 오늘 뒤의 날과 잔디 캐시에 없는 날은 null"
+    "GitHub 기여 수. GitHub 가입 전 날은 0, 그 밖에 오늘 뒤의 날과 잔디 캐시에 없는 날은 null"
     contributionCount: Int
     "기록글 수 (필수 항목을 채운 글, 최초 저장일 기준, 지운 글 제외)"
     recordCount: Int!
