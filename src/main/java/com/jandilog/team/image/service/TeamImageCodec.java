@@ -3,6 +3,7 @@ package com.jandilog.team.image.service;
 import java.awt.color.ColorSpace;
 import java.awt.image.BufferedImage;
 import java.awt.image.ColorConvertOp;
+import java.awt.image.Raster;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -27,14 +28,16 @@ import com.jandilog.chat.attachment.domain.ChatImageType;
 import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
 
-// 올린 그림을 확인하고 부가 정보 없이 다시 저장한다(png · jpg). 디스크 캐시 없이 메모리 스트림만 쓴다.
+// 올린 그림을 확인하고 부가 정보 없이 작게 다시 저장한다(png · jpg). 디스크 캐시 없이 메모리 스트림만 쓴다.
 // 가로 · 세로는 머리말만 읽어 먼저 확인한다: 작은 파일이 큰 그림으로 풀리며 힙을 채우는 것을 막는다
 @Component
 public class TeamImageCodec {
 
 	static final int MAX_SIDE = 1024;
-	// 다시 저장한 파일의 상한. 1MB 이하 원본이 이보다 커지는 것은 정상 그림이 아니다
-	static final int MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
+	// 저장하는 그림의 긴 변. 로그인 없이 읽는 파일이라 응답이 앱 스레드와 메모리를 오래 잡지 않게 작게 둔다 (보안 점검 H-1)
+	static final int STORED_SIDE = 256;
+	// 다시 저장한 파일의 상한. 압축되지 않는 256×256 투명 png도 약 263KB라 안에 든다
+	static final int MAX_OUTPUT_BYTES = 300 * 1024;
 	// 정상 progressive jpg는 10개 안팎이다. 스캔을 수만 개 넣어 디코드를 몇 분씩 끄는 파일을 막는다
 	private static final int MAX_JPEG_SCANS = 100;
 	private static final float JPEG_QUALITY = 0.9f;
@@ -53,7 +56,7 @@ public class TeamImageCodec {
 		}
 		acquire();
 		try {
-			byte[] result = write(type, plainColor(read(type, source)));
+			byte[] result = write(type, shrink(plain(read(type, source))));
 			if (result.length > MAX_OUTPUT_BYTES) {
 				throw invalid();
 			}
@@ -99,15 +102,95 @@ public class TeamImageCodec {
 		}
 	}
 
-	// 색 프로필이 든 그림은 sRGB로 바꿔 프로필이 결과 파일에 다시 들어가지 않게 한다
-	private static BufferedImage plainColor(BufferedImage image) {
+	// 채널당 8비트 sRGB로 옮긴다. 색 프로필과 16비트 값은 여기서 없어진다
+	private static BufferedImage plain(BufferedImage image) {
+		int width = image.getWidth();
+		int height = image.getHeight();
+		boolean alpha = image.getColorModel().hasAlpha();
 		ColorSpace space = image.getColorModel().getColorSpace();
-		if (space.isCS_sRGB() || space == ColorSpace.getInstance(ColorSpace.CS_GRAY)) {
+		if (space.getType() == ColorSpace.TYPE_GRAY) {
+			return result(grayPixels(image), width, height, alpha);
+		}
+		BufferedImage source = space.isCS_sRGB() ? image
+				: new ColorConvertOp(null).filter(image, new BufferedImage(width, height, bufferType(alpha)));
+		return result(source.getRGB(0, 0, width, height, null, 0, width), width, height, alpha);
+	}
+
+	// 회색 값을 그대로 옮긴다. JDK의 색 변환은 회색을 선형 값으로 보고 밝게 만든다
+	private static int[] grayPixels(BufferedImage image) {
+		int width = image.getWidth();
+		Raster raster = image.getRaster();
+		int max = (1 << image.getColorModel().getComponentSize(0)) - 1;
+		boolean alpha = image.getColorModel().hasAlpha();
+		int[] pixels = new int[width * image.getHeight()];
+		for (int i = 0; i < pixels.length; i++) {
+			int x = i % width;
+			int y = i / width;
+			int gray = raster.getSample(x, y, 0) * 255 / max;
+			int opacity = alpha ? raster.getSample(x, y, 1) * 255 / max : 255;
+			pixels[i] = opacity << 24 | gray << 16 | gray << 8 | gray;
+		}
+		return pixels;
+	}
+
+	// 긴 변이 STORED_SIDE를 넘으면 비율을 지켜 줄인다. 작은 그림은 그대로 둔다
+	private static BufferedImage shrink(BufferedImage image) {
+		int width = image.getWidth();
+		int height = image.getHeight();
+		int longest = Math.max(width, height);
+		if (longest <= STORED_SIDE) {
 			return image;
 		}
-		BufferedImage plain = new BufferedImage(image.getWidth(), image.getHeight(),
-				image.getColorModel().hasAlpha() ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB);
-		return new ColorConvertOp(null).filter(image, plain);
+		int newWidth = Math.max(1, Math.round((float) width * STORED_SIDE / longest));
+		int newHeight = Math.max(1, Math.round((float) height * STORED_SIDE / longest));
+		int[] source = image.getRGB(0, 0, width, height, null, 0, width);
+		int[] pixels = new int[newWidth * newHeight];
+		for (int y = 0; y < newHeight; y++) {
+			for (int x = 0; x < newWidth; x++) {
+				pixels[y * newWidth + x] = average(source, width, (double) x * width / newWidth,
+						(double) (x + 1) * width / newWidth, (double) y * height / newHeight,
+						(double) (y + 1) * height / newHeight);
+			}
+		}
+		return result(pixels, newWidth, newHeight, image.getColorModel().hasAlpha());
+	}
+
+	// 새 점 하나가 덮는 원본 영역의 평균색. 걸친 넓이와 불투명도만큼 섞는다
+	private static int average(int[] source, int width, double left, double right, double top, double bottom) {
+		double area = 0;
+		double alpha = 0;
+		double red = 0;
+		double green = 0;
+		double blue = 0;
+		int height = source.length / width;
+		for (int y = (int) top; y < Math.min(height, Math.ceil(bottom)); y++) {
+			double rowWeight = Math.min(bottom, y + 1) - Math.max(top, y);
+			for (int x = (int) left; x < Math.min(width, Math.ceil(right)); x++) {
+				double weight = rowWeight * (Math.min(right, x + 1) - Math.max(left, x));
+				int argb = source[y * width + x];
+				double visible = weight * (argb >>> 24);
+				area += weight;
+				alpha += visible;
+				red += visible * (argb >> 16 & 0xFF);
+				green += visible * (argb >> 8 & 0xFF);
+				blue += visible * (argb & 0xFF);
+			}
+		}
+		if (alpha == 0) {
+			return 0;
+		}
+		return (int) Math.round(alpha / area) << 24 | (int) Math.round(red / alpha) << 16
+				| (int) Math.round(green / alpha) << 8 | (int) Math.round(blue / alpha);
+	}
+
+	private static BufferedImage result(int[] pixels, int width, int height, boolean alpha) {
+		BufferedImage image = new BufferedImage(width, height, bufferType(alpha));
+		image.setRGB(0, 0, width, height, pixels, 0, width);
+		return image;
+	}
+
+	private static int bufferType(boolean alpha) {
+		return alpha ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB;
 	}
 
 	private static byte[] write(ChatImageType type, BufferedImage image) throws IOException {

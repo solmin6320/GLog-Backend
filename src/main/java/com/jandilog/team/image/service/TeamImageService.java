@@ -124,18 +124,16 @@ public class TeamImageService {
 		return change.team();
 	}
 
-	// 지금 쓰는 토큰의 이미지. 없으면 빈 값, 저장소 장애는 TEAM_IMAGE_UNAVAILABLE
-	public Optional<TeamImageFile> open(String token) {
-		if (!TeamImageTokens.isValid(token)) {
-			return Optional.empty();
-		}
-		Optional<String> key = repository.findImageKey(token);
-		if (key.isEmpty()) {
-			return Optional.empty();
-		}
+	// 지금 쓰는 토큰의 이미지 키. 형식이 틀리면 DB를 부르지 않는다
+	public Optional<String> findKey(String token) {
+		return TeamImageTokens.isValid(token) ? repository.findImageKey(token) : Optional.empty();
+	}
+
+	// findKey로 찾은 이미지를 읽는다. 그사이 끊긴 주소면 빈 값, 저장소 장애는 TEAM_IMAGE_UNAVAILABLE
+	public Optional<TeamImageFile> read(String token, String key) {
 		requireStorage();
 		try {
-			byte[] bytes = storage.readHead(key.get(), TeamImageCodec.MAX_OUTPUT_BYTES);
+			byte[] bytes = storage.readHead(key, TeamImageCodec.MAX_OUTPUT_BYTES);
 			ChatImageType type = ChatImageType.PNG.matches(bytes) ? ChatImageType.PNG : ChatImageType.JPEG;
 			return Optional.of(new TeamImageFile(type.contentType(), bytes));
 		}
@@ -144,7 +142,7 @@ public class TeamImageService {
 			if (repository.findImageKey(token).isEmpty()) {
 				return Optional.empty();
 			}
-			log.warn("팀 이미지를 읽지 못했어요. (key={})", key.get(), e);
+			log.warn("팀 이미지를 읽지 못했어요. (key={})", key, e);
 			throw new ApiException(ErrorCode.TEAM_IMAGE_UNAVAILABLE);
 		}
 	}
