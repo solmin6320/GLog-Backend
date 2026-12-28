@@ -4,7 +4,9 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.http.server.ServerHttpResponse;
@@ -15,6 +17,7 @@ import org.springframework.messaging.simp.config.MessageBrokerRegistry;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.MessageBuilder;
+import org.springframework.scheduling.TaskScheduler;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketHandler;
 import org.springframework.web.socket.WebSocketSession;
@@ -51,18 +54,24 @@ public class ChatWebSocketConfig implements WebSocketMessageBrokerConfigurer {
 	// 보내기 스레드 수(Spring 기본 2×vCPU, t3.small에서 4). 느린 세션 하나가 스레드 하나를 최대 10초 붙잡는다.
 	// IP 하나가 열 수 있는 연결(20개)이 다 느려도 12개가 남게 32로 둔다 (C-13)
 	static final int OUTBOUND_THREADS = 32;
+	// 서버가 10초마다 하트비트를 보내 화면이 조용히 끊긴 연결을 알아챈다.
+	// 받는 쪽은 0: 뒤로 간 브라우저 탭은 타이머가 1분에 한 번까지 느려져, 요구하면 멀쩡한 연결이 닫힌다
+	static final long[] HEARTBEAT_MILLIS = {10_000, 0};
 	private static final String REJECTED = ChatWebSocketConfig.class.getName() + ".rejected";
 	static final String CLIENT_IP = ChatWebSocketConfig.class.getName() + ".clientIp";
 
 	private final AuthProperties authProperties;
 	private final ChatStompInterceptor interceptor;
 	private final ChatSessionRegistry sessions;
+	private final TaskScheduler heartbeatScheduler;
 
 	public ChatWebSocketConfig(AuthProperties authProperties, ChatStompInterceptor interceptor,
-			ChatSessionRegistry sessions) {
+			ChatSessionRegistry sessions,
+			@Lazy @Qualifier("messageBrokerTaskScheduler") TaskScheduler heartbeatScheduler) {
 		this.authProperties = authProperties;
 		this.interceptor = interceptor;
 		this.sessions = sessions;
+		this.heartbeatScheduler = heartbeatScheduler;
 	}
 
 	@Override
@@ -75,7 +84,8 @@ public class ChatWebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
 	@Override
 	public void configureMessageBroker(MessageBrokerRegistry registry) {
-		registry.enableSimpleBroker("/topic", "/queue");
+		registry.enableSimpleBroker("/topic", "/queue").setTaskScheduler(heartbeatScheduler)
+				.setHeartbeatValue(HEARTBEAT_MILLIS);
 		registry.setApplicationDestinationPrefixes("/app");
 		registry.setUserDestinationPrefix("/user");
 		// 생성 → 답글 수 변화처럼 같은 세션에 보낸 소식의 순서를 지킨다
