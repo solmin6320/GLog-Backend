@@ -319,6 +319,22 @@ class ChatStompIntegrationTest extends ChatIntegrationTest {
 		assertThat(client.closed).isFalse();
 	}
 
+	// 서버는 10초 간격으로 보내고 클라이언트에게는 요구하지 않는다. 받겠다고 하지 않은 연결에는 보내지 않는다
+	@Test
+	void 하트비트를_받겠다는_클라이언트에만_보낸다() {
+		RawClient silent = rawConnected(member());
+		RawClient client = raw();
+		client.send("CONNECT\naccept-version:1.2\nhost:localhost\nheart-beat:0,1000\nAuthorization:Bearer "
+				+ bearerFor(member()) + "\n\n\0");
+		await().atMost(WAIT).until(() -> client.frames.stream().anyMatch(f -> f.startsWith("CONNECTED")));
+
+		assertThat(client.frames.getFirst()).contains("heart-beat:10000,0");
+		await().atMost(Duration.ofSeconds(25)).until(() -> client.frames.contains("\n"));
+		assertThat(silent.frames).doesNotContain("\n");
+		assertThat(client.closed).isFalse();
+		assertThat(silent.closed).isFalse();
+	}
+
 	// ----- 구독 상한 (S2-C01, C-03) -----
 
 	@Test
