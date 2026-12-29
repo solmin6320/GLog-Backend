@@ -44,6 +44,16 @@ jobs:
           ref: ${{ env.SHA }}
           persist-credentials: false
 
+      # main의 지금 커밋만 배포한다. 옛 실행을 다시 돌려 앱이 옛 버전으로 돌아가거나, 이름이 main인 태그의
+      # 커밋이 나가지 않게 한다 (보안 점검 L-3 · L-4). 되돌릴 때는 되돌리는 PR을 머지한다
+      - name: main의 최신 커밋인지 확인
+        run: |
+          latest=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$SHA" != "$latest" ]; then
+            echo "::error::main의 최신 커밋(${latest})이 아니라 배포하지 않아요: ${SHA}"
+            exit 1
+          fi
+
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -81,6 +91,7 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
 
       - name: EC2에 배포 (SSM)
         env:
@@ -106,9 +117,10 @@ jobs:
               *) break ;;
             esac
           done
-          aws ssm get-command-invocation --command-id "$command_id" --instance-id "$INSTANCE_ID" \
-            --query '[StandardOutputContent, StandardErrorContent]' --output text || true
           if [ "$status" != "Success" ]; then
+            # 공개 저장소라 로그를 누구나 본다. 실패했을 때 끝부분만 남긴다 (보안 점검 L-6)
+            aws ssm get-command-invocation --command-id "$command_id" --instance-id "$INSTANCE_ID" \
+              --query '[StandardOutputContent, StandardErrorContent]' --output text | tail -n 20 || true
             echo "배포 실패: $status"
             exit 1
           fi
