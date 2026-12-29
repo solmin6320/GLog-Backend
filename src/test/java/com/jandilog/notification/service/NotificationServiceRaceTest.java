@@ -17,12 +17,15 @@ import java.util.List;
 import java.util.Set;
 
 import org.bson.types.ObjectId;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
+
+import com.mongodb.client.result.UpdateResult;
 
 import com.jandilog.chat.repository.ChatChannelMuteRepository;
 import com.jandilog.chat.repository.ChatChannelRepository;
@@ -49,6 +52,12 @@ class NotificationServiceRaceTest {
 	private final ChatReadStateRepository readStates = mock(ChatReadStateRepository.class);
 	private final NotificationService service = new NotificationService(mongo, teamMembers,
 			mock(TeamRepository.class), mock(ChatChannelRepository.class), mutes, readStates, Clock.systemUTC());
+
+	@BeforeEach
+	void setUp() {
+		when(mongo.updateMulti(any(Query.class), any(Update.class), eq(Notification.class)))
+				.thenReturn(UpdateResult.acknowledged(1, 1L, null));
+	}
 
 	@Test
 	@SuppressWarnings("unchecked")
