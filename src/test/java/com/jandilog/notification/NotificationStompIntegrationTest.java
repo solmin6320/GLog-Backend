@@ -80,9 +80,16 @@ class NotificationStompIntegrationTest extends ChatNotifyIntegrationTest {
 		assertThat(notification.path("type").asString()).isEqualTo("CHANNEL_MESSAGE");
 		assertThat(notification.path("accessible").asBoolean()).isTrue();
 		assertThat(notification.path("messageId").asString()).isEqualTo(messageId);
-		assertThat(notification.path("channelId").asLong()).isEqualTo(channelId);
+		// GraphQL Notification과 같은 모양: id는 문자열이고 보낸 사람은 객체다
+		assertThat(notification.path("channelId").isString()).isTrue();
+		assertThat(notification.path("channelId").asString()).isEqualTo(Long.toString(channelId));
+		assertThat(notification.path("teamId").isString()).isTrue();
+		assertThat(notification.path("teamId").asString()).isEqualTo(Long.toString(team.id()));
 		assertThat(notification.path("channelName").asString()).isEqualTo("실시간");
-		assertThat(notification.path("actorId").asLong()).isEqualTo(leader);
+		assertThat(notification.path("actor").path("id").isString()).isTrue();
+		assertThat(notification.path("actor").path("id").asString()).isEqualTo(Long.toString(leader));
+		assertThat(notification.path("actor").path("nickname").isString()).isTrue();
+		assertThat(notification.has("actorId")).isFalse();
 		assertThat(notification.path("preview").asString()).isEqualTo("배포 끝났어요");
 		assertThat(notification.path("read").asBoolean()).isFalse();
 		// 끈 사람과 보낸 사람은 받지 않는다
@@ -122,7 +129,7 @@ class NotificationStompIntegrationTest extends ChatNotifyIntegrationTest {
 
 		JsonNode notification = take(queue).path("notification");
 		assertThat(notification.path("type").asString()).isEqualTo("BOT");
-		assertThat(notification.path("actorId").isNull()).isTrue();
+		assertThat(notification.path("actor").isNull()).isTrue();
 		assertThat(notification.path("preview").asString()).isEqualTo("alice님이 이슈 #9 '로그인 오류'를 열었어요");
 	}
 

@@ -32,6 +32,7 @@ import com.jandilog.chat.repository.ChatChannelRepository;
 import com.jandilog.chat.repository.ChatReadStateRepository;
 import com.jandilog.chat.service.ChatMessageCreatedEvent;
 import com.jandilog.notification.domain.Notification;
+import com.jandilog.post.service.BoardAuthorService;
 import com.jandilog.team.domain.TeamJoinedBy;
 import com.jandilog.team.domain.TeamMember;
 import com.jandilog.team.repository.TeamMemberRepository;
@@ -51,7 +52,8 @@ class NotificationServiceRaceTest {
 	private final ChatChannelMuteRepository mutes = mock(ChatChannelMuteRepository.class);
 	private final ChatReadStateRepository readStates = mock(ChatReadStateRepository.class);
 	private final NotificationService service = new NotificationService(mongo, teamMembers,
-			mock(TeamRepository.class), mock(ChatChannelRepository.class), mutes, readStates, Clock.systemUTC());
+			mock(TeamRepository.class), mock(ChatChannelRepository.class), mutes, readStates,
+			mock(BoardAuthorService.class), Clock.systemUTC());
 
 	@BeforeEach
 	void setUp() {
