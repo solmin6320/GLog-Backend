@@ -13,8 +13,10 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 
+import com.jandilog.chat.realtime.ChatRealtimePublisher;
 import com.jandilog.common.pagination.CursorPage;
 import com.jandilog.common.security.AuthenticatedMember;
+import com.jandilog.notification.dto.NotificationPush;
 import com.jandilog.notification.dto.NotificationResponse;
 import com.jandilog.notification.service.NotificationService;
 import com.jandilog.post.dto.BoardAuthor;
@@ -26,10 +28,13 @@ public class NotificationController {
 
 	private final NotificationService notificationService;
 	private final BoardAuthorService authorService;
+	private final ChatRealtimePublisher publisher;
 
-	public NotificationController(NotificationService notificationService, BoardAuthorService authorService) {
+	public NotificationController(NotificationService notificationService, BoardAuthorService authorService,
+			ChatRealtimePublisher publisher) {
 		this.notificationService = notificationService;
 		this.authorService = authorService;
+		this.publisher = publisher;
 	}
 
 	@QueryMapping
@@ -50,6 +55,19 @@ public class NotificationController {
 	public long markNotificationsRead(@AuthenticationPrincipal AuthenticatedMember member,
 			@Argument List<String> ids) {
 		return notificationService.markRead(member.id(), ids);
+	}
+
+	// 바뀐 알림이 있으면 남은 안 읽은 수를 그 회원의 다른 화면에도 보낸다
+	@MutationMapping
+	@PreAuthorize("hasRole('MEMBER')")
+	public long markChatThreadRead(@AuthenticationPrincipal AuthenticatedMember member, @Argument String messageId,
+			@Argument String replyId) {
+		long changed = notificationService.markThreadRead(member.id(), messageId, replyId);
+		long unread = notificationService.unreadCount(member.id());
+		if (changed > 0) {
+			publisher.toUser(member.id(), new NotificationPush(null, unread));
+		}
+		return unread;
 	}
 
 	@MutationMapping

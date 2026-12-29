@@ -13,10 +13,10 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 
 import com.jandilog.chat.dto.ChatChannelView;
+import com.jandilog.chat.dto.ChatMessagePage;
 import com.jandilog.chat.dto.ChatMessageView;
 import com.jandilog.chat.service.ChatChannelService;
 import com.jandilog.chat.service.ChatMessageService;
-import com.jandilog.common.pagination.CursorPage;
 import com.jandilog.common.security.AuthenticatedMember;
 import com.jandilog.common.validation.InputRules;
 import com.jandilog.team.dto.TeamResponse;
@@ -42,16 +42,22 @@ public class ChatController {
 
 	@QueryMapping
 	@PreAuthorize("hasRole('MEMBER')")
-	public CursorPage<ChatMessageView> chatMessages(@AuthenticationPrincipal AuthenticatedMember member,
-			@Argument String channelId, @Argument String after) {
-		return messageService.messages(member.id(), InputRules.id(channelId), after);
+	public ChatMessagePage chatMessages(@AuthenticationPrincipal AuthenticatedMember member,
+			@Argument String channelId, @Argument String after, @Argument String before, @Argument String around) {
+		return messageService.messages(member.id(), InputRules.id(channelId), after, before, around);
 	}
 
 	@QueryMapping
 	@PreAuthorize("hasRole('MEMBER')")
-	public CursorPage<ChatMessageView> chatThread(@AuthenticationPrincipal AuthenticatedMember member, @Argument String messageId,
-			@Argument String after) {
-		return messageService.thread(member.id(), messageId, after);
+	public ChatMessagePage chatThread(@AuthenticationPrincipal AuthenticatedMember member, @Argument String messageId,
+			@Argument String after, @Argument String before, @Argument String around) {
+		return messageService.thread(member.id(), messageId, after, before, around);
+	}
+
+	@QueryMapping
+	@PreAuthorize("hasRole('MEMBER')")
+	public ChatMessageView chatMessage(@AuthenticationPrincipal AuthenticatedMember member, @Argument String id) {
+		return messageService.message(member.id(), id);
 	}
 
 	@MutationMapping

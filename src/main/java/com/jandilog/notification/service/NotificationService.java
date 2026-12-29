@@ -43,6 +43,8 @@ import com.jandilog.notification.domain.Notification;
 import com.jandilog.notification.domain.NotificationType;
 import com.jandilog.notification.dto.NotificationPush;
 import com.jandilog.notification.dto.NotificationResponse;
+import com.jandilog.post.dto.BoardAuthor;
+import com.jandilog.post.service.BoardAuthorService;
 import com.jandilog.team.domain.Team;
 import com.jandilog.team.domain.TeamMember;
 import com.jandilog.team.repository.TeamMemberRepository;
@@ -69,17 +71,20 @@ public class NotificationService {
 	private final ChatChannelRepository channelRepository;
 	private final ChatChannelMuteRepository muteRepository;
 	private final ChatReadStateRepository readStateRepository;
+	private final BoardAuthorService authorService;
 	private final Clock clock;
 
 	public NotificationService(MongoTemplate mongo, TeamMemberRepository teamMemberRepository,
 			TeamRepository teamRepository, ChatChannelRepository channelRepository,
-			ChatChannelMuteRepository muteRepository, ChatReadStateRepository readStateRepository, Clock clock) {
+			ChatChannelMuteRepository muteRepository, ChatReadStateRepository readStateRepository,
+			BoardAuthorService authorService, Clock clock) {
 		this.mongo = mongo;
 		this.teamMemberRepository = teamMemberRepository;
 		this.teamRepository = teamRepository;
 		this.channelRepository = channelRepository;
 		this.muteRepository = muteRepository;
 		this.readStateRepository = readStateRepository;
+		this.authorService = authorService;
 		this.clock = clock;
 	}
 
@@ -146,7 +151,7 @@ public class NotificationService {
 		String teamName = teamNames(Set.of(n.getTeamId())).get(n.getTeamId());
 		String channelName = n.getChannelId() == null ? null
 				: channelNames(Set.of(n.getChannelId())).get(n.getChannelId());
-		return new NotificationPush(toResponse(n, teamName, channelName), unreadCount(n.getMemberId()));
+		return new NotificationPush(toResponse(n, teamName, channelName, null), unreadCount(n.getMemberId()));
 	}
 
 	private Set<Long> currentMembers(long teamId) {
@@ -174,7 +179,7 @@ public class NotificationService {
 		List<NotificationResponse> items = slice.rows().stream()
 				.map(n -> myTeams.contains(n.getTeamId())
 						? toResponse(n, teamNames.get(n.getTeamId()),
-								n.getChannelId() == null ? null : channelNames.get(n.getChannelId()))
+								n.getChannelId() == null ? null : channelNames.get(n.getChannelId()), null)
 						: hidden(n))
 				.toList();
 		return new CursorPage<>(items, slice.nextCursor());
@@ -246,6 +251,13 @@ public class NotificationService {
 				.and("type").in(READ_WITH_CHANNEL).and("messageId").lte(new ObjectId(messageId)));
 	}
 
+	// 그 스레드에서 읽은 답글까지의 답글 알림을 읽음으로. 답글 속 멘션은 남는다. 바꾼 수를 돌려준다
+	public long markThreadRead(long memberId, String messageId, String replyId) {
+		return markRead(where("memberId").is(memberId).and("readAt").is(null).and("type")
+				.is(NotificationType.THREAD_REPLY).and("parentId").is(objectId(messageId)).and("messageId")
+				.lte(objectId(replyId)));
+	}
+
 	public long markAllRead(long memberId) {
 		markRead(where("memberId").is(memberId).and("readAt").is(null));
 		return unreadCount(memberId);
@@ -260,9 +272,12 @@ public class NotificationService {
 		Notification first = created.get(0);
 		String teamName = teamNames(Set.of(first.getTeamId())).get(first.getTeamId());
 		String channelName = channelNames(Set.of(first.getChannelId())).get(first.getChannelId());
+		// 한 메시지의 알림이라 보낸 사람이 모두 같다. 봇이면 null
+		BoardAuthor actor = first.getActorId() == null ? null
+				: authorService.findByIds(Set.of(first.getActorId())).get(first.getActorId());
 		Map<Long, Long> unread = unreadCounts(created.stream().map(Notification::getMemberId).toList());
 		for (Notification n : created) {
-			pushes.put(n.getMemberId(), new NotificationPush(toResponse(n, teamName, channelName),
+			pushes.put(n.getMemberId(), new NotificationPush(toResponse(n, teamName, channelName, actor),
 					unread.getOrDefault(n.getMemberId(), 0L)));
 		}
 		return pushes;
@@ -296,16 +311,17 @@ public class NotificationService {
 				.collect(Collectors.toMap(ChatChannel::getId, ChatChannel::getName, (a, b) -> a));
 	}
 
-	private static NotificationResponse toResponse(Notification n, String teamName, String channelName) {
+	private static NotificationResponse toResponse(Notification n, String teamName, String channelName,
+			BoardAuthor actor) {
 		return new NotificationResponse(n.getId().toHexString(), n.getType(), true, n.getTeamId(), teamName,
-				n.getChannelId(), channelName, hex(n.getMessageId()), hex(n.getParentId()), n.getActorId(), n.getPreview(),
-				KstFormats.of(n.getCreatedAt()), n.getReadAt() != null);
+				n.getChannelId(), channelName, hex(n.getMessageId()), hex(n.getParentId()), n.getActorId(), actor,
+				n.getPreview(), KstFormats.of(n.getCreatedAt()), n.getReadAt() != null);
 	}
 
 	// 지금 그 팀원이 아니면 내용 대신 볼 수 없는 알림으로
 	private static NotificationResponse hidden(Notification n) {
 		return new NotificationResponse(n.getId().toHexString(), n.getType(), false, null, null, null, null, null,
-				null, null, null, KstFormats.of(n.getCreatedAt()), n.getReadAt() != null);
+				null, null, null, null, KstFormats.of(n.getCreatedAt()), n.getReadAt() != null);
 	}
 
 	static String preview(String raw) {
