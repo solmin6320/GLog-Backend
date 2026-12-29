@@ -10,6 +10,11 @@ extend type Query {
     chatThread(messageId: ID!, "이전 페이지의 nextCursor" after: String): ChatMessagePage!
 }
 
+extend type Team {
+    "내가 안 읽은 채팅 수. 그 팀 모든 채널의 ChatChannel.unreadCount를 더한 값(알림을 끈 채널 포함). 지금 팀원이 아니면 null"
+    unreadChatCount: Int
+}
+
 extend type Mutation {
     "채널 만들기(팀장만). 이름 20자, 같은 팀 안 중복 불가(대소문자 무시)"
     createChatChannel(teamId: ID!, name: String!): ChatChannel!
@@ -17,15 +22,15 @@ extend type Mutation {
     renameChatChannel(channelId: ID!, name: String!): ChatChannel!
     "채널 지우기(팀장만). 그 채널의 메시지와 레포 연결도 함께 지운다"
     deleteChatChannel(channelId: ID!): Boolean!
-    "메시지 보내기. 4000자. parentId를 주면 스레드 답글(답글의 답글은 INVALID_INPUT). attachmentIds는 createChatAttachmentUpload로 받아 S3에 올린 첨부, 4개까지(넘거나 중복이면 INVALID_INPUT). 첨부가 있으면 content는 빈 문자열이어도 된다. 첨부 확인에 하나라도 실패하면 메시지 전체를 거부한다(CHAT_ATTACHMENT_INVALID, 저장소 장애는 CHAT_ATTACHMENT_UNAVAILABLE)"
-    sendChatMessage(channelId: ID!, content: String!, parentId: ID, attachmentIds: [ID!]): ChatMessage!
+    "메시지 보내기. 4000자. parentId를 주면 스레드 답글(답글의 답글은 INVALID_INPUT). attachmentIds는 createChatAttachmentUpload로 받아 S3에 올린 첨부, 4개까지(넘거나 중복이면 INVALID_INPUT). 첨부가 있으면 content는 빈 문자열이어도 된다. 첨부 확인에 하나라도 실패하면 메시지 전체를 거부한다(CHAT_ATTACHMENT_INVALID, 저장소 장애는 CHAT_ATTACHMENT_UNAVAILABLE). clientId는 화면이 메시지마다 만드는 고유 값(영문·숫자·-·_ 1~64자, UUID 등). 같은 값으로 다시 보내면 저장하지 않고 처음 메시지를 돌려준다(다른 채널·스레드에 쓰면 INVALID_INPUT)"
+    sendChatMessage(channelId: ID!, content: String!, parentId: ID, attachmentIds: [ID!], clientId: String): ChatMessage!
     "이미지 첨부 업로드 주소 발급. 그 채널에 메시지를 쓸 수 있는 팀원만. contentType은 image/png·image/jpeg·image/gif·image/webp, size는 1~10485760바이트(아니면 INVALID_INPUT). 보내지 않은 업로드는 회원당 20개까지(CHAT_ATTACHMENT_PENDING_LIMIT_EXCEEDED), 24시간 지나면 지운다. 첨부가 꺼져 있으면 CHAT_ATTACHMENT_UNAVAILABLE"
     createChatAttachmentUpload(channelId: ID!, contentType: String!, size: Int!): ChatAttachmentUpload!
     "내 메시지 수정. 새로 넣은 멘션은 알림을 보내지 않는다. 첨부는 바꿀 수 없고, 첨부가 있는 메시지는 본문을 비워도 된다"
     editChatMessage(messageId: ID!, content: String!): ChatMessage!
     "내 메시지 삭제. 답글이 있으면 삭제 표시 자리로 남는다"
     deleteChatMessage(messageId: ID!): Boolean!
-    "읽음 위치를 그 최상위 메시지까지 옮긴다. 앞으로만 간다"
+    "읽음 위치를 그 최상위 메시지까지 옮긴다. 앞으로만 간다. 그 메시지까지의 CHANNEL_MESSAGE·BOT 알림도 뒤에서 읽음이 되고, 바뀐 안 읽은 수는 /user/queue/notifications 로 온다(MENTION·THREAD_REPLY는 남는다)"
     markChannelRead(channelId: ID!, messageId: ID!): ChatChannel!
     "채널 알림 끄기·켜기. 꺼도 나를 부른 멘션은 알림이 온다"
     setChannelMuted(channelId: ID!, muted: Boolean!): ChatChannel!
@@ -67,6 +72,8 @@ type ChatMessage {
     deleted: Boolean!
     "이미지 첨부(붙인 순서). 삭제 표시 자리와 첨부가 꺼진 서버는 빈 목록"
     attachments: [ChatAttachment!]!
+    "보낼 때 화면이 준 clientId. 실시간 소식에도 있다. 없이 보냈거나 봇 메시지면 null"
+    clientId: String
 }
 
 type ChatAttachment {

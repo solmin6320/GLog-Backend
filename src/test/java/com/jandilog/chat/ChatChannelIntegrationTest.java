@@ -267,6 +267,46 @@ class ChatChannelIntegrationTest extends ChatIntegrationTest {
 				.containsEntry(Long.toString(third), 1).containsEntry(Long.toString(quiet), 0);
 	}
 
+	@Test
+	void 팀의_안_읽은_채팅_수는_끈_채널까지_모든_채널을_더하고_팀원이_아니면_null이다() {
+		long leader = member();
+		long reader = member();
+		CreatedTeam team = chatTeam(leader);
+		inviteAndAccept(leader, team, reader);
+		CreatedTeam quiet = chatTeam(leader);
+		inviteAndAccept(leader, quiet, reader);
+		long general = defaultChannel(leader, team);
+		long second = Long.parseLong(channelService.create(leader, team.id(), "둘째").id());
+		ChatMessageView first = send(leader, general, "일반1");
+		send(leader, general, "일반2");
+		send(leader, second, "둘째1");
+		send(reader, second, "내가 쓴 글");
+		channelService.markRead(reader, general, first.id());
+		channelService.setMuted(reader, second, true);
+
+		GraphQlResponse mine = gql(reader, "{ myTeams { id unreadChatCount } }");
+		assertGraphQlOk(mine);
+		Map<String, Integer> counts = new HashMap<>();
+		mine.data().path("myTeams").forEach(t -> counts.put(t.path("id").asString(), t.path("unreadChatCount").asInt()));
+		assertThat(counts).containsExactlyInAnyOrderEntriesOf(
+				Map.of(Long.toString(team.id()), 2, Long.toString(quiet.id()), 0));
+
+		// 팀원이 아닌 시스템 관리자는 팀은 보지만 채팅 수는 받지 않는다
+		GraphQlResponse admin = gql(adminMember(), "query($id: ID!) { team(id: $id) { id unreadChatCount } }",
+				Map.of("id", Long.toString(team.id())));
+		assertGraphQlOk(admin);
+		assertThat(admin.data().path("team").path("unreadChatCount").isNull()).isTrue();
+	}
+
+	@Test
+	void 채널이_없는_팀의_안_읽은_채팅_수는_0이다() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		channelService.delete(leader, defaultChannel(leader, team));
+
+		assertThat(channelService.unreadCountsByTeam(leader, List.of(team.id()))).containsExactly(Map.entry(team.id(), 0));
+	}
+
 	// ----- 접근 -----
 
 	@Test

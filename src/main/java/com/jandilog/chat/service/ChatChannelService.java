@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -13,6 +14,7 @@ import java.util.Set;
 import org.hibernate.exception.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -55,13 +57,15 @@ public class ChatChannelService {
 	private final ChatAttachmentService attachmentService;
 	private final ChatRealtimePublisher publisher;
 	private final TeamRepository teamRepository;
+	private final ApplicationEventPublisher events;
 	private final TransactionTemplate tx;
 	private final Clock clock;
 
 	public ChatChannelService(ChatAccessService access, ChatChannelRepository channelRepository,
 			ChatReadStateRepository readStateRepository, ChatChannelMuteRepository muteRepository,
 			ChatMessageService messageService, ChatAttachmentService attachmentService, ChatRealtimePublisher publisher,
-			TeamRepository teamRepository, PlatformTransactionManager txManager, Clock clock) {
+			TeamRepository teamRepository, ApplicationEventPublisher events, PlatformTransactionManager txManager,
+			Clock clock) {
 		this.access = access;
 		this.channelRepository = channelRepository;
 		this.readStateRepository = readStateRepository;
@@ -70,6 +74,7 @@ public class ChatChannelService {
 		this.attachmentService = attachmentService;
 		this.publisher = publisher;
 		this.teamRepository = teamRepository;
+		this.events = events;
 		this.tx = new TransactionTemplate(txManager);
 		this.clock = clock;
 	}
@@ -81,6 +86,25 @@ public class ChatChannelService {
 			return channelRepository.findByTeamIdOrderByIdAsc(teamId);
 		});
 		return views(viewerId, channels);
+	}
+
+	// 팀마다 모든 채널의 안 읽은 수를 더한다(알림을 끈 채널 포함). 지금 팀원이 아닌 팀은 결과에 없다
+	public Map<Long, Integer> unreadCountsByTeam(long viewerId, Collection<Long> teamIds) {
+		Set<Long> myTeams = new HashSet<>(teamIds);
+		myTeams.retainAll(access.currentTeamIds(viewerId));
+		if (myTeams.isEmpty()) {
+			return Map.of();
+		}
+		Map<Long, Long> teamOfChannel = new HashMap<>();
+		for (ChatChannel channel : channelRepository.findByTeamIdIn(myTeams)) {
+			teamOfChannel.put(channel.getId(), channel.getTeamId());
+		}
+		Map<Long, Integer> sums = new HashMap<>();
+		myTeams.forEach(teamId -> sums.put(teamId, 0));
+		messageService.unreadCounts(viewerId, teamOfChannel.keySet(), lastReadIds(viewerId, teamOfChannel.keySet()))
+				.forEach((channelId, count) -> sums.merge(teamOfChannel.get(channelId), clampToInt(count),
+						(a, b) -> clampToInt((long) a + b)));
+		return sums;
 	}
 
 	// 팀을 만들 때 '일반' 채널을 함께 만든다 (구현 결정 '기본 채널')
@@ -144,11 +168,14 @@ public class ChatChannelService {
 				Long.toString(channel.getTeamId()), Long.toString(channelId), null, null));
 	}
 
-	// 읽음 위치를 그 메시지(이 채널의 최상위 메시지)까지 옮긴다. 앞으로만 간다
+	// 읽음 위치를 그 메시지(이 채널의 최상위 메시지)까지 옮긴다. 앞으로만 간다. 옮겼으면 그 채널의 보통 알림도 읽음이 된다
 	public ChatChannelView markRead(long memberId, long channelId, String messageId) {
 		ChatChannel channel = access.requireChannelMember(channelId, memberId);
 		String id = messageService.requireTopLevelIn(channelId, messageId).getId().toHexString();
-		tx.executeWithoutResult(status -> readStateRepository.advance(channelId, memberId, id, now()));
+		Integer moved = tx.execute(status -> readStateRepository.advance(channelId, memberId, id, now()));
+		if (moved != null && moved > 0) {
+			events.publishEvent(new ChatChannelReadEvent(memberId, channelId, id));
+		}
 		return views(memberId, List.of(channel)).get(0);
 	}
 
@@ -169,23 +196,33 @@ public class ChatChannelService {
 			return List.of();
 		}
 		List<Long> ids = channels.stream().map(ChatChannel::getId).toList();
-		Map<Long, String> lastRead = new HashMap<>();
-		for (ChatReadState state : readStateRepository.findByMemberIdAndChannelIdIn(viewerId, ids)) {
-			lastRead.put(state.getChannelId(), state.getLastReadMessageId());
-		}
 		Set<Long> muted = new HashSet<>();
 		for (ChatChannelMute mute : muteRepository.findByMemberIdAndChannelIdIn(viewerId, ids)) {
 			muted.add(mute.getChannelId());
 		}
-		Map<Long, Long> unreadCounts = messageService.unreadCounts(viewerId, ids, lastRead);
+		Map<Long, Long> unreadCounts = messageService.unreadCounts(viewerId, ids, lastReadIds(viewerId, ids));
 		List<ChatChannelView> views = new ArrayList<>(channels.size());
 		for (ChatChannel channel : channels) {
 			long unread = unreadCounts.getOrDefault(channel.getId(), 0L);
 			views.add(new ChatChannelView(Long.toString(channel.getId()), Long.toString(channel.getTeamId()),
-					channel.getName(), (int) Math.min(unread, Integer.MAX_VALUE), muted.contains(channel.getId()),
+					channel.getName(), clampToInt(unread), muted.contains(channel.getId()),
 					KstFormats.of(channel.getCreatedAt())));
 		}
 		return views;
+	}
+
+	private Map<Long, String> lastReadIds(long viewerId, Collection<Long> channelIds) {
+		Map<Long, String> lastRead = new HashMap<>();
+		if (!channelIds.isEmpty()) {
+			for (ChatReadState state : readStateRepository.findByMemberIdAndChannelIdIn(viewerId, channelIds)) {
+				lastRead.put(state.getChannelId(), state.getLastReadMessageId());
+			}
+		}
+		return lastRead;
+	}
+
+	private static int clampToInt(long count) {
+		return (int) Math.min(count, Integer.MAX_VALUE);
 	}
 
 	// 같은 이름이 동시에 들어오면 UNIQUE (team_id, name_key)가 막는다. 그 밖의 무결성 오류는 그대로 던진다 (C-07)

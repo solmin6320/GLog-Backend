@@ -3,8 +3,16 @@ package com.jandilog.chat;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -357,6 +365,79 @@ class ChatMessageIntegrationTest extends ChatIntegrationTest {
 		assertThat(event.preview().codePointCount(0, event.preview().length())).isEqualTo(100);
 	}
 
+	// ----- 같은 메시지 두 번 보내기 (clientId) -----
+
+	@Test
+	void 같은_clientId로_다시_보내면_저장하지_않고_처음_메시지를_돌려준다() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		long teammate = joinedMember(team);
+		long general = defaultChannel(leader, team);
+		ChatMessageView top = send(leader, general, "질문");
+		String clientId = UUID.randomUUID().toString();
+
+		ChatMessageView first = messageService.send(leader, general, "답", top.id(), List.of(), clientId);
+		long published = events.stream(ChatMessageCreatedEvent.class).count();
+		ChatMessageView again = messageService.send(leader, general, "답", top.id(), List.of(), clientId);
+
+		assertThat(first.clientId()).isEqualTo(clientId);
+		assertThat(again.id()).isEqualTo(first.id());
+		assertThat(events.stream(ChatMessageCreatedEvent.class).count()).isEqualTo(published);
+		assertThat(messageService.messages(leader, general, null).items().get(0).replyCount()).isEqualTo(1);
+		// 다른 회원의 같은 값은 따로다. 값 없이 보낸 메시지끼리도 겹치지 않는다
+		assertThat(messageService.send(teammate, general, "답", top.id(), List.of(), clientId).id())
+				.isNotEqualTo(first.id());
+		assertThat(send(leader, general, "같은 글").id()).isNotEqualTo(send(leader, general, "같은 글").id());
+	}
+
+	@Test
+	void clientId를_다른_채널이나_다른_스레드에_쓰거나_형식이_틀리면_거부한다() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		long general = defaultChannel(leader, team);
+		long other = Long.parseLong(channelService.create(leader, team.id(), "다른").id());
+		String clientId = UUID.randomUUID().toString();
+		ChatMessageView sent = messageService.send(leader, general, "글", null, List.of(), clientId);
+
+		assertApiError(() -> messageService.send(leader, other, "글", null, List.of(), clientId), ErrorCode.INVALID_INPUT);
+		assertApiError(() -> messageService.send(leader, general, "글", sent.id(), List.of(), clientId),
+				ErrorCode.INVALID_INPUT);
+		for (String bad : List.of("", " ", "가나다", "a b", "a".repeat(65))) {
+			assertApiError(() -> messageService.send(leader, general, "글", null, List.of(), bad), ErrorCode.INVALID_INPUT);
+		}
+		assertThat(messageService.messages(leader, general, null).items()).hasSize(1);
+	}
+
+	@Test
+	void 같은_clientId가_동시에_들어와도_하나만_저장된다() throws Exception {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		long general = defaultChannel(leader, team);
+		int requests = 8;
+		ExecutorService pool = Executors.newFixedThreadPool(requests);
+		try {
+			for (int round = 0; round < 5; round++) {
+				String clientId = UUID.randomUUID().toString();
+				CyclicBarrier start = new CyclicBarrier(requests);
+				List<Future<ChatMessageView>> results = new ArrayList<>();
+				for (int i = 0; i < requests; i++) {
+					results.add(pool.submit(() -> {
+						start.await(10, TimeUnit.SECONDS);
+						return messageService.send(leader, general, "한 번만", null, List.of(), clientId);
+					}));
+				}
+				Set<String> ids = new HashSet<>();
+				for (Future<ChatMessageView> result : results) {
+					ids.add(result.get(20, TimeUnit.SECONDS).id());
+				}
+				assertThat(ids).hasSize(1);
+			}
+		} finally {
+			pool.shutdownNow();
+		}
+		assertThat(messageService.messages(leader, general, null).items()).hasSize(5);
+	}
+
 	// ----- 커서 -----
 
 	@Test
@@ -390,9 +471,11 @@ class ChatMessageIntegrationTest extends ChatIntegrationTest {
 
 		GraphQlResponse sent = gql(teammate, """
 				mutation($channelId: ID!, $content: String!) {
-				  sendChatMessage(channelId: $channelId, content: $content) { id content deleted editedAt }
+				  sendChatMessage(channelId: $channelId, content: $content, clientId: "web-1") {
+				    id content deleted editedAt clientId }
 				}""", Map.of("channelId", Long.toString(general), "content", "@" + loginOf(leader) + " 안녕하세요"));
 		assertGraphQlOk(sent);
+		assertThat(sent.data().path("sendChatMessage").path("clientId").asString()).isEqualTo("web-1");
 
 		GraphQlResponse list = gql(leader, """
 				query($channelId: ID!) {

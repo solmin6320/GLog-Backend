@@ -58,6 +58,10 @@ public class Notification {
 		return create(memberId, NotificationType.TEAM_LEADER_ASSIGNED, teamId, null, null, null, null, preview, now);
 	}
 
+	public void markRead(Instant now) {
+		this.readAt = now;
+	}
+
 	public ObjectId getId() {
 		return id;
 	}

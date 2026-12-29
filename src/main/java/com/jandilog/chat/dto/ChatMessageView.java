@@ -22,5 +22,6 @@ public record ChatMessageView(
 		String createdAt,
 		String editedAt,
 		boolean deleted,
-		List<ChatAttachmentView> attachments) {
+		List<ChatAttachmentView> attachments,
+		String clientId) {
 }

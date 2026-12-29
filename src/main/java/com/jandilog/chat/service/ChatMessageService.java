@@ -10,11 +10,14 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import org.bson.Document;
 import org.bson.types.ObjectId;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -54,6 +57,8 @@ public class ChatMessageService {
 
 	static final int CONTENT_MAX_LENGTH = 4000;
 	static final int PREVIEW_LENGTH = 100;
+	// 화면이 만든 고유 값(UUID 등)
+	private static final Pattern CLIENT_ID = Pattern.compile("[A-Za-z0-9_-]{1,64}");
 
 	private final ChatAccessService access;
 	private final ChatChannelRepository channelRepository;
@@ -126,9 +131,23 @@ public class ChatMessageService {
 	// 첨부는 4장까지이고 하나라도 확인에 실패하면 메시지 전체를 거부한다. 첨부가 있으면 본문은 비어도 된다
 	public ChatMessageView send(long senderId, long channelId, String rawContent, String rawParentId,
 			List<String> attachmentIds) {
+		return send(senderId, channelId, rawContent, rawParentId, attachmentIds, null);
+	}
+
+	// clientId가 같은 내 메시지가 이미 있으면 저장·소식·알림 없이 그 메시지를 돌려준다.
+	// 다른 채널이나 다른 스레드에서 쓴 clientId면 INVALID_INPUT
+	public ChatMessageView send(long senderId, long channelId, String rawContent, String rawParentId,
+			List<String> attachmentIds, String clientId) {
+		if (clientId != null && !CLIENT_ID.matcher(clientId).matches()) {
+			throw new ApiException(ErrorCode.INVALID_INPUT);
+		}
 		boolean hasAttachments = attachmentIds != null && !attachmentIds.isEmpty();
 		String content = normalizeContent(rawContent, hasAttachments);
 		ChatChannel channel = access.requireChannelMember(channelId, senderId);
+		ChatMessage sent = findSent(senderId, clientId);
+		if (sent != null) {
+			return resend(sent, channelId, rawParentId);
+		}
 		ChatMessage parent = null;
 		if (rawParentId != null) {
 			parent = requireVisible(rawParentId);
@@ -148,10 +167,15 @@ public class ChatMessageService {
 		try {
 			saved = mongo.insert(ChatMessage.byMember(messageId, teamId, channelId,
 					parent == null ? null : parent.getId(), senderId, content, List.copyOf(mentionIds), mentions.all(),
-					attachments.stream().map(ChatAttachment::getId).toList(), now));
+					attachments.stream().map(ChatAttachment::getId).toList(), clientId, now));
 		} catch (RuntimeException e) {
 			if (!attachments.isEmpty()) {
 				attachmentService.release(messageId);
+			}
+			// 같은 clientId가 동시에 들어오면 유니크 인덱스가 막는다
+			sent = e instanceof DuplicateKeyException ? findSent(senderId, clientId) : null;
+			if (sent != null) {
+				return resend(sent, channelId, rawParentId);
 			}
 			throw e;
 		}
@@ -306,6 +330,22 @@ public class ChatMessageService {
 
 	// ----- 내부 -----
 
+	private ChatMessage findSent(long senderId, String clientId) {
+		if (clientId == null) {
+			return null;
+		}
+		return mongo.findOne(Query.query(Criteria.where("authorId").is(senderId).and("clientId").is(clientId)),
+				ChatMessage.class);
+	}
+
+	private ChatMessageView resend(ChatMessage sent, long channelId, String rawParentId) {
+		ObjectId parentId = rawParentId == null ? null : parseId(rawParentId);
+		if (sent.getChannelId() != channelId || !Objects.equals(sent.getParentId(), parentId)) {
+			throw new ApiException(ErrorCode.INVALID_INPUT);
+		}
+		return views(List.of(sent)).get(0);
+	}
+
 	private ChatMessage requireOwnAlive(long memberId, String messageId) {
 		ChatMessage message = mongo.findById(parseId(messageId), ChatMessage.class);
 		if (message == null || message.isDeleted()) {
@@ -413,14 +453,15 @@ public class ChatMessageService {
 		int replyCount = Math.max(message.getReplyCount(), 0);
 		if (message.isDeleted()) {
 			return new ChatMessageView(id, channelId, parentId, null, null, "", List.of(), false, replyCount,
-					lastReplyAt, KstFormats.of(message.getCreatedAt()), null, true, List.of());
+					lastReplyAt, KstFormats.of(message.getCreatedAt()), null, true, List.of(), message.getClientId());
 		}
 		List<TeamPersonResponse> mentions = message.getMentions().stream().map(people::get)
 				.filter(p -> p != null).toList();
 		return new ChatMessageView(id, channelId, parentId,
 				message.getAuthorId() == null ? null : people.get(message.getAuthorId()), message.getBot(),
 				message.getContent(), mentions, message.isMentionAll(), replyCount, lastReplyAt,
-				KstFormats.of(message.getCreatedAt()), KstFormats.of(message.getEditedAt()), false, attachments);
+				KstFormats.of(message.getCreatedAt()), KstFormats.of(message.getEditedAt()), false, attachments,
+				message.getClientId());
 	}
 
 	// 앞뒤 빈 칸 글자를 지우고(5-2-8), 비었거나 4000자(코드포인트)를 넘거나 줄바꿈·탭 밖의 제어 문자가 있으면 INVALID_INPUT (C-07)

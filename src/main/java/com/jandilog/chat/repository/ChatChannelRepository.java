@@ -1,5 +1,6 @@
 package com.jandilog.chat.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -13,6 +14,8 @@ public interface ChatChannelRepository extends JpaRepository<ChatChannel, Long> 
 
 	// 팀 채널 목록: 만든 순서
 	List<ChatChannel> findByTeamIdOrderByIdAsc(long teamId);
+
+	List<ChatChannel> findByTeamIdIn(Collection<Long> teamIds);
 
 	Optional<ChatChannel> findByTeamIdAndNameKey(long teamId, String nameKey);
 
