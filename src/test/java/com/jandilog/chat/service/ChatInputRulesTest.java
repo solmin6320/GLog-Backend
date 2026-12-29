@@ -17,20 +17,20 @@ class ChatInputRulesTest {
 
 	@Test
 	void 메시지는_앞뒤_빈_칸_글자를_지우고_4000자까지_받는다() {
-		assertThat(ChatMessageService.normalizeContent("​ 내용  ")).isEqualTo("내용");
-		assertThat(ChatMessageService.normalizeContent("😀".repeat(4000))).hasSize(8000);
-		assertError(() -> ChatMessageService.normalizeContent("가".repeat(4001)), ErrorCode.INVALID_INPUT);
-		assertError(() -> ChatMessageService.normalizeContent("­⁠"), ErrorCode.INVALID_INPUT);
+		assertThat(ChatMessageRules.normalizeContent("​ 내용  ")).isEqualTo("내용");
+		assertThat(ChatMessageRules.normalizeContent("😀".repeat(4000))).hasSize(8000);
+		assertError(() -> ChatMessageRules.normalizeContent("가".repeat(4001)), ErrorCode.INVALID_INPUT);
+		assertError(() -> ChatMessageRules.normalizeContent("­⁠"), ErrorCode.INVALID_INPUT);
 	}
 
 	@Test
 	void 첨부가_있는_메시지는_빈_본문을_받지만_4000자와_제어_문자_규칙은_그대로다() {
-		assertThat(ChatMessageService.normalizeContent(" ​ ", true)).isEmpty();
-		assertThat(ChatMessageService.normalizeContent(null, true)).isEmpty();
-		assertThat(ChatMessageService.normalizeContent(" 설명 ", true)).isEqualTo("설명");
-		assertError(() -> ChatMessageService.normalizeContent("가".repeat(4001), true), ErrorCode.INVALID_INPUT);
-		assertError(() -> ChatMessageService.normalizeContent("a\u0000b", true), ErrorCode.INVALID_INPUT);
-		assertError(() -> ChatMessageService.normalizeContent(" ", false), ErrorCode.INVALID_INPUT);
+		assertThat(ChatMessageRules.normalizeContent(" ​ ", true)).isEmpty();
+		assertThat(ChatMessageRules.normalizeContent(null, true)).isEmpty();
+		assertThat(ChatMessageRules.normalizeContent(" 설명 ", true)).isEqualTo("설명");
+		assertError(() -> ChatMessageRules.normalizeContent("가".repeat(4001), true), ErrorCode.INVALID_INPUT);
+		assertError(() -> ChatMessageRules.normalizeContent("a\u0000b", true), ErrorCode.INVALID_INPUT);
+		assertError(() -> ChatMessageRules.normalizeContent(" ", false), ErrorCode.INVALID_INPUT);
 	}
 
 	@Test
@@ -42,15 +42,15 @@ class ChatInputRulesTest {
 
 	@Test
 	void 미리보기는_앞_100자를_코드포인트로_자른다() {
-		assertThat(ChatMessageService.preview("짧음")).isEqualTo("짧음");
-		assertThat(ChatMessageService.preview("😀".repeat(150))).isEqualTo("😀".repeat(100));
+		assertThat(ChatMessageRules.preview("짧음")).isEqualTo("짧음");
+		assertThat(ChatMessageRules.preview("😀".repeat(150))).isEqualTo("😀".repeat(100));
 	}
 
 	@Test
 	void 메시지_id_형식이_틀리면_없는_메시지로_본다() {
-		assertError(() -> ChatMessageService.parseId("xyz"), ErrorCode.NOT_FOUND);
-		assertError(() -> ChatMessageService.parseId(null), ErrorCode.NOT_FOUND);
-		assertThat(ChatMessageService.parseId("0123456789abcdef01234567").toHexString())
+		assertError(() -> ChatMessageRules.parseId("xyz"), ErrorCode.NOT_FOUND);
+		assertError(() -> ChatMessageRules.parseId(null), ErrorCode.NOT_FOUND);
+		assertThat(ChatMessageRules.parseId("0123456789abcdef01234567").toHexString())
 				.isEqualTo("0123456789abcdef01234567");
 	}
 
@@ -59,10 +59,10 @@ class ChatInputRulesTest {
 	@Test
 	void 한글_채움_문자만_있는_메시지와_채널_이름은_빈_칸이다() {
 		for (String filler : new String[] {"\u3164", "\u115F", "\u1160", "\uFFA0", "\u3164 \uFFA0"}) {
-			assertError(() -> ChatMessageService.normalizeContent(filler), ErrorCode.INVALID_INPUT);
+			assertError(() -> ChatMessageRules.normalizeContent(filler), ErrorCode.INVALID_INPUT);
 			assertError(() -> ChatChannelService.normalizeName(filler), ErrorCode.CHAT_CHANNEL_NAME_REQUIRED);
 		}
-		assertThat(ChatMessageService.normalizeContent("\u3164안녕\u3164")).isEqualTo("안녕");
+		assertThat(ChatMessageRules.normalizeContent("\u3164안녕\u3164")).isEqualTo("안녕");
 	}
 
 	// ----- C-07 제어 문자 -----
@@ -82,13 +82,13 @@ class ChatInputRulesTest {
 
 	@Test
 	void 메시지는_줄바꿈과_탭만_허용하고_다른_제어_문자는_입력_오류다() {
-		assertThat(ChatMessageService.normalizeContent("첫 줄\n둘째\t줄\r\n셋째")).isEqualTo("첫 줄\n둘째\t줄\r\n셋째");
-		assertError(() -> ChatMessageService.normalizeContent("a\u0000b"), ErrorCode.INVALID_INPUT);
-		assertError(() -> ChatMessageService.normalizeContent("a\u0007b"), ErrorCode.INVALID_INPUT);
-		assertError(() -> ChatMessageService.normalizeContent("a\u001Fb"), ErrorCode.INVALID_INPUT);
-		assertError(() -> ChatMessageService.normalizeContent("a\u007Fb"), ErrorCode.INVALID_INPUT);
-		assertError(() -> ChatMessageService.normalizeContent("a\u0085b"), ErrorCode.INVALID_INPUT);
-		assertError(() -> ChatMessageService.normalizeContent("a\u009Fb"), ErrorCode.INVALID_INPUT);
+		assertThat(ChatMessageRules.normalizeContent("첫 줄\n둘째\t줄\r\n셋째")).isEqualTo("첫 줄\n둘째\t줄\r\n셋째");
+		assertError(() -> ChatMessageRules.normalizeContent("a\u0000b"), ErrorCode.INVALID_INPUT);
+		assertError(() -> ChatMessageRules.normalizeContent("a\u0007b"), ErrorCode.INVALID_INPUT);
+		assertError(() -> ChatMessageRules.normalizeContent("a\u001Fb"), ErrorCode.INVALID_INPUT);
+		assertError(() -> ChatMessageRules.normalizeContent("a\u007Fb"), ErrorCode.INVALID_INPUT);
+		assertError(() -> ChatMessageRules.normalizeContent("a\u0085b"), ErrorCode.INVALID_INPUT);
+		assertError(() -> ChatMessageRules.normalizeContent("a\u009Fb"), ErrorCode.INVALID_INPUT);
 	}
 
 	// ----- C-06 중복 검사 키 -----

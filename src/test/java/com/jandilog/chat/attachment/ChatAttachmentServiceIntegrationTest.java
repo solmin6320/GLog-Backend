@@ -288,7 +288,7 @@ class ChatAttachmentServiceIntegrationTest extends ChatAttachmentIntegrationTest
 		assertApiError(() -> sendWith(leader, general, "형식 틀림", List.of("not-an-id")),
 				ErrorCode.CHAT_ATTACHMENT_INVALID);
 
-		assertThat(messageService.messages(leader, general, null).items()).isEmpty();
+		assertThat(messageQueryService.messages(leader, general, null).items()).isEmpty();
 		assertThat(record(teammates).getStatus()).isEqualTo(ChatAttachmentStatus.PENDING);
 		assertThat(record(otherChannel).getStatus()).isEqualTo(ChatAttachmentStatus.PENDING);
 		// 자기 채널에서는 붙는다
@@ -335,7 +335,7 @@ class ChatAttachmentServiceIntegrationTest extends ChatAttachmentIntegrationTest
 			assertApiError(() -> sendWith(leader, general, "섞음", List.of(good, bad)),
 					ErrorCode.CHAT_ATTACHMENT_INVALID);
 		}
-		assertThat(messageService.messages(leader, general, null).items()).isEmpty();
+		assertThat(messageQueryService.messages(leader, general, null).items()).isEmpty();
 		// 통과했던 첨부는 그대로 PENDING이라 다시 쓸 수 있다
 		assertThat(record(good).getStatus()).isEqualTo(ChatAttachmentStatus.PENDING);
 		assertThat(sendWith(leader, general, "", List.of(good)).attachments()).hasSize(1);
@@ -385,10 +385,10 @@ class ChatAttachmentServiceIntegrationTest extends ChatAttachmentIntegrationTest
 		ChatMessageView reply = messageService.send(teammate, general, "", top.id(), List.of(attachmentId));
 
 		assertThat(reply.parentId()).isEqualTo(top.id());
-		List<ChatMessageView> thread = messageService.thread(leader, top.id(), null).items();
+		List<ChatMessageView> thread = messageQueryService.thread(leader, top.id(), null).items();
 		assertThat(thread).hasSize(1);
 		assertThat(thread.get(0).attachments()).extracting(ChatAttachmentView::id).containsExactly(attachmentId);
-		assertThat(messageService.messages(leader, general, null).items().get(0).replyCount()).isEqualTo(1);
+		assertThat(messageQueryService.messages(leader, general, null).items().get(0).replyCount()).isEqualTo(1);
 	}
 
 	@Test
@@ -460,7 +460,7 @@ class ChatAttachmentServiceIntegrationTest extends ChatAttachmentIntegrationTest
 		String fine = uploadedFile(leader, general, "진짜.pdf", ChatFiles.pdf(5000));
 		assertApiError(() -> sendWith(leader, general, "받아 주세요", List.of(fine, disguised)),
 				ErrorCode.CHAT_ATTACHMENT_EXECUTABLE);
-		assertThat(messageService.messages(leader, general, null).items()).isEmpty();
+		assertThat(messageQueryService.messages(leader, general, null).items()).isEmpty();
 		assertThat(record(fine).getStatus()).isEqualTo(ChatAttachmentStatus.PENDING);
 		// 거부된 것을 빼면 보낼 수 있다
 		assertThat(sendWith(leader, general, "받아 주세요", List.of(fine)).attachments()).hasSize(1);
@@ -512,7 +512,7 @@ class ChatAttachmentServiceIntegrationTest extends ChatAttachmentIntegrationTest
 		reply(teammate, general, top.id(), "답글");
 		messageService.delete(leader, top.id());
 
-		List<ChatMessageView> items = messageService.messages(teammate, general, null).items();
+		List<ChatMessageView> items = messageQueryService.messages(teammate, general, null).items();
 
 		assertThat(items).hasSize(2);
 		ChatMessageView placeholder = items.get(0);
@@ -521,7 +521,7 @@ class ChatAttachmentServiceIntegrationTest extends ChatAttachmentIntegrationTest
 		assertThat(items.get(1).attachments()).singleElement()
 				.satisfies(a -> assertThat(a.url()).endsWith("&expires=3600"));
 		// 채널을 볼 수 없는 회원은 조회 자체가 거부된다
-		assertApiError(() -> messageService.messages(member(), general, null), ErrorCode.FORBIDDEN);
+		assertApiError(() -> messageQueryService.messages(member(), general, null), ErrorCode.FORBIDDEN);
 	}
 
 	// ----- 지우기 -----
@@ -605,7 +605,7 @@ class ChatAttachmentServiceIntegrationTest extends ChatAttachmentIntegrationTest
 
 		messageService.delete(leader, sent.id());
 		awaitPurge();
-		assertThat(messageService.messages(leader, general, null).items()).isEmpty();
+		assertThat(messageQueryService.messages(leader, general, null).items()).isEmpty();
 		assertThat(record(attachmentId).getStatus()).isEqualTo(ChatAttachmentStatus.DELETING);
 
 		storage.failing(false);
