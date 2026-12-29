@@ -327,6 +327,16 @@ class NotificationIntegrationTest extends ChatNotifyIntegrationTest {
 	}
 
 	@Test
+	void 삭제_뒤에_늦게_온_수정은_지운_표시를_되돌리지_않는다() {
+		String messageId = send(teammate("a"), "비밀번호는 1234", null);
+		notificationService.markMessageDeleted(messageId);
+
+		notificationService.updatePreview(messageId, "비밀번호는 5678");
+
+		assertThat(previewsOf(leader, messageId)).containsOnly(NotificationService.DELETED_PREVIEW);
+	}
+
+	@Test
 	void 채널을_지우면_그_채널_알림의_preview가_모두_삭제된_메시지로_바뀐다() {
 		long a = teammate("a");
 		long otherChannel = channel(team.id(), "남는-" + members.tag());

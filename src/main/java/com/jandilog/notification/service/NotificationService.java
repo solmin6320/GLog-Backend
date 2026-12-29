@@ -206,7 +206,8 @@ public class NotificationService {
 
 	// 고친 메시지를 가리키는 알림의 preview를 새 본문 앞 100자로 (A-03)
 	public void updatePreview(String messageId, String content) {
-		setPreview(where("messageId").is(new ObjectId(messageId)), preview(content));
+		// 삭제가 먼저 처리됐으면 지운 표시를 되돌리지 않는다 (P-05)
+		setPreview(where("messageId").is(new ObjectId(messageId)).and("preview").ne(DELETED_PREVIEW), preview(content));
 	}
 
 	// 지운 메시지(답글이면 그 답글)를 가리키는 알림의 preview를 지운 표시로 (A-03)
