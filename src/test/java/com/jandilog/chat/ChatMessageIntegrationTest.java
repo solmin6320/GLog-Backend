@@ -607,7 +607,7 @@ class ChatMessageIntegrationTest extends ChatIntegrationTest {
 				id channelId parentId author { id nickname githubLogin profileImageUrl }
 				bot { repo event issueNumber issueTitle issueUrl actorLogin } content
 				mentions { id nickname githubLogin profileImageUrl } mentionAll replyCount lastReplyAt createdAt editedAt
-				deleted attachments { id contentType size url } clientId""";
+				deleted attachments { id kind name contentType size url } clientId""";
 		GraphQlResponse list = gql(leader, "query($c: ID!, $m: ID!) { chatMessages(channelId: $c, around: $m) { items { "
 				+ fields + " } nextCursor prevCursor } }", Map.of("c", Long.toString(general), "m", top));
 		assertGraphQlOk(list);

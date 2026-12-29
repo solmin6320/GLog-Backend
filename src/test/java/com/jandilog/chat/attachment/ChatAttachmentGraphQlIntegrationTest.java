@@ -61,6 +61,31 @@ class ChatAttachmentGraphQlIntegrationTest extends ChatAttachmentIntegrationTest
 	}
 
 	@Test
+	void 파일_이름을_주면_고친_이름과_종류를_돌려주고_실행_파일은_거부한다() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		String general = Long.toString(defaultChannel(leader, team));
+		String mutation = """
+				mutation($c: ID!, $n: String) {
+				  createChatAttachmentUpload(channelId: $c, contentType: "", size: 26214400, fileName: $n) {
+				    attachmentId kind name
+				  }
+				}""";
+
+		GraphQlResponse response = gql(leader, mutation, Map.of("c", general, "n", "주간 보고?.xlsx"));
+
+		assertGraphQlOk(response);
+		JsonNode upload = response.data().path("createChatAttachmentUpload");
+		assertThat(upload.path("kind").asString()).isEqualTo("FILE");
+		assertThat(upload.path("name").asString()).isEqualTo("주간 보고_.xlsx");
+		GraphQlResponse rejected = gql(leader, mutation, Map.of("c", general, "n", "setup.exe"));
+		assertGraphQlError(rejected, ErrorCode.CHAT_ATTACHMENT_EXECUTABLE);
+		assertThat(rejected.body().path("errors").path(0).path("message").asString())
+				.isEqualTo("실행 파일은 올릴 수 없어요.");
+		assertGraphQlError(gql(leader, mutation, Map.of("c", general)), ErrorCode.INVALID_INPUT);
+	}
+
+	@Test
 	void 비로그인_비팀원_팀원이_아닌_관리자_채널을_볼_수_없게_된_추방_회원은_발급받을_수_없다() {
 		long leader = member();
 		CreatedTeam team = chatTeam(leader);
@@ -106,7 +131,7 @@ class ChatAttachmentGraphQlIntegrationTest extends ChatAttachmentIntegrationTest
 
 		assertGraphQlError(response, ErrorCode.CHAT_ATTACHMENT_DAILY_LIMIT_EXCEEDED);
 		JsonNode error = response.body().path("errors").path(0);
-		assertThat(error.path("message").asString()).isEqualTo("오늘 올릴 수 있는 이미지 양을 다 썼어요. 내일 다시 올려 주세요.");
+		assertThat(error.path("message").asString()).isEqualTo("오늘 올릴 수 있는 양을 넘었어요. 내일 다시 올려 주세요.");
 		assertThat(error.path("extensions").path("retryAfterSeconds").asLong()).isBetween(1L, 86_400L);
 	}
 
