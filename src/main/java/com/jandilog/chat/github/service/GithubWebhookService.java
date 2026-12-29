@@ -95,9 +95,18 @@ public class GithubWebhookService {
 			// 이미 받은 전달: GitHub가 다시 보내지 않게 성공으로 답한다
 			return HttpStatus.OK;
 		}
+		boolean bodyClaimed = false;
 		try {
+			bodyClaimed = deliveryGuard.claimBody(link.getId(), body);
+			if (!bodyClaimed) {
+				// 전달 id만 바꿔 다시 보낸 같은 본문 (A-05)
+				return HttpStatus.OK;
+			}
 			post(link, accepted.event());
 		} catch (RuntimeException e) {
+			if (bodyClaimed) {
+				deliveryGuard.releaseBody(link.getId(), body);
+			}
 			deliveryGuard.release(delivery);
 			throw e;
 		}

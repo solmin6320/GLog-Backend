@@ -9,6 +9,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,9 +35,12 @@ public class ChatNotificationListener {
 	private static final Logger log = LoggerFactory.getLogger(ChatNotificationListener.class);
 
 	static final int QUEUE_CAPACITY = 1000;
+	static final Duration DROP_LOG_INTERVAL = Duration.ofMinutes(1);
 
 	private final NotificationService notificationService;
 	private final ChatRealtimePublisher publisher;
+	private final AtomicLong dropped = new AtomicLong();
+	private final AtomicLong lastDropLogNanos = new AtomicLong(System.nanoTime() - DROP_LOG_INTERVAL.toNanos());
 	private final ThreadPoolExecutor executor = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
 			new ArrayBlockingQueue<>(QUEUE_CAPACITY), runnable -> {
 				Thread thread = new Thread(runnable, "chat-notification");
@@ -89,7 +93,18 @@ public class ChatNotificationListener {
 				}
 			});
 		} catch (RejectedExecutionException e) {
-			log.warn("채팅 알림 큐가 차서 버렸어요 ({}: {}, 대기 {}건)", what, target, executor.getQueue().size());
+			logDropped(what, target);
+		}
+	}
+
+	// 큐가 찬 동안 로그가 넘치지 않게 1분에 한 번, 그동안 버린 건수를 모아 남긴다 (P-04)
+	private void logDropped(String what, String target) {
+		dropped.incrementAndGet();
+		long now = System.nanoTime();
+		long last = lastDropLogNanos.get();
+		if (now - last >= DROP_LOG_INTERVAL.toNanos() && lastDropLogNanos.compareAndSet(last, now)) {
+			log.warn("채팅 알림 큐가 차서 버렸어요 ({}건, 마지막 {}: {}, 대기 {}건)", dropped.getAndSet(0), what, target,
+					executor.getQueue().size());
 		}
 	}
 
