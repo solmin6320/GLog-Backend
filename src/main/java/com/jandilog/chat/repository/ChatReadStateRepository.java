@@ -16,7 +16,14 @@ public interface ChatReadStateRepository extends JpaRepository<ChatReadState, Ch
 
 	List<ChatReadState> findByMemberIdAndChannelIdIn(long memberId, Collection<Long> channelIds);
 
-	// 읽음 위치는 앞으로만 간다 (DB명세서 1-18). ObjectId 16진수(소문자 24자)는 바이트 순 비교가 생성 순서와 같다
+	// 그 메시지까지 이미 읽은 회원
+	@Query(value = """
+			select member_id from chat_read_state
+			where channel_id = :channelId and last_read_message_id collate "C" >= :messageId collate "C"
+			""", nativeQuery = true)
+	List<Long> findMemberIdsReadUpTo(@Param("channelId") long channelId, @Param("messageId") String messageId);
+
+	// 읽음 위치는 앞으로만 간다 (DB명세서 1-18). 옮겼으면 1, 이미 더 뒤면 0. ObjectId 16진수(소문자 24자)는 바이트 순 비교가 생성 순서와 같다
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query(value = """
 			insert into chat_read_state (channel_id, member_id, last_read_message_id, updated_at)

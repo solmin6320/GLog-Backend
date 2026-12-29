@@ -35,6 +35,9 @@ public class ChatMessage {
 	// 붙인 이미지 첨부 id(붙인 순서, chat_attachments). 없으면 빈 목록
 	private List<ObjectId> attachmentIds;
 
+	// 화면이 만든 고유 값. 같은 회원이 같은 값으로 다시 보내면 저장하지 않는다. 없으면 null
+	private String clientId;
+
 	private int replyCount;
 
 	private Instant lastReplyAt;
@@ -49,12 +52,14 @@ public class ChatMessage {
 	}
 
 	public static ChatMessage byMember(ObjectId id, long teamId, long channelId, ObjectId parentId, long authorId,
-			String content, List<Long> mentions, boolean mentionAll, List<ObjectId> attachmentIds, Instant now) {
+			String content, List<Long> mentions, boolean mentionAll, List<ObjectId> attachmentIds, String clientId,
+			Instant now) {
 		ChatMessage message = base(id, teamId, channelId, parentId, content, now);
 		message.authorId = authorId;
 		message.mentions = List.copyOf(mentions);
 		message.mentionAll = mentionAll;
 		message.attachmentIds = List.copyOf(attachmentIds);
+		message.clientId = clientId;
 		return message;
 	}
 
@@ -124,6 +129,10 @@ public class ChatMessage {
 
 	public List<ObjectId> getAttachmentIds() {
 		return attachmentIds == null ? List.of() : attachmentIds;
+	}
+
+	public String getClientId() {
+		return clientId;
 	}
 
 	public boolean isMentionAll() {

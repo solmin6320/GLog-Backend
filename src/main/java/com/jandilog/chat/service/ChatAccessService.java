@@ -1,5 +1,8 @@
 package com.jandilog.chat.service;
 
+import java.util.Set;
+import java.util.stream.Collectors;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -8,6 +11,7 @@ import com.jandilog.chat.repository.ChatChannelRepository;
 import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.team.domain.Team;
+import com.jandilog.team.domain.TeamMember;
 import com.jandilog.team.repository.TeamMemberRepository;
 import com.jandilog.team.repository.TeamRepository;
 
@@ -45,6 +49,13 @@ public class ChatAccessService {
 			throw new ApiException(ErrorCode.FORBIDDEN);
 		}
 		return team;
+	}
+
+	// 회원이 지금 속한 팀
+	@Transactional(readOnly = true)
+	public Set<Long> currentTeamIds(long memberId) {
+		return teamMemberRepository.findByMemberIdAndLeftAtIsNullOrderByJoinedAtAscIdAsc(memberId).stream()
+				.map(TeamMember::getTeamId).collect(Collectors.toSet());
 	}
 
 	// 예외 없이 지금 팀원인지만 본다 (웹소켓 구독 검사)

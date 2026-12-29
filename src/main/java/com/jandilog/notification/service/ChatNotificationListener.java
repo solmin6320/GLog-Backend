@@ -17,6 +17,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 
 import com.jandilog.chat.realtime.ChatRealtimePublisher;
 import com.jandilog.chat.service.ChatChannelDeletedEvent;
+import com.jandilog.chat.service.ChatChannelReadEvent;
 import com.jandilog.chat.service.ChatMessageCreatedEvent;
 import com.jandilog.chat.service.ChatMessageDeletedEvent;
 import com.jandilog.chat.service.ChatMessageEditedEvent;
@@ -72,6 +73,11 @@ public class ChatNotificationListener {
 				"channel:" + event.channelId());
 	}
 
+	@TransactionalEventListener(fallbackExecution = true)
+	public void onChatChannelRead(ChatChannelReadEvent event) {
+		enqueue(() -> markChannelRead(event), "채널 알림 읽음", "channel:" + event.channelId());
+	}
+
 	// 알림 실패가 메시지 보내기를 실패로 만들지 않게 기록만 한다
 	private void enqueue(Runnable task, String what, String target) {
 		try {
@@ -96,6 +102,15 @@ public class ChatNotificationListener {
 				log.warn("알림을 실시간으로 보내지 못했어요. (memberId={})", memberId, e);
 			}
 		});
+	}
+
+	// 바뀐 알림이 있을 때만 남은 안 읽은 수를 그 회원의 모든 화면에 보낸다
+	private void markChannelRead(ChatChannelReadEvent event) {
+		long changed = notificationService.markChannelRead(event.memberId(), event.channelId(), event.messageId());
+		if (changed > 0) {
+			publisher.toUser(event.memberId(),
+					new NotificationPush(null, notificationService.unreadCount(event.memberId())));
+		}
 	}
 
 	// 지금까지 넣은 작업이 끝날 때까지 기다린다(스레드 하나라 순서대로 돈다). 시간 안에 끝나면 true

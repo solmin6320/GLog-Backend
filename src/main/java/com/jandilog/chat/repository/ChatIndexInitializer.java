@@ -9,6 +9,8 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.index.Index;
+import org.springframework.data.mongodb.core.index.PartialIndexFilter;
+import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.stereotype.Component;
 
 import com.jandilog.chat.attachment.domain.ChatAttachment;
@@ -34,7 +36,11 @@ public class ChatIndexInitializer implements ApplicationRunner {
 						.on("_id", Sort.Direction.DESC).named("chat_channelId_parentId_id"),
 				// 스레드 답글 목록
 				new Index().on("parentId", Sort.Direction.ASC).on("_id", Sort.Direction.ASC)
-						.named("chat_parentId_id"));
+						.named("chat_parentId_id"),
+				// 같은 메시지를 두 번 저장하지 않게 막는다. clientId가 있는 메시지만
+				new Index().on("authorId", Sort.Direction.ASC).on("clientId", Sort.Direction.ASC).unique()
+						.partial(PartialIndexFilter.of(Criteria.where("clientId").exists(true)))
+						.named("chat_authorId_clientId"));
 		for (Index index : indexes) {
 			try {
 				mongo.indexOps(ChatMessage.class).createIndex(index);

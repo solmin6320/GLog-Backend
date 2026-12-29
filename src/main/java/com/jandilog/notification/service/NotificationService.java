@@ -31,6 +31,7 @@ import com.jandilog.chat.domain.ChatChannel;
 import com.jandilog.chat.domain.ChatChannelMute;
 import com.jandilog.chat.repository.ChatChannelMuteRepository;
 import com.jandilog.chat.repository.ChatChannelRepository;
+import com.jandilog.chat.repository.ChatReadStateRepository;
 import com.jandilog.chat.service.ChatMessageCreatedEvent;
 import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
@@ -58,22 +59,27 @@ public class NotificationService {
 	public static final String TEAM_LEADER_ASSIGNED_PREVIEW = "팀장이 됐어요";
 	// 한 번에 읽음 처리할 수 있는 알림 수
 	static final int MARK_READ_MAX_IDS = 100;
+	// 채널을 읽으면 함께 읽음이 되는 알림. 나를 부른 멘션과 답글 알림은 남는다 (2026-12-29 사용자 결정)
+	private static final Set<NotificationType> READ_WITH_CHANNEL = Set.of(NotificationType.CHANNEL_MESSAGE,
+			NotificationType.BOT);
 
 	private final MongoTemplate mongo;
 	private final TeamMemberRepository teamMemberRepository;
 	private final TeamRepository teamRepository;
 	private final ChatChannelRepository channelRepository;
 	private final ChatChannelMuteRepository muteRepository;
+	private final ChatReadStateRepository readStateRepository;
 	private final Clock clock;
 
 	public NotificationService(MongoTemplate mongo, TeamMemberRepository teamMemberRepository,
 			TeamRepository teamRepository, ChatChannelRepository channelRepository,
-			ChatChannelMuteRepository muteRepository, Clock clock) {
+			ChatChannelMuteRepository muteRepository, ChatReadStateRepository readStateRepository, Clock clock) {
 		this.mongo = mongo;
 		this.teamMemberRepository = teamMemberRepository;
 		this.teamRepository = teamRepository;
 		this.channelRepository = channelRepository;
 		this.muteRepository = muteRepository;
+		this.readStateRepository = readStateRepository;
 		this.clock = clock;
 	}
 
@@ -105,7 +111,25 @@ public class NotificationService {
 			markTeamRead(notice.teamId(), left);
 			saved.removeIf(n -> left.contains(n.getMemberId()));
 		}
+		markAlreadyRead(notice, saved);
 		return saved;
+	}
+
+	// 알림보다 먼저 채널에서 읽은 메시지의 알림을 읽음으로. 저장한 뒤에 읽음 위치를 봐야 동시에 읽은 것도 놓치지 않는다
+	private void markAlreadyRead(ChatMessageCreatedEvent notice, List<Notification> saved) {
+		List<Notification> candidates = saved.stream().filter(n -> READ_WITH_CHANNEL.contains(n.getType())).toList();
+		if (candidates.isEmpty()) {
+			return;
+		}
+		Set<Long> readers = new HashSet<>(
+				readStateRepository.findMemberIdsReadUpTo(notice.channelId(), notice.messageId()));
+		List<Notification> read = candidates.stream().filter(n -> readers.contains(n.getMemberId())).toList();
+		if (read.isEmpty()) {
+			return;
+		}
+		markRead(where("_id").in(read.stream().map(Notification::getId).toList()).and("readAt").is(null));
+		Instant now = clock.instant();
+		read.forEach(n -> n.markRead(now));
 	}
 
 	// 팀장이 된 회원에게 알림 하나를 만든다. 그사이 그 팀을 나갔거나 팀이 지워졌으면 만들지 않는다
@@ -216,6 +240,12 @@ public class NotificationService {
 		}
 	}
 
+	// 그 채널에서 읽은 메시지까지의 보통 메시지·이슈 소식 알림을 읽음으로. 바꾼 수를 돌려준다
+	public long markChannelRead(long memberId, long channelId, String messageId) {
+		return markRead(where("memberId").is(memberId).and("readAt").is(null).and("channelId").is(channelId)
+				.and("type").in(READ_WITH_CHANNEL).and("messageId").lte(new ObjectId(messageId)));
+	}
+
 	public long markAllRead(long memberId) {
 		markRead(where("memberId").is(memberId).and("readAt").is(null));
 		return unreadCount(memberId);
@@ -238,8 +268,9 @@ public class NotificationService {
 		return pushes;
 	}
 
-	private void markRead(Criteria criteria) {
-		mongo.updateMulti(new Query(criteria), new Update().set("readAt", clock.instant()), Notification.class);
+	private long markRead(Criteria criteria) {
+		return mongo.updateMulti(new Query(criteria), new Update().set("readAt", clock.instant()), Notification.class)
+				.getModifiedCount();
 	}
 
 	// 채널 알림을 끈 회원 (DB명세서 1-19)

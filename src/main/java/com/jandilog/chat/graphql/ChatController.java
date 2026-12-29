@@ -1,8 +1,11 @@
 package com.jandilog.chat.graphql;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.graphql.data.method.annotation.Argument;
+import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -16,6 +19,7 @@ import com.jandilog.chat.service.ChatMessageService;
 import com.jandilog.common.pagination.CursorPage;
 import com.jandilog.common.security.AuthenticatedMember;
 import com.jandilog.common.validation.InputRules;
+import com.jandilog.team.dto.TeamResponse;
 
 // 팀 채팅 채널·메시지 (기능명세서 12장). 팀원·팀장 검사는 서비스가 팀을 읽어서 한다
 @Controller
@@ -76,8 +80,8 @@ public class ChatController {
 	@PreAuthorize("hasRole('MEMBER')")
 	public ChatMessageView sendChatMessage(@AuthenticationPrincipal AuthenticatedMember member,
 			@Argument String channelId, @Argument String content, @Argument String parentId,
-			@Argument List<String> attachmentIds) {
-		return messageService.send(member.id(), InputRules.id(channelId), content, parentId, attachmentIds);
+			@Argument List<String> attachmentIds, @Argument String clientId) {
+		return messageService.send(member.id(), InputRules.id(channelId), content, parentId, attachmentIds, clientId);
 	}
 
 	@MutationMapping
@@ -107,6 +111,18 @@ public class ChatController {
 	public ChatChannelView setChannelMuted(@AuthenticationPrincipal AuthenticatedMember member,
 			@Argument String channelId, @Argument boolean muted) {
 		return channelService.setMuted(member.id(), InputRules.id(channelId), muted);
+	}
+
+	// 팀마다 안 읽은 채팅 수. 목록에서도 쿼리 고정 횟수로 채우고, 지금 팀원이 아니면 null
+	@BatchMapping(typeName = "Team", field = "unreadChatCount")
+	public Map<TeamResponse, Integer> unreadChatCount(List<TeamResponse> teams) {
+		Map<Long, Integer> counts = channelService.unreadCountsByTeam(teams.get(0).viewerId(),
+				teams.stream().map(TeamResponse::id).toList());
+		Map<TeamResponse, Integer> result = new HashMap<>();
+		for (TeamResponse team : teams) {
+			result.put(team, counts.get(team.id()));
+		}
+		return result;
 	}
 
 }
