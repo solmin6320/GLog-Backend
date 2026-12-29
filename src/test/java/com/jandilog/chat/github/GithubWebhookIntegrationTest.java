@@ -257,6 +257,23 @@ class GithubWebhookIntegrationTest extends ChatNotifyIntegrationTest {
 	}
 
 	@Test
+	void 전달_id만_바꿔_다시_보낸_같은_본문은_올리지_않는다() {
+		Linked linked = linked();
+		String body = issuesBody("opened", REPO, 11, "x");
+
+		assertThat(send(linked, "issues", body).status()).isEqualTo(200);
+		assertThat(send(linked, "issues", body).status()).isEqualTo(200);
+		assertThat(messagesIn(linked.channelId())).hasSize(1);
+
+		// 내용이 다른 사건과 다른 연결은 그대로 올라간다
+		assertThat(send(linked, "issues", issuesBody("closed", REPO, 11, "x")).status()).isEqualTo(200);
+		assertThat(messagesIn(linked.channelId())).hasSize(2);
+		Linked other = linked();
+		assertThat(send(other, "issues", body).status()).isEqualTo(200);
+		assertThat(messagesIn(other.channelId())).hasSize(1);
+	}
+
+	@Test
 	void 서명이_틀린_요청은_전달_id를_기록하지_않는다() {
 		Linked linked = linked();
 		String deliveryId = delivery();
