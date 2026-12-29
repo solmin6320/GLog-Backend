@@ -354,7 +354,7 @@ class ChatChannelIntegrationTest extends ChatIntegrationTest {
 		assertThat(count("select count(*) from team_repo_link where team_id = ?", team.id())).isZero();
 		assertThat(mongo.count(query("channelId", general), ChatMessage.class)).isEqualTo(1);
 		assertApiError(() -> channelService.teamChannels(leader, team.id()), ErrorCode.NOT_FOUND);
-		assertApiError(() -> messageService.messages(leader, general, null), ErrorCode.NOT_FOUND);
+		assertApiError(() -> messageQueryService.messages(leader, general, null), ErrorCode.NOT_FOUND);
 	}
 
 	// ----- 채널 삭제의 연쇄 삭제 -----
@@ -384,7 +384,7 @@ class ChatChannelIntegrationTest extends ChatIntegrationTest {
 		// 다른 채널은 그대로
 		assertThat(count("select count(*) from team_repo_link where channel_id = ?", keep)).isEqualTo(1);
 		assertThat(mongo.count(query("channelId", keep), ChatMessage.class)).isEqualTo(1);
-		assertApiError(() -> messageService.messages(leader, target, null), ErrorCode.NOT_FOUND);
+		assertApiError(() -> messageQueryService.messages(leader, target, null), ErrorCode.NOT_FOUND);
 	}
 
 	// ----- 알림 끄기 -----

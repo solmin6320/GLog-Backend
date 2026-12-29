@@ -50,11 +50,11 @@ class ChatAttachmentDisabledIntegrationTest extends ChatIntegrationTest {
 
 		ChatMessageView sent = send(leader, general, "글만");
 		assertThat(sent.attachments()).isEmpty();
-		assertThat(messageService.messages(leader, general, null).items().get(0).attachments()).isEmpty();
+		assertThat(messageQueryService.messages(leader, general, null).items().get(0).attachments()).isEmpty();
 		messageService.delete(leader, sent.id());
 		long other = Long.parseLong(channelService.create(leader, team.id(), "다른").id());
 		channelService.delete(leader, other);
-		assertThat(messageService.messages(leader, general, null).items()).isEmpty();
+		assertThat(messageQueryService.messages(leader, general, null).items()).isEmpty();
 	}
 
 	@Test

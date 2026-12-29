@@ -54,6 +54,7 @@ public class ChatChannelService {
 	private final ChatReadStateRepository readStateRepository;
 	private final ChatChannelMuteRepository muteRepository;
 	private final ChatMessageService messageService;
+	private final ChatMessageQueryService messageQueryService;
 	private final ChatAttachmentService attachmentService;
 	private final ChatRealtimePublisher publisher;
 	private final TeamRepository teamRepository;
@@ -63,7 +64,8 @@ public class ChatChannelService {
 
 	public ChatChannelService(ChatAccessService access, ChatChannelRepository channelRepository,
 			ChatReadStateRepository readStateRepository, ChatChannelMuteRepository muteRepository,
-			ChatMessageService messageService, ChatAttachmentService attachmentService, ChatRealtimePublisher publisher,
+			ChatMessageService messageService, ChatMessageQueryService messageQueryService,
+			ChatAttachmentService attachmentService, ChatRealtimePublisher publisher,
 			TeamRepository teamRepository, ApplicationEventPublisher events, PlatformTransactionManager txManager,
 			Clock clock) {
 		this.access = access;
@@ -71,6 +73,7 @@ public class ChatChannelService {
 		this.readStateRepository = readStateRepository;
 		this.muteRepository = muteRepository;
 		this.messageService = messageService;
+		this.messageQueryService = messageQueryService;
 		this.attachmentService = attachmentService;
 		this.publisher = publisher;
 		this.teamRepository = teamRepository;
@@ -101,7 +104,7 @@ public class ChatChannelService {
 		}
 		Map<Long, Integer> sums = new HashMap<>();
 		myTeams.forEach(teamId -> sums.put(teamId, 0));
-		messageService.unreadCounts(viewerId, teamOfChannel.keySet(), lastReadIds(viewerId, teamOfChannel.keySet()))
+		messageQueryService.unreadCounts(viewerId, teamOfChannel.keySet(), lastReadIds(viewerId, teamOfChannel.keySet()))
 				.forEach((channelId, count) -> sums.merge(teamOfChannel.get(channelId), clampToInt(count),
 						(a, b) -> clampToInt((long) a + b)));
 		return sums;
@@ -171,7 +174,7 @@ public class ChatChannelService {
 	// 읽음 위치를 그 메시지(이 채널의 최상위 메시지)까지 옮긴다. 앞으로만 간다. 옮겼으면 그 채널의 보통 알림도 읽음이 된다
 	public ChatChannelView markRead(long memberId, long channelId, String messageId) {
 		ChatChannel channel = access.requireChannelMember(channelId, memberId);
-		String id = messageService.requireTopLevelIn(channelId, messageId).getId().toHexString();
+		String id = messageQueryService.requireTopLevelIn(channelId, messageId).getId().toHexString();
 		Integer moved = tx.execute(status -> readStateRepository.advance(channelId, memberId, id, now()));
 		if (moved != null && moved > 0) {
 			events.publishEvent(new ChatChannelReadEvent(memberId, channelId, id));
@@ -200,7 +203,7 @@ public class ChatChannelService {
 		for (ChatChannelMute mute : muteRepository.findByMemberIdAndChannelIdIn(viewerId, ids)) {
 			muted.add(mute.getChannelId());
 		}
-		Map<Long, Long> unreadCounts = messageService.unreadCounts(viewerId, ids, lastReadIds(viewerId, ids));
+		Map<Long, Long> unreadCounts = messageQueryService.unreadCounts(viewerId, ids, lastReadIds(viewerId, ids));
 		List<ChatChannelView> views = new ArrayList<>(channels.size());
 		for (ChatChannel channel : channels) {
 			long unread = unreadCounts.getOrDefault(channel.getId(), 0L);

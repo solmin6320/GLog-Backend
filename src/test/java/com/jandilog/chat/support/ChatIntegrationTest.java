@@ -13,6 +13,7 @@ import com.jandilog.chat.domain.ChatMessage;
 import com.jandilog.chat.dto.ChatChannelView;
 import com.jandilog.chat.dto.ChatMessageView;
 import com.jandilog.chat.service.ChatChannelService;
+import com.jandilog.chat.service.ChatMessageQueryService;
 import com.jandilog.chat.service.ChatMessageService;
 import com.jandilog.team.support.TeamIntegrationTest;
 
@@ -24,6 +25,8 @@ public abstract class ChatIntegrationTest extends TeamIntegrationTest {
 	protected ChatChannelService channelService;
 	@Autowired
 	protected ChatMessageService messageService;
+	@Autowired
+	protected ChatMessageQueryService messageQueryService;
 
 	private final List<Long> chatTeamIds = new ArrayList<>();
 

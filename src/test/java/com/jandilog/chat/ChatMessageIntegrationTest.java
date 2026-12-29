@@ -49,12 +49,12 @@ class ChatMessageIntegrationTest extends ChatIntegrationTest {
 		leaveService.kick(leader, team.id(), kicked);
 
 		for (long viewer : new long[] { outsider, admin, kicked }) {
-			assertApiError(() -> messageService.messages(viewer, general, null), ErrorCode.FORBIDDEN);
+			assertApiError(() -> messageQueryService.messages(viewer, general, null), ErrorCode.FORBIDDEN);
 			assertApiError(() -> send(viewer, general, "안녕"), ErrorCode.FORBIDDEN);
 		}
-		assertApiError(() -> messageService.messages(leader, 987_654_321L, null), ErrorCode.NOT_FOUND);
+		assertApiError(() -> messageQueryService.messages(leader, 987_654_321L, null), ErrorCode.NOT_FOUND);
 		// 나간 사람이 쓴 메시지는 남는다
-		assertThat(messageService.messages(leader, general, null).items()).extracting(ChatMessageView::content)
+		assertThat(messageQueryService.messages(leader, general, null).items()).extracting(ChatMessageView::content)
 				.containsExactly("추방 전 메시지");
 	}
 
@@ -66,7 +66,7 @@ class ChatMessageIntegrationTest extends ChatIntegrationTest {
 		send(leader, general, "먼저 쓴 글");
 		long newcomer = joinedMember(team);
 
-		assertThat(messageService.messages(newcomer, general, null).items()).hasSize(1);
+		assertThat(messageQueryService.messages(newcomer, general, null).items()).hasSize(1);
 	}
 
 	// ----- 입력 -----
@@ -109,12 +109,12 @@ class ChatMessageIntegrationTest extends ChatIntegrationTest {
 		reply(leader, general, top.id(), "답 2");
 
 		assertApiError(() -> reply(leader, general, first.id(), "답의 답"), ErrorCode.INVALID_INPUT);
-		assertThat(messageService.thread(leader, top.id(), null).items()).extracting(ChatMessageView::content)
+		assertThat(messageQueryService.thread(leader, top.id(), null).items()).extracting(ChatMessageView::content)
 				.containsExactly("답 1", "답 2");
-		assertApiError(() -> messageService.thread(leader, first.id(), null), ErrorCode.INVALID_INPUT);
+		assertApiError(() -> messageQueryService.thread(leader, first.id(), null), ErrorCode.INVALID_INPUT);
 
 		// 채널 목록에는 최상위만 나오고 답글 수·마지막 답글 시각이 붙는다
-		List<ChatMessageView> items = messageService.messages(leader, general, null).items();
+		List<ChatMessageView> items = messageQueryService.messages(leader, general, null).items();
 		assertThat(items).extracting(ChatMessageView::content).containsExactly("질문");
 		assertThat(items.get(0).replyCount()).isEqualTo(2);
 		assertThat(items.get(0).lastReplyAt()).isNotNull();
@@ -149,7 +149,7 @@ class ChatMessageIntegrationTest extends ChatIntegrationTest {
 		ChatMessageView edited = messageService.edit(teammate, mine.id(), "고친 글");
 		assertThat(edited.content()).isEqualTo("고친 글");
 		assertThat(edited.editedAt()).isNotNull();
-		assertThat(messageService.messages(leader, general, null).items().get(0).editedAt()).isNotNull();
+		assertThat(messageQueryService.messages(leader, general, null).items().get(0).editedAt()).isNotNull();
 	}
 
 	@Test
@@ -174,7 +174,7 @@ class ChatMessageIntegrationTest extends ChatIntegrationTest {
 
 		messageService.delete(leader, message.id());
 
-		assertThat(messageService.messages(leader, general, null).items()).isEmpty();
+		assertThat(messageQueryService.messages(leader, general, null).items()).isEmpty();
 		assertApiError(() -> messageService.delete(leader, message.id()), ErrorCode.NOT_FOUND);
 		assertApiError(() -> messageService.edit(leader, message.id(), "고침"), ErrorCode.NOT_FOUND);
 	}
@@ -190,7 +190,7 @@ class ChatMessageIntegrationTest extends ChatIntegrationTest {
 
 		messageService.delete(leader, top.id());
 
-		List<ChatMessageView> items = messageService.messages(teammate, general, null).items();
+		List<ChatMessageView> items = messageQueryService.messages(teammate, general, null).items();
 		assertThat(items).hasSize(1);
 		ChatMessageView placeholder = items.get(0);
 		assertThat(placeholder.deleted()).isTrue();
@@ -198,7 +198,7 @@ class ChatMessageIntegrationTest extends ChatIntegrationTest {
 		assertThat(placeholder.author()).isNull();
 		assertThat(placeholder.mentions()).isEmpty();
 		assertThat(placeholder.replyCount()).isEqualTo(1);
-		assertThat(messageService.thread(teammate, top.id(), null).items()).extracting(ChatMessageView::content)
+		assertThat(messageQueryService.thread(teammate, top.id(), null).items()).extracting(ChatMessageView::content)
 				.containsExactly("답글");
 		// 삭제 표시 자리는 고칠 수 없다
 		assertApiError(() -> messageService.edit(leader, top.id(), "되살림"), ErrorCode.NOT_FOUND);
@@ -216,8 +216,8 @@ class ChatMessageIntegrationTest extends ChatIntegrationTest {
 
 		messageService.delete(teammate, answer.id());
 
-		assertThat(messageService.messages(leader, general, null).items()).isEmpty();
-		assertApiError(() -> messageService.thread(leader, top.id(), null), ErrorCode.NOT_FOUND);
+		assertThat(messageQueryService.messages(leader, general, null).items()).isEmpty();
+		assertApiError(() -> messageQueryService.thread(leader, top.id(), null), ErrorCode.NOT_FOUND);
 	}
 
 	@Test
@@ -231,10 +231,10 @@ class ChatMessageIntegrationTest extends ChatIntegrationTest {
 
 		messageService.delete(leader, second.id());
 
-		ChatMessageView refreshed = messageService.messages(leader, general, null).items().get(0);
+		ChatMessageView refreshed = messageQueryService.messages(leader, general, null).items().get(0);
 		assertThat(refreshed.replyCount()).isEqualTo(1);
 		assertThat(refreshed.lastReplyAt()).isNotNull();
-		assertThat(messageService.thread(leader, top.id(), null).items()).extracting(ChatMessageView::content)
+		assertThat(messageQueryService.thread(leader, top.id(), null).items()).extracting(ChatMessageView::content)
 				.containsExactly("답 1");
 	}
 
@@ -384,7 +384,7 @@ class ChatMessageIntegrationTest extends ChatIntegrationTest {
 		assertThat(first.clientId()).isEqualTo(clientId);
 		assertThat(again.id()).isEqualTo(first.id());
 		assertThat(events.stream(ChatMessageCreatedEvent.class).count()).isEqualTo(published);
-		assertThat(messageService.messages(leader, general, null).items().get(0).replyCount()).isEqualTo(1);
+		assertThat(messageQueryService.messages(leader, general, null).items().get(0).replyCount()).isEqualTo(1);
 		// 다른 회원의 같은 값은 따로다. 값 없이 보낸 메시지끼리도 겹치지 않는다
 		assertThat(messageService.send(teammate, general, "답", top.id(), List.of(), clientId).id())
 				.isNotEqualTo(first.id());
@@ -406,7 +406,7 @@ class ChatMessageIntegrationTest extends ChatIntegrationTest {
 		for (String bad : List.of("", " ", "가나다", "a b", "a".repeat(65))) {
 			assertApiError(() -> messageService.send(leader, general, "글", null, List.of(), bad), ErrorCode.INVALID_INPUT);
 		}
-		assertThat(messageService.messages(leader, general, null).items()).hasSize(1);
+		assertThat(messageQueryService.messages(leader, general, null).items()).hasSize(1);
 	}
 
 	@Test
@@ -436,7 +436,7 @@ class ChatMessageIntegrationTest extends ChatIntegrationTest {
 		} finally {
 			pool.shutdownNow();
 		}
-		assertThat(messageService.messages(leader, general, null).items()).hasSize(5);
+		assertThat(messageQueryService.messages(leader, general, null).items()).hasSize(5);
 	}
 
 	// ----- 커서 -----
@@ -450,16 +450,16 @@ class ChatMessageIntegrationTest extends ChatIntegrationTest {
 			send(leader, general, "메시지 " + i);
 		}
 
-		ChatMessagePage first = messageService.messages(leader, general, null);
+		ChatMessagePage first = messageQueryService.messages(leader, general, null);
 		assertThat(first.items()).hasSize(20);
 		assertThat(first.items().get(0).content()).isEqualTo("메시지 25");
 		assertThat(first.nextCursor()).isNotNull();
 		assertThat(first.prevCursor()).isNull();
-		ChatMessagePage second = messageService.messages(leader, general, first.nextCursor());
+		ChatMessagePage second = messageQueryService.messages(leader, general, first.nextCursor());
 		List<String> rest = new ArrayList<>(second.items().stream().map(ChatMessageView::content).toList());
 		assertThat(rest).containsExactly("메시지 5", "메시지 4", "메시지 3", "메시지 2", "메시지 1");
 		assertThat(second.nextCursor()).isNull();
-		assertApiError(() -> messageService.messages(leader, general, "!!!"), ErrorCode.INVALID_INPUT);
+		assertApiError(() -> messageQueryService.messages(leader, general, "!!!"), ErrorCode.INVALID_INPUT);
 	}
 
 	// ----- 그 메시지로 가기 (around·before) -----
@@ -474,18 +474,18 @@ class ChatMessageIntegrationTest extends ChatIntegrationTest {
 			ids.add(send(leader, general, "m" + i).id());
 		}
 
-		ChatMessagePage page = messageService.messages(leader, general, null, null, ids.get(30));
+		ChatMessagePage page = messageQueryService.messages(leader, general, null, null, ids.get(30));
 
 		assertThat(contents(page)).isEqualTo(range("m", 40, 21));
 		// 더 옛날 쪽
-		ChatMessagePage older = messageService.messages(leader, general, page.nextCursor(), null, null);
+		ChatMessagePage older = messageQueryService.messages(leader, general, page.nextCursor(), null, null);
 		assertThat(contents(older)).isEqualTo(range("m", 20, 1));
 		assertThat(older.prevCursor()).isNotNull();
-		ChatMessagePage oldest = messageService.messages(leader, general, older.nextCursor(), null, null);
+		ChatMessagePage oldest = messageQueryService.messages(leader, general, older.nextCursor(), null, null);
 		assertThat(contents(oldest)).containsExactly("m0");
 		assertThat(oldest.nextCursor()).isNull();
 		// 더 새것 쪽. 마지막까지 읽으면 prevCursor가 없다
-		ChatMessagePage newer = messageService.messages(leader, general, null, page.prevCursor(), null);
+		ChatMessagePage newer = messageQueryService.messages(leader, general, null, page.prevCursor(), null);
 		assertThat(contents(newer)).isEqualTo(range("m", 59, 41));
 		assertThat(newer.prevCursor()).isNull();
 		assertThat(newer.nextCursor()).isNotNull();
@@ -501,17 +501,17 @@ class ChatMessageIntegrationTest extends ChatIntegrationTest {
 			ids.add(send(leader, general, "m" + i).id());
 		}
 
-		ChatMessagePage first = messageService.messages(leader, general, null, null, ids.get(0));
+		ChatMessagePage first = messageQueryService.messages(leader, general, null, null, ids.get(0));
 		assertThat(contents(first)).isEqualTo(range("m", 10, 0));
 		assertThat(first.nextCursor()).isNull();
-		ChatMessagePage second = messageService.messages(leader, general, null, first.prevCursor(), null);
+		ChatMessagePage second = messageQueryService.messages(leader, general, null, first.prevCursor(), null);
 		assertThat(contents(second)).isEqualTo(range("m", 30, 11));
 		assertThat(second.prevCursor()).isNotNull();
-		ChatMessagePage last = messageService.messages(leader, general, null, second.prevCursor(), null);
+		ChatMessagePage last = messageQueryService.messages(leader, general, null, second.prevCursor(), null);
 		assertThat(contents(last)).isEqualTo(range("m", 44, 31));
 		assertThat(last.prevCursor()).isNull();
 		// 가장 새 메시지를 가운데 두면 새것 쪽이 없다
-		ChatMessagePage newest = messageService.messages(leader, general, null, null, ids.get(44));
+		ChatMessagePage newest = messageQueryService.messages(leader, general, null, null, ids.get(44));
 		assertThat(contents(newest)).isEqualTo(range("m", 44, 35));
 		assertThat(newest.prevCursor()).isNull();
 		assertThat(newest.nextCursor()).isNotNull();
@@ -528,16 +528,16 @@ class ChatMessageIntegrationTest extends ChatIntegrationTest {
 			ids.add(reply(leader, general, top, "r" + i).id());
 		}
 
-		ChatMessagePage page = messageService.thread(leader, top, null, null, ids.get(20));
+		ChatMessagePage page = messageQueryService.thread(leader, top, null, null, ids.get(20));
 
 		assertThat(contents(page)).isEqualTo(range("r", 29, 10).reversed());
-		ChatMessagePage before = messageService.thread(leader, top, null, page.prevCursor(), null);
+		ChatMessagePage before = messageQueryService.thread(leader, top, null, page.prevCursor(), null);
 		assertThat(contents(before)).isEqualTo(range("r", 9, 0).reversed());
 		assertThat(before.prevCursor()).isNull();
-		ChatMessagePage after = messageService.thread(leader, top, page.nextCursor(), null, null);
+		ChatMessagePage after = messageQueryService.thread(leader, top, page.nextCursor(), null, null);
 		assertThat(contents(after)).isEqualTo(range("r", 34, 30).reversed());
 		assertThat(after.nextCursor()).isNull();
-		assertThat(messageService.thread(leader, top, null).prevCursor()).isNull();
+		assertThat(messageQueryService.thread(leader, top, null).prevCursor()).isNull();
 	}
 
 	@Test
@@ -551,17 +551,17 @@ class ChatMessageIntegrationTest extends ChatIntegrationTest {
 		String elsewhere = send(leader, other, "다른 채널").id();
 		String gone = send(leader, general, "지울 글").id();
 		messageService.delete(leader, gone);
-		String cursor = messageService.messages(leader, general, null, null, top).nextCursor();
+		String cursor = messageQueryService.messages(leader, general, null, null, top).nextCursor();
 		assertThat(cursor).isNull();
 
-		assertApiError(() -> messageService.messages(leader, general, null, null, gone), ErrorCode.NOT_FOUND);
-		assertApiError(() -> messageService.messages(leader, general, null, null, answer), ErrorCode.INVALID_INPUT);
-		assertApiError(() -> messageService.messages(leader, general, null, null, elsewhere), ErrorCode.INVALID_INPUT);
-		assertApiError(() -> messageService.thread(leader, top, null, null, top), ErrorCode.INVALID_INPUT);
-		assertApiError(() -> messageService.thread(leader, top, null, null, elsewhere), ErrorCode.INVALID_INPUT);
-		assertApiError(() -> messageService.messages(leader, general, "a", "b", null), ErrorCode.INVALID_INPUT);
-		assertApiError(() -> messageService.messages(leader, general, null, "!!!", null), ErrorCode.INVALID_INPUT);
-		assertApiError(() -> messageService.messages(member(), general, null, null, top), ErrorCode.FORBIDDEN);
+		assertApiError(() -> messageQueryService.messages(leader, general, null, null, gone), ErrorCode.NOT_FOUND);
+		assertApiError(() -> messageQueryService.messages(leader, general, null, null, answer), ErrorCode.INVALID_INPUT);
+		assertApiError(() -> messageQueryService.messages(leader, general, null, null, elsewhere), ErrorCode.INVALID_INPUT);
+		assertApiError(() -> messageQueryService.thread(leader, top, null, null, top), ErrorCode.INVALID_INPUT);
+		assertApiError(() -> messageQueryService.thread(leader, top, null, null, elsewhere), ErrorCode.INVALID_INPUT);
+		assertApiError(() -> messageQueryService.messages(leader, general, "a", "b", null), ErrorCode.INVALID_INPUT);
+		assertApiError(() -> messageQueryService.messages(leader, general, null, "!!!", null), ErrorCode.INVALID_INPUT);
+		assertApiError(() -> messageQueryService.messages(member(), general, null, null, top), ErrorCode.FORBIDDEN);
 	}
 
 	@Test
@@ -574,13 +574,13 @@ class ChatMessageIntegrationTest extends ChatIntegrationTest {
 		String gone = send(leader, general, "지울 글").id();
 		messageService.delete(leader, gone);
 
-		assertThat(messageService.message(leader, answer).parentId()).isEqualTo(top);
+		assertThat(messageQueryService.message(leader, answer).parentId()).isEqualTo(top);
 		messageService.delete(leader, top);
-		assertThat(messageService.message(leader, top).deleted()).isTrue();
-		assertThat(messageService.message(leader, top).content()).isEmpty();
-		assertApiError(() -> messageService.message(leader, gone), ErrorCode.NOT_FOUND);
-		assertApiError(() -> messageService.message(leader, "없는-id"), ErrorCode.NOT_FOUND);
-		assertApiError(() -> messageService.message(member(), answer), ErrorCode.FORBIDDEN);
+		assertThat(messageQueryService.message(leader, top).deleted()).isTrue();
+		assertThat(messageQueryService.message(leader, top).content()).isEmpty();
+		assertApiError(() -> messageQueryService.message(leader, gone), ErrorCode.NOT_FOUND);
+		assertApiError(() -> messageQueryService.message(leader, "없는-id"), ErrorCode.NOT_FOUND);
+		assertApiError(() -> messageQueryService.message(member(), answer), ErrorCode.FORBIDDEN);
 	}
 
 	private static List<String> contents(ChatMessagePage page) {

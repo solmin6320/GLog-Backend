@@ -16,6 +16,7 @@ import com.jandilog.chat.dto.ChatChannelView;
 import com.jandilog.chat.dto.ChatMessagePage;
 import com.jandilog.chat.dto.ChatMessageView;
 import com.jandilog.chat.service.ChatChannelService;
+import com.jandilog.chat.service.ChatMessageQueryService;
 import com.jandilog.chat.service.ChatMessageService;
 import com.jandilog.common.security.AuthenticatedMember;
 import com.jandilog.common.validation.InputRules;
@@ -27,10 +28,13 @@ public class ChatController {
 
 	private final ChatChannelService channelService;
 	private final ChatMessageService messageService;
+	private final ChatMessageQueryService queryService;
 
-	public ChatController(ChatChannelService channelService, ChatMessageService messageService) {
+	public ChatController(ChatChannelService channelService, ChatMessageService messageService,
+			ChatMessageQueryService queryService) {
 		this.channelService = channelService;
 		this.messageService = messageService;
+		this.queryService = queryService;
 	}
 
 	@QueryMapping
@@ -44,20 +48,20 @@ public class ChatController {
 	@PreAuthorize("hasRole('MEMBER')")
 	public ChatMessagePage chatMessages(@AuthenticationPrincipal AuthenticatedMember member,
 			@Argument String channelId, @Argument String after, @Argument String before, @Argument String around) {
-		return messageService.messages(member.id(), InputRules.id(channelId), after, before, around);
+		return queryService.messages(member.id(), InputRules.id(channelId), after, before, around);
 	}
 
 	@QueryMapping
 	@PreAuthorize("hasRole('MEMBER')")
 	public ChatMessagePage chatThread(@AuthenticationPrincipal AuthenticatedMember member, @Argument String messageId,
 			@Argument String after, @Argument String before, @Argument String around) {
-		return messageService.thread(member.id(), messageId, after, before, around);
+		return queryService.thread(member.id(), messageId, after, before, around);
 	}
 
 	@QueryMapping
 	@PreAuthorize("hasRole('MEMBER')")
 	public ChatMessageView chatMessage(@AuthenticationPrincipal AuthenticatedMember member, @Argument String id) {
-		return messageService.message(member.id(), id);
+		return queryService.message(member.id(), id);
 	}
 
 	@MutationMapping
