@@ -21,6 +21,10 @@ services:
     expose:
       - "8080"
     mem_limit: 1200m
+    # 앱은 일반 사용자로 돌고 특별 권한이 필요 없다 (보안 점검 L-1)
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 1024
     # 로그 파일이 디스크를 채우지 않게 순환한다 (S2-07)
     logging:
       driver: json-file
@@ -51,6 +55,11 @@ services:
     # Caddy가 요청 본문을 버퍼에 담는다(최대 256KB×동시 연결). IP 하나가 600건을 한 번에 열면 약 240MB(시험값) (S2-11)
     # EC2 t3.small(2GB)에 앱 1200m와 함께 들어간다
     mem_limit: 512m
+    # 80 · 443을 여는 권한만 남긴다 (보안 점검 L-1)
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 512
     logging:
       driver: json-file
       options:
