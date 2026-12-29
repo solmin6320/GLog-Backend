@@ -15,6 +15,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import org.bson.types.ObjectId;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,6 +29,7 @@ import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import tools.jackson.databind.JsonNode;
+import com.jandilog.chat.domain.ChatBot;
 import com.jandilog.chat.realtime.ChatRealtimePublisher;
 import com.jandilog.chat.service.ChatChannelService;
 import com.jandilog.chat.service.ChatMessageService;
@@ -458,6 +461,76 @@ class NotificationIntegrationTest extends ChatNotifyIntegrationTest {
 		assertThat(notificationsOf(leader)).allSatisfy(n -> assertThat(n.getReadAt()).isNotNull());
 		JsonNode items = gql(leader, PAGE, mapOf("after", null)).data().path("myNotifications").path("items");
 		items.forEach(item -> assertThat(item.path("read").asBoolean()).isTrue());
+	}
+
+	// ----- 채널을 읽을 때 (2026-12-29) -----
+
+	@Test
+	void 채널을_읽으면_그_메시지까지의_보통_알림만_읽음이_되고_남은_수를_보낸다() {
+		long a = teammate("a");
+		String first = send(a, "하나", null);
+		send(a, "@" + loginOf(leader) + " 봐 주세요", null);
+		String mine = send(leader, "내 글", null);
+		send(a, "답글", mine);
+		messageService.postBotMessage(channelId,
+				new ChatBot("owner/repo", "issues", 9, "제목", "https://github.com/owner/repo/issues/9", "alice"), "새 이슈");
+		String third = send(a, "셋", null);
+		String last = send(a, "넷", null);
+		long other = channel(team.id(), "다른-" + members.tag());
+		messageService.send(a, other, "다른 채널", null);
+		awaitNotifications();
+		clearInvocations(publisher);
+
+		channelService.markRead(leader, channelId, third);
+		awaitNotifications();
+
+		assertThat(unreadTypes(leader)).containsExactlyInAnyOrder("MENTION", "THREAD_REPLY",
+				"CHANNEL_MESSAGE:" + last, "CHANNEL_MESSAGE:other");
+		assertThat(countPush(leader)).isEqualTo(4);
+		// 같은 자리나 뒤로 읽으면 바뀌는 것이 없어 보내지 않는다
+		channelService.markRead(leader, channelId, third);
+		channelService.markRead(leader, channelId, first);
+		awaitNotifications();
+		verify(publisher, never()).toUser(anyLong(), any());
+		// 다른 팀원의 알림은 그대로다
+		assertThat(notificationsOf(a)).allSatisfy(n -> assertThat(n.getReadAt()).isNull());
+	}
+
+	@Test
+	void 알림이_만들어지기_전에_읽은_메시지의_알림은_읽음으로_만들어진다() throws Exception {
+		long a = teammate("a");
+		CountDownLatch blocked = new CountDownLatch(1);
+		doAnswer(call -> {
+			blocked.await(10, TimeUnit.SECONDS);
+			return call.callRealMethod();
+		}).doCallRealMethod().when(publisher).toUser(eq(leader), any());
+		messageService.send(a, channelId, "실행기를 붙잡는 글", null);
+		String messageId = messageService.send(a, channelId, "먼저 읽은 글", null).id();
+		channelService.markRead(leader, channelId, messageId);
+		blocked.countDown();
+		awaitNotifications();
+
+		assertThat(notificationsOf(leader)).hasSize(2)
+				.allSatisfy(n -> assertThat(n.getReadAt()).isNotNull());
+		assertThat(gql(leader, UNREAD).data().path("unreadNotificationCount").asInt()).isZero();
+	}
+
+	// 안 읽은 알림의 종류. 채널 알림은 메시지 id를 붙이고, 다른 채널이면 other
+	private List<String> unreadTypes(long memberId) {
+		return notificationsOf(memberId).stream().filter(n -> n.getReadAt() == null)
+				.map(n -> n.getType() != NotificationType.CHANNEL_MESSAGE ? n.getType().name()
+						: "CHANNEL_MESSAGE:" + (n.getChannelId() == channelId ? n.getMessageId().toHexString() : "other"))
+				.toList();
+	}
+
+	// 알림 없이 안 읽은 수만 담긴 소식 하나
+	private long countPush(long memberId) {
+		ArgumentCaptor<Object> payload = ArgumentCaptor.forClass(Object.class);
+		verify(publisher).toUser(eq(memberId), payload.capture());
+		clearInvocations(publisher);
+		NotificationPush push = (NotificationPush) payload.getValue();
+		assertThat(push.notification()).isNull();
+		return push.unreadCount();
 	}
 
 	@Test
