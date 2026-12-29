@@ -149,7 +149,12 @@ class ChatStompIntegrationTest extends ChatIntegrationTest {
 		JsonNode created = client.take(received);
 		assertThat(created.path("type").asString()).isEqualTo("MESSAGE_CREATED");
 		assertThat(created.path("message").path("id").asString()).isEqualTo(sent.id());
-		assertThat(created.path("message").path("author").path("id").asLong()).isEqualTo(leader);
+		// 회원 id도 GraphQL처럼 문자열이다
+		assertThat(created.path("message").path("author").path("id").isString()).isTrue();
+		assertThat(created.path("message").path("author").path("id").asString()).isEqualTo(Long.toString(leader));
+		assertThat(created.path("message").path("mentions").path(0).path("id").isString()).isTrue();
+		assertThat(created.path("message").path("mentions").path(0).path("id").asString())
+				.isEqualTo(Long.toString(teammate));
 		assertThat(created.path("message").path("content").asString()).startsWith("실시간");
 
 		reply(leader, general, sent.id(), "답글");

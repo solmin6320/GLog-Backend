@@ -13,17 +13,18 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 
+import com.jandilog.chat.dto.ChatMessagePage;
 import com.jandilog.chat.dto.ChatMessageView;
 import com.jandilog.chat.service.ChatMessageCreatedEvent;
 import com.jandilog.chat.support.ChatIntegrationTest;
 import com.jandilog.common.exception.ErrorCode;
-import com.jandilog.common.pagination.CursorPage;
 import com.jandilog.team.dto.TeamPersonResponse;
 import com.jandilog.testsupport.auth.GraphQlHttpClient.GraphQlResponse;
 
@@ -449,18 +450,176 @@ class ChatMessageIntegrationTest extends ChatIntegrationTest {
 			send(leader, general, "메시지 " + i);
 		}
 
-		CursorPage<ChatMessageView> first = messageService.messages(leader, general, null);
+		ChatMessagePage first = messageService.messages(leader, general, null);
 		assertThat(first.items()).hasSize(20);
 		assertThat(first.items().get(0).content()).isEqualTo("메시지 25");
 		assertThat(first.nextCursor()).isNotNull();
-		CursorPage<ChatMessageView> second = messageService.messages(leader, general, first.nextCursor());
+		assertThat(first.prevCursor()).isNull();
+		ChatMessagePage second = messageService.messages(leader, general, first.nextCursor());
 		List<String> rest = new ArrayList<>(second.items().stream().map(ChatMessageView::content).toList());
 		assertThat(rest).containsExactly("메시지 5", "메시지 4", "메시지 3", "메시지 2", "메시지 1");
 		assertThat(second.nextCursor()).isNull();
 		assertApiError(() -> messageService.messages(leader, general, "!!!"), ErrorCode.INVALID_INPUT);
 	}
 
+	// ----- 그 메시지로 가기 (around·before) -----
+
+	@Test
+	void 오래된_메시지를_가운데_두고_열어_양쪽으로_빠짐없이_이어_읽는다() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		long general = defaultChannel(leader, team);
+		List<String> ids = new ArrayList<>();
+		for (int i = 0; i < 60; i++) {
+			ids.add(send(leader, general, "m" + i).id());
+		}
+
+		ChatMessagePage page = messageService.messages(leader, general, null, null, ids.get(30));
+
+		assertThat(contents(page)).isEqualTo(range("m", 40, 21));
+		// 더 옛날 쪽
+		ChatMessagePage older = messageService.messages(leader, general, page.nextCursor(), null, null);
+		assertThat(contents(older)).isEqualTo(range("m", 20, 1));
+		assertThat(older.prevCursor()).isNotNull();
+		ChatMessagePage oldest = messageService.messages(leader, general, older.nextCursor(), null, null);
+		assertThat(contents(oldest)).containsExactly("m0");
+		assertThat(oldest.nextCursor()).isNull();
+		// 더 새것 쪽. 마지막까지 읽으면 prevCursor가 없다
+		ChatMessagePage newer = messageService.messages(leader, general, null, page.prevCursor(), null);
+		assertThat(contents(newer)).isEqualTo(range("m", 59, 41));
+		assertThat(newer.prevCursor()).isNull();
+		assertThat(newer.nextCursor()).isNotNull();
+	}
+
+	@Test
+	void 새것_쪽으로_20개가_넘게_남으면_바로_다음_20개를_주고_더_남았다고_알린다() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		long general = defaultChannel(leader, team);
+		List<String> ids = new ArrayList<>();
+		for (int i = 0; i < 45; i++) {
+			ids.add(send(leader, general, "m" + i).id());
+		}
+
+		ChatMessagePage first = messageService.messages(leader, general, null, null, ids.get(0));
+		assertThat(contents(first)).isEqualTo(range("m", 10, 0));
+		assertThat(first.nextCursor()).isNull();
+		ChatMessagePage second = messageService.messages(leader, general, null, first.prevCursor(), null);
+		assertThat(contents(second)).isEqualTo(range("m", 30, 11));
+		assertThat(second.prevCursor()).isNotNull();
+		ChatMessagePage last = messageService.messages(leader, general, null, second.prevCursor(), null);
+		assertThat(contents(last)).isEqualTo(range("m", 44, 31));
+		assertThat(last.prevCursor()).isNull();
+		// 가장 새 메시지를 가운데 두면 새것 쪽이 없다
+		ChatMessagePage newest = messageService.messages(leader, general, null, null, ids.get(44));
+		assertThat(contents(newest)).isEqualTo(range("m", 44, 35));
+		assertThat(newest.prevCursor()).isNull();
+		assertThat(newest.nextCursor()).isNotNull();
+	}
+
+	@Test
+	void 스레드도_그_답글을_가운데_두고_오래된_순으로_이어_읽는다() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		long general = defaultChannel(leader, team);
+		String top = send(leader, general, "질문").id();
+		List<String> ids = new ArrayList<>();
+		for (int i = 0; i < 35; i++) {
+			ids.add(reply(leader, general, top, "r" + i).id());
+		}
+
+		ChatMessagePage page = messageService.thread(leader, top, null, null, ids.get(20));
+
+		assertThat(contents(page)).isEqualTo(range("r", 29, 10).reversed());
+		ChatMessagePage before = messageService.thread(leader, top, null, page.prevCursor(), null);
+		assertThat(contents(before)).isEqualTo(range("r", 9, 0).reversed());
+		assertThat(before.prevCursor()).isNull();
+		ChatMessagePage after = messageService.thread(leader, top, page.nextCursor(), null, null);
+		assertThat(contents(after)).isEqualTo(range("r", 34, 30).reversed());
+		assertThat(after.nextCursor()).isNull();
+		assertThat(messageService.thread(leader, top, null).prevCursor()).isNull();
+	}
+
+	@Test
+	void 가운데_둘_메시지가_지워졌거나_다른_곳의_것이면_거부한다() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		long general = defaultChannel(leader, team);
+		long other = Long.parseLong(channelService.create(leader, team.id(), "다른").id());
+		String top = send(leader, general, "질문").id();
+		String answer = reply(leader, general, top, "답").id();
+		String elsewhere = send(leader, other, "다른 채널").id();
+		String gone = send(leader, general, "지울 글").id();
+		messageService.delete(leader, gone);
+		String cursor = messageService.messages(leader, general, null, null, top).nextCursor();
+		assertThat(cursor).isNull();
+
+		assertApiError(() -> messageService.messages(leader, general, null, null, gone), ErrorCode.NOT_FOUND);
+		assertApiError(() -> messageService.messages(leader, general, null, null, answer), ErrorCode.INVALID_INPUT);
+		assertApiError(() -> messageService.messages(leader, general, null, null, elsewhere), ErrorCode.INVALID_INPUT);
+		assertApiError(() -> messageService.thread(leader, top, null, null, top), ErrorCode.INVALID_INPUT);
+		assertApiError(() -> messageService.thread(leader, top, null, null, elsewhere), ErrorCode.INVALID_INPUT);
+		assertApiError(() -> messageService.messages(leader, general, "a", "b", null), ErrorCode.INVALID_INPUT);
+		assertApiError(() -> messageService.messages(leader, general, null, "!!!", null), ErrorCode.INVALID_INPUT);
+		assertApiError(() -> messageService.messages(member(), general, null, null, top), ErrorCode.FORBIDDEN);
+	}
+
+	@Test
+	void 메시지_하나를_읽고_답글이_남은_삭제_메시지는_자리만_준다() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		long general = defaultChannel(leader, team);
+		String top = send(leader, general, "질문").id();
+		String answer = reply(leader, general, top, "답").id();
+		String gone = send(leader, general, "지울 글").id();
+		messageService.delete(leader, gone);
+
+		assertThat(messageService.message(leader, answer).parentId()).isEqualTo(top);
+		messageService.delete(leader, top);
+		assertThat(messageService.message(leader, top).deleted()).isTrue();
+		assertThat(messageService.message(leader, top).content()).isEmpty();
+		assertApiError(() -> messageService.message(leader, gone), ErrorCode.NOT_FOUND);
+		assertApiError(() -> messageService.message(leader, "없는-id"), ErrorCode.NOT_FOUND);
+		assertApiError(() -> messageService.message(member(), answer), ErrorCode.FORBIDDEN);
+	}
+
+	private static List<String> contents(ChatMessagePage page) {
+		return page.items().stream().map(ChatMessageView::content).toList();
+	}
+
+	// from부터 to까지 줄어드는 순서
+	private static List<String> range(String prefix, int from, int to) {
+		return IntStream.iterate(from, i -> i >= to, i -> i - 1).mapToObj(i -> prefix + i).toList();
+	}
+
 	// ----- GraphQL -----
+
+	@Test
+	void GraphQL_알림이_가리킨_답글을_스레드에서_찾아_연다() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		long general = defaultChannel(leader, team);
+		String top = send(leader, general, "질문").id();
+		String answer = reply(leader, general, top, "답").id();
+
+		// 화면이 쓰는 모든 필드를 넣어도 쿼리 복잡도 한도 안이다
+		String fields = """
+				id channelId parentId author { id nickname githubLogin profileImageUrl }
+				bot { repo event issueNumber issueTitle issueUrl actorLogin } content
+				mentions { id nickname githubLogin profileImageUrl } mentionAll replyCount lastReplyAt createdAt editedAt
+				deleted attachments { id contentType size url } clientId""";
+		GraphQlResponse list = gql(leader, "query($c: ID!, $m: ID!) { chatMessages(channelId: $c, around: $m) { items { "
+				+ fields + " } nextCursor prevCursor } }", Map.of("c", Long.toString(general), "m", top));
+		assertGraphQlOk(list);
+		assertThat(list.data().path("chatMessages").path("items").path(0).path("id").asString()).isEqualTo(top);
+		GraphQlResponse thread = gql(leader, "query($t: ID!, $m: ID!) { chatThread(messageId: $t, around: $m) { items { "
+				+ fields + " } nextCursor prevCursor } }", Map.of("t", top, "m", answer));
+		assertGraphQlOk(thread);
+		assertThat(thread.data().path("chatThread").path("items").path(0).path("id").asString()).isEqualTo(answer);
+		GraphQlResponse one = gql(leader, "query($m: ID!) { chatMessage(id: $m) { " + fields + " } }", Map.of("m", top));
+		assertGraphQlOk(one);
+		assertThat(one.data().path("chatMessage").path("replyCount").asInt()).isEqualTo(1);
+	}
 
 	@Test
 	void GraphQL로_메시지를_보내고_목록에서_작성자와_멘션을_읽는다() {

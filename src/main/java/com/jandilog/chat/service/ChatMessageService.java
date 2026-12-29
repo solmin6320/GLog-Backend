@@ -12,7 +12,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import org.bson.Document;
 import org.bson.types.ObjectId;
@@ -34,14 +36,13 @@ import com.jandilog.chat.domain.ChatBot;
 import com.jandilog.chat.domain.ChatChannel;
 import com.jandilog.chat.domain.ChatMessage;
 import com.jandilog.chat.dto.ChatChannelEvent;
+import com.jandilog.chat.dto.ChatMessagePage;
 import com.jandilog.chat.dto.ChatMessageView;
 import com.jandilog.chat.realtime.ChatRealtimePublisher;
 import com.jandilog.chat.repository.ChatChannelRepository;
 import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.common.pagination.CursorCodec;
-import com.jandilog.common.pagination.CursorPage;
-import com.jandilog.common.pagination.PageSlice;
 import com.jandilog.common.time.KstFormats;
 import com.jandilog.common.validation.InputRules;
 import com.jandilog.member.domain.Member;
@@ -87,38 +88,123 @@ public class ChatMessageService {
 
 	// ----- 조회 -----
 
-	// 채널의 최상위 메시지, 최신순 20개. nextCursor는 더 옛날 쪽. 답글 없는 삭제 메시지는 빠진다
-	public CursorPage<ChatMessageView> messages(long viewerId, long channelId, String after) {
-		access.requireChannelMember(channelId, viewerId);
-		ObjectId before = decodeCursor(after);
-		Criteria criteria = Criteria.where("channelId").is(channelId).and("parentId").is(null)
-				.orOperator(Criteria.where("deletedAt").is(null), Criteria.where("replyCount").gt(0));
-		if (before != null) {
-			criteria = criteria.and("_id").lt(before);
-		}
-		Query query = Query.query(criteria).with(Sort.by(Sort.Direction.DESC, "_id"))
-				.limit(CursorCodec.PAGE_SIZE + 1);
-		PageSlice<ChatMessage> page = PageSlice.of(mongo.find(query, ChatMessage.class),
-				m -> CursorCodec.encode(m.getId().toHexString()));
-		return new CursorPage<>(views(page.rows()), page.nextCursor());
+	// 채널의 최상위 메시지, 최신순 20개. 답글 없는 삭제 메시지는 빠진다
+	public ChatMessagePage messages(long viewerId, long channelId, String after) {
+		return messages(viewerId, channelId, after, null, null);
 	}
 
-	// 스레드 답글, 오래된 순 20개. 최상위 메시지는 채널 목록에서 받는다
-	public CursorPage<ChatMessageView> thread(long viewerId, String messageId, String after) {
+	// after는 더 옛날 쪽, before는 더 새것 쪽, around는 그 최상위 메시지를 가운데 둔 페이지. 셋 중 하나만 받는다
+	public ChatMessagePage messages(long viewerId, long channelId, String after, String before, String around) {
+		requireOneAtMost(after, before, around);
+		access.requireChannelMember(channelId, viewerId);
+		ObjectId target = null;
+		if (around != null) {
+			ChatMessage message = requireVisible(around);
+			if (message.isReply() || message.getChannelId() != channelId) {
+				throw new ApiException(ErrorCode.INVALID_INPUT);
+			}
+			target = message.getId();
+		}
+		return page(() -> Criteria.where("channelId").is(channelId).and("parentId").is(null)
+				.orOperator(Criteria.where("deletedAt").is(null), Criteria.where("replyCount").gt(0)),
+				Sort.Direction.DESC, decodeCursor(after), decodeCursor(before), target);
+	}
+
+	// 스레드 답글, 오래된 순 20개. 최상위 메시지는 채널 목록이나 message로 받는다
+	public ChatMessagePage thread(long viewerId, String messageId, String after) {
+		return thread(viewerId, messageId, after, null, null);
+	}
+
+	// after는 더 새것 쪽, before는 더 옛날 쪽, around는 그 답글을 가운데 둔 페이지. 셋 중 하나만 받는다
+	public ChatMessagePage thread(long viewerId, String messageId, String after, String before, String around) {
+		requireOneAtMost(after, before, around);
 		ChatMessage parent = requireVisible(messageId);
 		access.requireChannelMember(parent.getChannelId(), viewerId);
 		if (parent.isReply()) {
 			throw new ApiException(ErrorCode.INVALID_INPUT);
 		}
-		ObjectId from = decodeCursor(after);
-		Criteria criteria = Criteria.where("parentId").is(parent.getId()).and("deletedAt").is(null);
-		if (from != null) {
-			criteria = criteria.and("_id").gt(from);
+		ObjectId target = null;
+		if (around != null) {
+			ChatMessage reply = requireVisible(around);
+			if (!parent.getId().equals(reply.getParentId())) {
+				throw new ApiException(ErrorCode.INVALID_INPUT);
+			}
+			target = reply.getId();
 		}
-		Query query = Query.query(criteria).with(Sort.by(Sort.Direction.ASC, "_id")).limit(CursorCodec.PAGE_SIZE + 1);
-		PageSlice<ChatMessage> page = PageSlice.of(mongo.find(query, ChatMessage.class),
-				m -> CursorCodec.encode(m.getId().toHexString()));
-		return new CursorPage<>(views(page.rows()), page.nextCursor());
+		return page(() -> Criteria.where("parentId").is(parent.getId()).and("deletedAt").is(null), Sort.Direction.ASC,
+				decodeCursor(after), decodeCursor(before), target);
+	}
+
+	// 메시지 하나(최상위·답글). 첨부 보기 주소도 새로 서명한다
+	public ChatMessageView message(long viewerId, String messageId) {
+		ChatMessage message = requireVisible(messageId);
+		access.requireChannelMember(message.getChannelId(), viewerId);
+		return views(List.of(message)).get(0);
+	}
+
+	private static void requireOneAtMost(String after, String before, String around) {
+		if (Stream.of(after, before, around).filter(Objects::nonNull).count() > 1) {
+			throw new ApiException(ErrorCode.INVALID_INPUT);
+		}
+	}
+
+	// order는 화면에 주는 순서. 끝에서 이어 읽기(after), 처음에서 거슬러 읽기(before), 가운데(target)를 한곳에서 자른다
+	private ChatMessagePage page(Supplier<Criteria> base, Sort.Direction order, ObjectId after, ObjectId before,
+			ObjectId target) {
+		int size = CursorCodec.PAGE_SIZE;
+		List<ChatMessage> head = List.of();
+		List<ChatMessage> tail = List.of();
+		boolean morePrev = false;
+		boolean moreNext = false;
+		if (target != null) {
+			int half = size / 2;
+			List<ChatMessage> prevSide = find(base.get(), reverse(order), target, false, half + 1);
+			List<ChatMessage> nextSide = find(base.get(), order, target, true, half + 1);
+			morePrev = prevSide.size() > half;
+			moreNext = nextSide.size() > half;
+			head = cut(prevSide, half).reversed();
+			tail = cut(nextSide, half);
+		} else if (before != null) {
+			List<ChatMessage> found = find(base.get(), reverse(order), before, false, size + 1);
+			morePrev = found.size() > size;
+			moreNext = !found.isEmpty();
+			head = cut(found, size).reversed();
+		} else {
+			List<ChatMessage> found = find(base.get(), order, after, false, size + 1);
+			morePrev = after != null && !found.isEmpty();
+			moreNext = found.size() > size;
+			tail = cut(found, size);
+		}
+		List<ChatMessage> rows = new ArrayList<>(head);
+		rows.addAll(tail);
+		return new ChatMessagePage(views(rows), moreNext ? cursorOf(rows.getLast()) : null,
+				morePrev ? cursorOf(rows.getFirst()) : null);
+	}
+
+	// from에서 direction 쪽으로 limit개. inclusive면 from도 넣는다
+	private List<ChatMessage> find(Criteria criteria, Sort.Direction direction, ObjectId from, boolean inclusive,
+			int limit) {
+		if (from != null) {
+			Criteria id = criteria.and("_id");
+			if (direction.isDescending()) {
+				criteria = inclusive ? id.lte(from) : id.lt(from);
+			} else {
+				criteria = inclusive ? id.gte(from) : id.gt(from);
+			}
+		}
+		return mongo.find(Query.query(criteria).with(Sort.by(direction, "_id")).limit(limit), ChatMessage.class);
+	}
+
+	private static Sort.Direction reverse(Sort.Direction direction) {
+		return direction.isAscending() ? Sort.Direction.DESC : Sort.Direction.ASC;
+	}
+
+	private static List<ChatMessage> cut(List<ChatMessage> rows, int size) {
+		return rows.size() > size ? rows.subList(0, size) : rows;
+	}
+
+	private static String cursorOf(ChatMessage message) {
+		return CursorCodec.encode(message.getId().toHexString());
 	}
 
 	// ----- 보내기·수정·삭제 -----

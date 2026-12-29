@@ -4,10 +4,34 @@
 extend type Query {
     "팀 채널 목록(만든 순서). 안 읽은 수·알림 끄기는 내 기준"
     teamChannels(teamId: ID!): [ChatChannel!]!
-    "채널의 최상위 메시지, 최신순 20개. nextCursor는 더 옛날 쪽. 답글 없는 삭제 메시지는 빠진다"
-    chatMessages(channelId: ID!, "이전 페이지의 nextCursor" after: String): ChatMessagePage!
-    "스레드 답글, 오래된 순 20개. messageId는 최상위 메시지(답글이면 INVALID_INPUT)"
-    chatThread(messageId: ID!, "이전 페이지의 nextCursor" after: String): ChatMessagePage!
+    """
+    채널의 최상위 메시지, 최신순 20개. nextCursor는 더 옛날 쪽, prevCursor는 더 새것 쪽. 답글 없는 삭제 메시지는 빠진다.
+    after · before · around 중 하나만 준다(둘 이상이면 INVALID_INPUT)
+    """
+    chatMessages(
+        channelId: ID!
+        "페이지의 nextCursor. 더 옛날 쪽을 이어 읽는다"
+        after: String
+        "페이지의 prevCursor. 더 새것 쪽을 이어 읽는다"
+        before: String
+        "이 채널의 최상위 메시지 id. 그 메시지를 가운데 둔 페이지. 지워졌으면 NOT_FOUND, 답글이나 다른 채널이면 INVALID_INPUT"
+        around: ID
+    ): ChatMessagePage!
+    """
+    스레드 답글, 오래된 순 20개. nextCursor는 더 새것 쪽, prevCursor는 더 옛날 쪽(채널 목록과 반대).
+    messageId는 최상위 메시지(답글이면 INVALID_INPUT). after · before · around 중 하나만 준다
+    """
+    chatThread(
+        messageId: ID!
+        "페이지의 nextCursor. 더 새것 쪽을 이어 읽는다"
+        after: String
+        "페이지의 prevCursor. 더 옛날 쪽을 이어 읽는다"
+        before: String
+        "이 스레드의 답글 id. 그 답글을 가운데 둔 페이지. 지워졌으면 NOT_FOUND, 이 스레드의 답글이 아니면 INVALID_INPUT"
+        around: ID
+    ): ChatMessagePage!
+    "메시지 하나(최상위 · 답글). 스레드의 원래 메시지를 읽거나 첨부의 보기 주소를 새로 받을 때. 지워졌으면 NOT_FOUND, 답글이 남은 삭제 메시지는 deleted=true"
+    chatMessage(id: ID!): ChatMessage!
 }
 
 extend type Team {
@@ -112,5 +136,8 @@ type ChatBot {
 
 type ChatMessagePage {
     items: [ChatMessage!]!
+    "after로 이어 읽을 커서. 그쪽에 더 없으면 null"
     nextCursor: String
+    "before로 이어 읽을 커서. 그쪽에 더 없으면 null. 채널 목록에서 null이면 가장 새 메시지까지 읽은 것이다"
+    prevCursor: String
 }

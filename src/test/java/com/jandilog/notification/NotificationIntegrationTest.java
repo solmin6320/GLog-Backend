@@ -54,6 +54,7 @@ class NotificationIntegrationTest extends ChatNotifyIntegrationTest {
 			}""";
 	private static final String UNREAD = "{ unreadNotificationCount }";
 	private static final String MARK = "mutation($ids: [ID!]!) { markNotificationsRead(ids: $ids) }";
+	private static final String THREAD_READ = "mutation($m: ID!, $r: ID!) { markChatThreadRead(messageId: $m, replyId: $r) }";
 	private static final String MARK_ALL = "mutation { markAllNotificationsRead }";
 
 	@Autowired
@@ -513,6 +514,30 @@ class NotificationIntegrationTest extends ChatNotifyIntegrationTest {
 		assertThat(notificationsOf(leader)).hasSize(2)
 				.allSatisfy(n -> assertThat(n.getReadAt()).isNotNull());
 		assertThat(gql(leader, UNREAD).data().path("unreadNotificationCount").asInt()).isZero();
+	}
+
+	@Test
+	void 스레드를_읽으면_그_답글까지의_답글_알림만_읽음이_된다() {
+		long a = teammate("a");
+		String top = send(leader, "질문", null);
+		String otherTop = send(leader, "다른 질문", null);
+		String first = send(a, "답 1", top);
+		send(a, "@" + loginOf(leader) + " 답 2", top);
+		String third = send(a, "답 3", top);
+		send(a, "답 4", top);
+		send(a, "다른 답", otherTop);
+		clearInvocations(publisher);
+
+		GraphQlResponse read = gql(leader, THREAD_READ, Map.of("m", top, "r", third));
+
+		assertGraphQlOk(read);
+		assertThat(read.data().path("markChatThreadRead").asInt()).isEqualTo(3);
+		assertThat(unreadTypes(leader)).containsExactlyInAnyOrder("MENTION", "THREAD_REPLY", "THREAD_REPLY");
+		assertThat(countPush(leader)).isEqualTo(3);
+		// 바뀐 것이 없으면 보내지 않는다
+		assertGraphQlOk(gql(leader, THREAD_READ, Map.of("m", top, "r", first)));
+		verify(publisher, never()).toUser(anyLong(), any());
+		assertGraphQlError(gql(leader, THREAD_READ, Map.of("m", top, "r", "x")), ErrorCode.INVALID_INPUT);
 	}
 
 	// 안 읽은 알림의 종류. 채널 알림은 메시지 id를 붙이고, 다른 채널이면 other
