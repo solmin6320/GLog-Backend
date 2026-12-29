@@ -2,6 +2,9 @@ package com.jandilog.chat.attachment;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.net.URLDecoder;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -19,10 +22,13 @@ import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 
 import com.jandilog.chat.attachment.domain.ChatAttachment;
+import com.jandilog.chat.attachment.domain.ChatAttachmentKind;
 import com.jandilog.chat.attachment.domain.ChatAttachmentStatus;
+import com.jandilog.chat.attachment.domain.ChatFileName;
 import com.jandilog.chat.attachment.dto.ChatAttachmentUploadView;
 import com.jandilog.chat.attachment.dto.ChatAttachmentView;
 import com.jandilog.chat.attachment.support.ChatAttachmentIntegrationTest;
+import com.jandilog.chat.attachment.support.ChatFiles;
 import com.jandilog.chat.attachment.support.ChatImages;
 import com.jandilog.chat.attachment.support.InMemoryChatObjectStorage;
 import com.jandilog.chat.domain.ChatMessage;
@@ -30,7 +36,7 @@ import com.jandilog.chat.dto.ChatMessageView;
 import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
 
-// 채팅 이미지 첨부: 발급 검사·상한, 붙이기 확인(남의 것·다른 채널·재사용·크기·형식·매직 바이트), 빈 본문, 스레드·수정,
+// 채팅 사진·파일 첨부: 발급 검사·상한, 붙이기 확인(남의 것·다른 채널·재사용·크기·형식·매직 바이트), 빈 본문, 스레드·수정,
 // 보기 주소, 메시지·채널·팀 삭제와 정리 (기능명세서 12장 '첨부', 2026-12-12 사용자 결정). 저장소는 메모리 구현
 class ChatAttachmentServiceIntegrationTest extends ChatAttachmentIntegrationTest {
 
@@ -400,6 +406,95 @@ class ChatAttachmentServiceIntegrationTest extends ChatAttachmentIntegrationTest
 		assertThat(edited.editedAt()).isNotNull();
 		assertThat(edited.attachments()).extracting(ChatAttachmentView::id).containsExactly(attachmentId);
 		assertApiError(() -> messageService.edit(leader, textOnly.id(), " "), ErrorCode.INVALID_INPUT);
+	}
+
+	// ----- 파일 -----
+
+	@Test
+	void 파일은_25MB까지_이름과_함께_받고_형식은_늘_octet_stream으로_저장한다() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		long general = defaultChannel(leader, team);
+		long maxFile = 25L * 1024 * 1024;
+
+		for (String type : new String[] { "application/pdf", "text/html", "image/svg+xml", "image/heic", "" }) {
+			ChatAttachmentUploadView upload = attachmentService.createUpload(leader, general, type, maxFile, "가/나.pdf");
+			assertThat(upload.kind()).isEqualTo(ChatAttachmentKind.FILE);
+			assertThat(upload.name()).isEqualTo("가_나.pdf");
+			assertThat(upload.requiredHeaders()).extracting(ChatAttachmentUploadView.Header::value)
+					.contains("application/octet-stream");
+			ChatAttachment saved = record(upload.attachmentId());
+			assertThat(saved.getContentType()).isEqualTo("application/octet-stream");
+			assertThat(saved.getName()).isEqualTo("가_나.pdf");
+			assertThat(saved.getKey()).doesNotContain("pdf");
+		}
+		// 이미지와 파일의 하루 총량을 함께 센다
+		attachmentService.createUpload(leader, general, "image/png", 100, "그림.png");
+		assertThat(quotaUsed(leader)).isEqualTo(5 * maxFile + 100);
+
+		assertApiError(() -> attachmentService.createUpload(leader, general, "application/pdf", maxFile + 1, "a.pdf"),
+				ErrorCode.INVALID_INPUT);
+		assertApiError(() -> attachmentService.createUpload(leader, general, "application/pdf", 0, "a.pdf"),
+				ErrorCode.INVALID_INPUT);
+		assertApiError(() -> attachmentService.createUpload(leader, general, "application/pdf", 10, "  "),
+				ErrorCode.INVALID_INPUT);
+		assertApiError(() -> attachmentService.createUpload(leader, general, "application/pdf", 10, "a".repeat(1001)),
+				ErrorCode.INVALID_INPUT);
+		assertApiError(() -> attachmentService.createUpload(leader, general, "image/png", MAX + 1, "큰 그림.png"),
+				ErrorCode.INVALID_INPUT);
+	}
+
+	@Test
+	void 실행_파일은_이름이면_발급에서_내용이면_보낼_때_거부하고_총량을_쓰지_않는다() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		long general = defaultChannel(leader, team);
+
+		for (String name : new String[] { "setup.exe", "SETUP.EXE. ", "사진.png.scr", "a.apk" }) {
+			assertApiError(() -> attachmentService.createUpload(leader, general, "", 10, name),
+					ErrorCode.CHAT_ATTACHMENT_EXECUTABLE);
+		}
+		assertThat(quotaUsed(leader)).isZero();
+
+		String disguised = uploadedFile(leader, general, "보고서.pdf", ChatFiles.windowsProgram(5000));
+		String fine = uploadedFile(leader, general, "진짜.pdf", ChatFiles.pdf(5000));
+		assertApiError(() -> sendWith(leader, general, "받아 주세요", List.of(fine, disguised)),
+				ErrorCode.CHAT_ATTACHMENT_EXECUTABLE);
+		assertThat(messageService.messages(leader, general, null).items()).isEmpty();
+		assertThat(record(fine).getStatus()).isEqualTo(ChatAttachmentStatus.PENDING);
+		// 거부된 것을 빼면 보낼 수 있다
+		assertThat(sendWith(leader, general, "받아 주세요", List.of(fine)).attachments()).hasSize(1);
+	}
+
+	@Test
+	void 사진과_파일을_섞어_4개까지_보내고_파일은_원래_이름으로_내려받기만_한다() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		long general = defaultChannel(leader, team);
+		String image = uploadedPng(leader, general);
+		String file = uploadedFile(leader, general, "회의록 1차.pdf", ChatFiles.pdf(3000));
+
+		ChatMessageView sent = sendWith(leader, general, "", List.of(image, file));
+
+		assertThat(sent.attachments()).extracting(ChatAttachmentView::kind)
+				.containsExactly(ChatAttachmentKind.IMAGE, ChatAttachmentKind.FILE);
+		assertThat(sent.attachments().get(0).name()).isEqualTo("image.png");
+		assertThat(URLDecoder.decode(sent.attachments().get(0).url(), StandardCharsets.UTF_8))
+				.contains("disposition=inline;");
+		ChatAttachmentView view = sent.attachments().get(1);
+		assertThat(view.name()).isEqualTo("회의록 1차.pdf");
+		assertThat(view.contentType()).isEqualTo("application/octet-stream");
+		assertThat(view.size()).isEqualTo(3000);
+		assertThat(view.url()).contains("type=application/octet-stream").contains("expires=3600")
+				.contains(URLEncoder.encode(ChatFileName.attachmentDisposition("회의록 1차.pdf"), StandardCharsets.UTF_8));
+
+		List<String> five = new ArrayList<>();
+		for (int i = 0; i < 3; i++) {
+			five.add(uploadedPng(leader, general));
+			five.add(uploadedFile(leader, general, i + ".txt", ChatFiles.pdf(10)));
+		}
+		assertApiError(() -> sendWith(leader, general, "", five.subList(0, 5)), ErrorCode.INVALID_INPUT);
+		assertThat(sendWith(leader, general, "", five.subList(0, 4)).attachments()).hasSize(4);
 	}
 
 	// ----- 보기 -----

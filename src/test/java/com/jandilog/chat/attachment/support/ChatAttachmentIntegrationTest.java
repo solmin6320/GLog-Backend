@@ -61,6 +61,14 @@ public abstract class ChatAttachmentIntegrationTest extends ChatIntegrationTest 
 		return upload.attachmentId();
 	}
 
+	// 브라우저가 알려 준 형식과 이름으로 파일을 올린다. 저장 형식은 늘 application/octet-stream
+	protected String uploadedFile(long memberId, long channelId, String fileName, byte[] bytes) {
+		ChatAttachmentUploadView upload = attachmentService.createUpload(memberId, channelId, "application/pdf",
+				bytes.length, fileName);
+		storage.put(record(upload.attachmentId()).getKey(), bytes, ChatAttachmentService.FILE_CONTENT_TYPE);
+		return upload.attachmentId();
+	}
+
 	protected String uploadedPng(long memberId, long channelId) {
 		return uploaded(memberId, channelId, "image/png", ChatImages.png(1024));
 	}

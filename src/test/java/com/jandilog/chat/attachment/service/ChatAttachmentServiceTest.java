@@ -249,7 +249,7 @@ class ChatAttachmentServiceTest {
 
 	private ChatAttachment pending(long uploader, long channel, String contentType, long size) {
 		return ChatAttachment.pending(new ObjectId(), uploader, TEAM, channel,
-				ChatAttachmentService.keyOf(TEAM, channel, UUID.randomUUID()), contentType, size, clock.instant());
+				ChatAttachmentService.keyOf(TEAM, channel, UUID.randomUUID()), contentType, null, size, clock.instant());
 	}
 
 	private ChatAttachment stored(long uploader, long channel, String contentType, byte[] bytes) {

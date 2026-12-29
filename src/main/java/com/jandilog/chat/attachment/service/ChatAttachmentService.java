@@ -22,7 +22,10 @@ import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Service;
 
 import com.jandilog.chat.attachment.domain.ChatAttachment;
+import com.jandilog.chat.attachment.domain.ChatAttachmentKind;
 import com.jandilog.chat.attachment.domain.ChatAttachmentStatus;
+import com.jandilog.chat.attachment.domain.ChatExecutable;
+import com.jandilog.chat.attachment.domain.ChatFileName;
 import com.jandilog.chat.attachment.domain.ChatImageType;
 import com.jandilog.chat.attachment.dto.ChatAttachmentUploadView;
 import com.jandilog.chat.attachment.dto.ChatAttachmentView;
@@ -37,14 +40,20 @@ import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.common.time.KstFormats;
 
-// 채팅 이미지 첨부 (기능명세서 12장 '첨부', 2026-12-12 사용자 결정). 업로드 주소 발급, 보낼 때 확인·붙이기,
+// 채팅 사진·파일 첨부 (기능명세서 12장 '첨부'·'파일 첨부', 2026-12-12·12-29 사용자 결정). 업로드 주소 발급, 보낼 때 확인·붙이기,
 // 보기 주소, 메시지·채널·팀 삭제 때 S3 정리
 @Service
 public class ChatAttachmentService {
 
+	// 이미지 10MB, 파일 25MB
 	public static final long MAX_SIZE = 10L * 1024 * 1024;
+	public static final long MAX_FILE_SIZE = 25L * 1024 * 1024;
+	// 이미지가 아닌 파일은 신고 형식과 상관없이 이 형식으로 저장하고 내려준다
+	public static final String FILE_CONTENT_TYPE = "application/octet-stream";
 	public static final int MAX_PER_MESSAGE = 4;
 	static final int PENDING_LIMIT = 20;
+	// 고치기 전 파일 이름. 이보다 길면 파일 이름으로 보지 않는다
+	static final int MAX_RAW_NAME_LENGTH = 1000;
 	static final Duration UPLOAD_TTL = Duration.ofMinutes(5);
 	static final Duration VIEW_TTL = Duration.ofHours(1);
 
@@ -69,16 +78,29 @@ public class ChatAttachmentService {
 
 	// ----- 업로드 주소 발급 -----
 
-	// 그 채널에 메시지를 쓸 수 있는 회원만. 형식·크기가 틀리면 INVALID_INPUT, 버킷이 없으면 CHAT_ATTACHMENT_UNAVAILABLE.
+	// 이름 없이 올리는 이미지
+	public ChatAttachmentUploadView createUpload(long memberId, long channelId, String rawContentType, long size) {
+		return createUpload(memberId, channelId, rawContentType, size, null);
+	}
+
+	// 그 채널에 메시지를 쓸 수 있는 회원만. 네 이미지 형식이 아니면 파일이고 이름이 있어야 한다.
+	// 크기가 틀리거나 이름 없는 파일은 INVALID_INPUT, 실행 파일은 CHAT_ATTACHMENT_EXECUTABLE, 버킷이 없으면 CHAT_ATTACHMENT_UNAVAILABLE.
 	// 붙이지 않은 업로드는 회원당 20개까지(넣은 뒤 다시 세어 동시에 넘지 않게 한다).
 	// 회원당 하루 총량(기본 200MB)을 넘으면 CHAT_ATTACHMENT_DAILY_LIMIT_EXCEEDED
-	public ChatAttachmentUploadView createUpload(long memberId, long channelId, String rawContentType, long size) {
+	public ChatAttachmentUploadView createUpload(long memberId, long channelId, String rawContentType, long size,
+			String rawFileName) {
 		ChatChannel channel = access.requireChannelMember(channelId, memberId);
-		ChatImageType type = ChatImageType.of(rawContentType)
-				.orElseThrow(() -> new ApiException(ErrorCode.INVALID_INPUT));
-		if (size < 1 || size > MAX_SIZE) {
+		ChatImageType image = ChatImageType.of(rawContentType).orElse(null);
+		boolean named = rawFileName != null && !rawFileName.isBlank();
+		if (size < 1 || size > (image != null ? MAX_SIZE : MAX_FILE_SIZE) || image == null && !named
+				|| named && rawFileName.length() > MAX_RAW_NAME_LENGTH) {
 			throw new ApiException(ErrorCode.INVALID_INPUT);
 		}
+		String name = named ? ChatFileName.clean(rawFileName) : null;
+		if (name != null && ChatExecutable.hasExecutableExtension(name)) {
+			throw new ApiException(ErrorCode.CHAT_ATTACHMENT_EXECUTABLE);
+		}
+		String contentType = image != null ? image.contentType() : FILE_CONTENT_TYPE;
 		if (!storage.enabled()) {
 			throw new ApiException(ErrorCode.CHAT_ATTACHMENT_UNAVAILABLE);
 		}
@@ -91,7 +113,7 @@ public class ChatAttachmentService {
 		ChatAttachment saved;
 		try {
 			saved = mongo.insert(ChatAttachment.pending(new ObjectId(), memberId, channel.getTeamId(), channelId, key,
-					type.contentType(), size, clock.instant()));
+					contentType, name, size, clock.instant()));
 		} catch (RuntimeException e) {
 			quota.release(reservation);
 			throw e;
@@ -103,7 +125,7 @@ public class ChatAttachmentService {
 		}
 		PresignedUpload upload;
 		try {
-			upload = storage.presignUpload(key, type.contentType(), size, UPLOAD_TTL);
+			upload = storage.presignUpload(key, contentType, size, UPLOAD_TTL);
 		} catch (ChatStorageException e) {
 			mongo.remove(saved);
 			quota.release(reservation);
@@ -112,14 +134,15 @@ public class ChatAttachmentService {
 		}
 		List<ChatAttachmentUploadView.Header> headers = upload.headers().stream()
 				.map(h -> new ChatAttachmentUploadView.Header(h.name(), h.value())).toList();
-		return new ChatAttachmentUploadView(saved.getId().toHexString(), upload.url(), headers,
-				KstFormats.of(upload.expiresAt()));
+		return new ChatAttachmentUploadView(saved.getId().toHexString(), kindOf(image), nameOf(saved, image),
+				upload.url(), headers, KstFormats.of(upload.expiresAt()));
 	}
 
 	// ----- 보낼 때 확인·붙이기 -----
 
 	// 받은 순서대로 확인한다. 4개 초과·중복은 INVALID_INPUT. 내 것·이 채널·PENDING이 아니거나, S3 객체가 없거나
-	// 크기·형식이 신고와 다르거나, 앞부분 바이트가 형식과 맞지 않으면 CHAT_ATTACHMENT_INVALID
+	// 크기·형식이 신고와 다르거나, 앞부분 바이트가 형식과 맞지 않으면 CHAT_ATTACHMENT_INVALID,
+	// 앞부분이 실행 파일이면 CHAT_ATTACHMENT_EXECUTABLE
 	public List<ChatAttachment> verifyForSend(long memberId, long channelId, List<String> rawIds) {
 		if (rawIds == null || rawIds.isEmpty()) {
 			return List.of();
@@ -236,17 +259,22 @@ public class ChatAttachmentService {
 	// ----- 내부 -----
 
 	private void checkObject(ChatAttachment attachment) {
-		ChatImageType type = ChatImageType.of(attachment.getContentType())
-				.orElseThrow(() -> new ApiException(ErrorCode.CHAT_ATTACHMENT_INVALID));
+		ChatImageType image = ChatImageType.of(attachment.getContentType()).orElse(null);
+		long maxSize = image != null ? MAX_SIZE : MAX_FILE_SIZE;
 		try {
 			StoredObject stored = storage.head(attachment.getKey())
 					.orElseThrow(() -> new ApiException(ErrorCode.CHAT_ATTACHMENT_INVALID));
-			if (stored.size() != attachment.getSize() || stored.size() > MAX_SIZE
+			if (stored.size() != attachment.getSize() || stored.size() > maxSize
 					|| !attachment.getContentType().equals(stored.contentType())) {
 				throw new ApiException(ErrorCode.CHAT_ATTACHMENT_INVALID);
 			}
-			if (!type.matches(storage.readHead(attachment.getKey(), ChatImageType.HEAD_LENGTH))) {
-				throw new ApiException(ErrorCode.CHAT_ATTACHMENT_INVALID);
+			if (image != null) {
+				if (!image.matches(storage.readHead(attachment.getKey(), ChatImageType.HEAD_LENGTH))) {
+					throw new ApiException(ErrorCode.CHAT_ATTACHMENT_INVALID);
+				}
+			} else if (ChatExecutable.looksExecutable(
+					storage.readHead(attachment.getKey(), ChatExecutable.HEAD_LENGTH), stored.size())) {
+				throw new ApiException(ErrorCode.CHAT_ATTACHMENT_EXECUTABLE);
 			}
 		} catch (ChatStorageException e) {
 			log.warn("채팅 첨부를 확인하지 못했어요. (attachmentId={})", attachment.getId(), e);
@@ -254,20 +282,31 @@ public class ChatAttachmentService {
 		}
 	}
 
-	// 보기 주소에 저장 형식과 inline·고정 파일 이름을 서명해 업로더가 PUT 때 실은 메타데이터를 덮어쓴다 (보안 검토 L-1)
+	// 보기 주소에 저장 형식과 열기 방식을 서명해 업로더가 PUT 때 실은 메타데이터를 덮어쓴다 (보안 검토 L-1).
+	// 이미지는 inline·고정 파일 이름, 파일은 내려받기·원래 이름
 	private ChatAttachmentView view(ChatAttachment attachment) {
-		ChatImageType type = ChatImageType.of(attachment.getContentType()).orElse(null);
-		if (type == null) {
+		ChatImageType image = ChatImageType.of(attachment.getContentType()).orElse(null);
+		if (image == null && !FILE_CONTENT_TYPE.equals(attachment.getContentType())) {
 			return null;
 		}
+		String name = nameOf(attachment, image);
+		String disposition = image != null ? image.inlineDisposition() : ChatFileName.attachmentDisposition(name);
 		try {
-			return new ChatAttachmentView(attachment.getId().toHexString(), attachment.getContentType(),
-					attachment.getSize(), storage.presignDownload(attachment.getKey(), type.contentType(),
-							type.inlineDisposition(), VIEW_TTL));
+			return new ChatAttachmentView(attachment.getId().toHexString(), kindOf(image), name,
+					attachment.getContentType(), attachment.getSize(), storage.presignDownload(attachment.getKey(),
+							attachment.getContentType(), disposition, VIEW_TTL));
 		} catch (RuntimeException e) {
 			log.warn("채팅 첨부 보기 주소를 만들지 못했어요. (attachmentId={})", attachment.getId(), e);
 			return null;
 		}
+	}
+
+	private static ChatAttachmentKind kindOf(ChatImageType image) {
+		return image != null ? ChatAttachmentKind.IMAGE : ChatAttachmentKind.FILE;
+	}
+
+	private static String nameOf(ChatAttachment attachment, ChatImageType image) {
+		return attachment.getName() == null && image != null ? image.defaultName() : attachment.getName();
 	}
 
 	private long pendingCount(long memberId) {

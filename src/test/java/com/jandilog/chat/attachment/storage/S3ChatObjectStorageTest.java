@@ -19,6 +19,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+import com.jandilog.chat.attachment.domain.ChatFileName;
+
 import com.sun.net.httpserver.HttpServer;
 
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
@@ -78,6 +80,17 @@ class S3ChatObjectStorageTest {
 		assertThat(query.get("response-content-type")).isEqualTo("image/png");
 		assertThat(query.get("response-content-disposition")).isEqualTo("inline; filename=\"image.png\"");
 		assertThat(query).containsKey("X-Amz-Signature");
+	}
+
+	@Test
+	void 파일_주소는_한글_이름의_내려받기_머리말을_그대로_서명한다() {
+		String disposition = ChatFileName.attachmentDisposition("회의록 1차 (최종).pdf");
+
+		Map<String, String> query = query(
+				storage.presignDownload("chat/1/2/abc", "application/octet-stream", disposition, Duration.ofHours(1)));
+
+		assertThat(query.get("response-content-type")).isEqualTo("application/octet-stream");
+		assertThat(query.get("response-content-disposition")).isEqualTo(disposition).startsWith("attachment;");
 	}
 
 	@Test

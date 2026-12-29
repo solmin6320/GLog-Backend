@@ -25,6 +25,9 @@ public class ChatAttachment {
 
 	private String contentType;
 
+	// 고친 원래 파일 이름. 이름 없이 올린 이미지는 없음
+	private String name;
+
 	private long size;
 
 	private ChatAttachmentStatus status;
@@ -41,7 +44,7 @@ public class ChatAttachment {
 	}
 
 	public static ChatAttachment pending(ObjectId id, long uploaderId, long teamId, long channelId, String key,
-			String contentType, long size, Instant now) {
+			String contentType, String name, long size, Instant now) {
 		ChatAttachment attachment = new ChatAttachment();
 		attachment.id = id;
 		attachment.uploaderId = uploaderId;
@@ -49,6 +52,7 @@ public class ChatAttachment {
 		attachment.channelId = channelId;
 		attachment.key = key;
 		attachment.contentType = contentType;
+		attachment.name = name;
 		attachment.size = size;
 		attachment.status = ChatAttachmentStatus.PENDING;
 		attachment.createdAt = now;
@@ -77,6 +81,10 @@ public class ChatAttachment {
 
 	public String getContentType() {
 		return contentType;
+	}
+
+	public String getName() {
+		return name;
 	}
 
 	public long getSize() {
