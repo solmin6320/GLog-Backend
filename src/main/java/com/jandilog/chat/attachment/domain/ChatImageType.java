@@ -34,9 +34,14 @@ public enum ChatImageType {
 		return contentType;
 	}
 
+	// 이름을 받지 않은 이미지의 이름
+	public String defaultName() {
+		return "image." + extension;
+	}
+
 	// 보기 주소의 Content-Disposition. 업로드한 파일 이름 대신 고정 이름을 쓴다
 	public String inlineDisposition() {
-		return "inline; filename=\"image." + extension + "\"";
+		return "inline; filename=\"" + defaultName() + "\"";
 	}
 
 	// 정확히 이 네 값만 받는다(대소문자·매개변수 없이)

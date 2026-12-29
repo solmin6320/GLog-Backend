@@ -1,4 +1,4 @@
-# 채팅 이미지 첨부(S3) 켜기
+# 채팅 사진 · 파일 첨부(S3) 켜기
 
 기능명세서 12장 '첨부'(2026-12-12 사용자 결정). `CHAT_S3_BUCKET`이 비어 있으면 첨부만 꺼지고(발급 시 `CHAT_ATTACHMENT_UNAVAILABLE`) 앱과 기존 채팅은 그대로 동작한다.
 아래는 운영에서 첨부를 켤 때 사람이 AWS 콘솔(또는 CLI)에서 한 번 하는 일이다. 서버는 키를 저장하지 않고 EC2 인스턴스 역할로 S3를 부른다.
@@ -127,7 +127,8 @@ CHAT_S3_REGION=ap-northeast-2
 
 ## 8. 알려진 제약
 
-- `X-Content-Type-Options: nosniff`는 S3가 붙이지 않는다(presigned GET으로 넣을 수 없음). 보기 주소는 저장 형식(`image/*`)과 `inline; filename="image.<확장자>"`를 서명해 업로더가 PUT 때 실은 Content-Type·Content-Disposition을 덮어쓴다(보안 검토 L-1). 응답 출처가 S3 도메인이라 앱 출처의 토큰·저장소에는 닿지 않는다. 막아야 하면 CloudFront 응답 헤더 정책으로 붙인다.
+- `X-Content-Type-Options: nosniff`는 S3가 붙이지 않는다(presigned GET으로 넣을 수 없음). 보기 주소는 저장 형식(`image/*`)과 `inline; filename="image.<확장자>"`를, 이미지가 아닌 파일은 `application/octet-stream`과 `attachment; filename=…; filename*=UTF-8''…`를 서명해 업로더가 PUT 때 실은 Content-Type·Content-Disposition을 덮어쓴다(보안 검토 L-1). 응답 출처가 S3 도메인이라 앱 출처의 토큰·저장소에는 닿지 않는다. 막아야 하면 CloudFront 응답 헤더 정책으로 붙인다.
+- 악성 파일은 검사하지 않는다(2026-12-29 사용자 결정). 실행 파일은 확장자와 앞부분 4,096바이트로 거르지만, 압축 파일 안에 든 것과 문서의 매크로는 거르지 못한다.
 - 04:30 정리(보안 검토 L-3)
   - 고아 판정이 붙이기와 메시지 저장 사이(수 ms)에 겹치면 그 첨부를 지울 수 있다. 확률이 아주 낮고 보안 영향은 없다(이미지가 빈 목록으로 보임).
   - 고아 판정은 날마다 붙은 첨부 전체를 훑는다. 메시지를 계속 보관하므로 일이 점점 늘어난다. 규모가 커지면 붙인 지 몇 분 안 된 첨부를 건너뛰고, 접두사로 지운 범위는 키별 삭제를 생략하도록 고친다.

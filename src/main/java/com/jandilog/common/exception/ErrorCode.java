@@ -101,13 +101,15 @@ public enum ErrorCode {
 	// 팀당 레포 연결 20개 초과 (2026-12-13 사용자 결정, P-07)
 	TEAM_REPO_LIMIT_EXCEEDED(ErrorType.BAD_REQUEST, 400, "레포는 팀당 20개까지 연결할 수 있어요."),
 	// 채팅 첨부 저장소(S3)가 설정되지 않았거나 응답하지 않음 (2026-12-12 PM 결정)
-	CHAT_ATTACHMENT_UNAVAILABLE(ErrorType.INTERNAL_ERROR, 503, "지금은 이미지를 올릴 수 없어요. 잠시 뒤에 다시 시도해 주세요."),
+	CHAT_ATTACHMENT_UNAVAILABLE(ErrorType.INTERNAL_ERROR, 503, "지금은 사진과 파일을 올릴 수 없어요. 조금 뒤에 다시 시도해 주세요."),
 	// 붙일 수 없는 첨부(남의 것·다른 채널·이미 붙임·파일 없음·크기나 형식이 다름)
-	CHAT_ATTACHMENT_INVALID(ErrorType.BAD_REQUEST, 400, "이미지를 확인하지 못했어요. 다시 올려 주세요."),
+	CHAT_ATTACHMENT_INVALID(ErrorType.BAD_REQUEST, 400, "사진이나 파일을 확인하지 못했어요. 다시 올려 주세요."),
+	// 실행 파일은 받지 않는다. 확장자는 주소를 발급할 때, 파일 앞부분은 보낼 때 본다 (2026-12-29 사용자 결정)
+	CHAT_ATTACHMENT_EXECUTABLE(ErrorType.BAD_REQUEST, 400, "실행 파일은 올릴 수 없어요."),
 	// 보내지 않은 업로드가 회원당 20개를 넘음 (2026-12-12 PM 결정)
-	CHAT_ATTACHMENT_PENDING_LIMIT_EXCEEDED(ErrorType.BAD_REQUEST, 400, "보내지 않은 이미지가 너무 많아요. 올린 이미지를 먼저 보내 주세요."),
+	CHAT_ATTACHMENT_PENDING_LIMIT_EXCEEDED(ErrorType.BAD_REQUEST, 400, "올리고 보내지 않은 것이 너무 많아요. 내일 다시 올려 주세요."),
 	// 회원당 하루(KST) 업로드 총량 초과 (2026-12-12 사용자 결정, 보안 검토 M-2). 다음 자정까지 남은 초는 extensions.retryAfterSeconds
-	CHAT_ATTACHMENT_DAILY_LIMIT_EXCEEDED(ErrorType.BAD_REQUEST, 429, "오늘 올릴 수 있는 이미지 양을 다 썼어요. 내일 다시 올려 주세요."),
+	CHAT_ATTACHMENT_DAILY_LIMIT_EXCEEDED(ErrorType.BAD_REQUEST, 429, "오늘 올릴 수 있는 양을 넘었어요. 내일 다시 올려 주세요."),
 	// 팀 이미지 저장소(S3)가 설정되지 않았거나 응답하지 않음 (2026-12-27 사용자 결정, 문구는 채팅 첨부와 같은 임시 문구)
 	TEAM_IMAGE_UNAVAILABLE(ErrorType.INTERNAL_ERROR, 503, "지금은 이미지를 올릴 수 없어요. 잠시 뒤에 다시 시도해 주세요."),
 	// 팀 이미지의 형식 · 크기 · 그림 내용이 규칙과 다름 (2026-12-27 사용자 결정, 임시 문구)
