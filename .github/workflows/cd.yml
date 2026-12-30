@@ -89,7 +89,8 @@ jobs:
       # 저장한 AWS 키 없이 OIDC로 배포 전용 역할을 받는다
       - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
-          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          # 역할 주소에 계정 번호가 있어 비밀값으로 두면 공개 로그에서 가려진다. 비밀값이 없으면 변수를 쓴다
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN || vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
           mask-aws-account-id: true
 
