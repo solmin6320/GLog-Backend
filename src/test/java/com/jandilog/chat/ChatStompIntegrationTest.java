@@ -431,7 +431,7 @@ class ChatStompIntegrationTest extends ChatIntegrationTest {
 	// ----- 동시 연결 상한 (C-02, S2-C05) -----
 
 	@Test
-	void 같은_IP의_연결은_20개까지이고_다른_IP는_따로_센다() {
+	void 같은_IP의_CONNECT_전_연결은_20개까지이고_로그인한_연결은_그보다_많이_받는다() {
 		// 테스트 서버에는 루프백으로 붙어 X-Forwarded-For 맨 뒤 값을 접속 IP로 본다
 		for (int i = 0; i < 20; i++) {
 			raw("198.51.100.77");
@@ -443,6 +443,12 @@ class ChatStompIntegrationTest extends ChatIntegrationTest {
 		assertThatThrownBy(() -> raw("10.1.1.1, 198.51.100.77")).isInstanceOf(IllegalStateException.class);
 		Client other = connect(bearerFor(member()), forwardedFor("198.51.100.78"));
 		assertThat(other.awaitConnected()).isTrue();
+
+		// 로그인한 연결은 20개를 넘어도 받는다
+		for (int i = 0; i < 25; i++) {
+			assertThat(connect(bearerFor(member()), forwardedFor("198.51.100.79")).awaitConnected()).isTrue();
+		}
+		assertThat(sessionRegistry.openSessionCountOfIp("198.51.100.79")).isEqualTo(25);
 	}
 
 	@Test

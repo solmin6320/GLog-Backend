@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
@@ -30,7 +29,7 @@ import jakarta.annotation.PreDestroy;
 // 열린 채팅 웹소켓 세션을 회원별로 들고 있다가 닫는다: 토큰 만료 시각, 팀 탈퇴·추방·팀 삭제 (DB명세서 4-7), 이용 정지.
 // 동시 연결 상한(기능명세서 12장 '실시간 연결 상한'): 서버 전체 2000개(비인증 포함, 넘으면 새 연결 거부),
 // CONNECT 전 연결은 서버 전체 200개(차면 가장 오래된 CONNECT 전 연결을 1013으로 닫고 받음, S2-C15·C-19),
-// 접속 IP당 20개(CONNECT 전후 모두, 2026-12-12 사용자 결정, C-14·S2-C15),
+// 접속 IP당 200개(CONNECT 전후 모두, 2026-12-31 사용자 결정), 그중 CONNECT 전은 20개(C-14·S2-C15),
 // 회원당 10개(넘으면 가장 오래된 세션을 닫음), CONNECT 없는 연결은 10초 뒤 닫음.
 // 세션당 구독은 60개까지, SUBSCRIBE는 세션당 1분에 200번까지 (C-15·S2-C16)
 @Component
@@ -41,7 +40,9 @@ public class ChatSessionRegistry {
 	static final int MAX_SESSIONS = 2000;
 	static final int MAX_SESSIONS_PER_MEMBER = 10;
 	static final int MAX_UNAUTHENTICATED_SESSIONS = 200;
-	static final int MAX_SESSIONS_PER_IP = 20;
+	// 로그인한 탭마다 하나씩 연결한다. 한 공용 와이파이의 수십 명이 탭을 여러 개 열어도 남는 값
+	static final int MAX_SESSIONS_PER_IP = 200;
+	static final int MAX_UNAUTHENTICATED_SESSIONS_PER_IP = 20;
 	static final Duration CONNECT_DEADLINE = Duration.ofSeconds(10);
 	// 한 팀의 채널 전부(50) + 팀 채널 소식(1) + 개인 알림 큐(1) = 52, 팀을 바꿀 때 겹치는 몫을 더해 60
 	static final int MAX_SUBSCRIPTIONS_PER_SESSION = 60;
@@ -56,6 +57,7 @@ public class ChatSessionRegistry {
 	// CONNECT 전 세션, 열린 순서(오래된 것부터)
 	private final LinkedHashSet<String> unauthenticated = new LinkedHashSet<>();
 	private final Map<String, Integer> countOfIp = new HashMap<>();
+	private final Map<String, Integer> unauthenticatedOfIp = new HashMap<>();
 	private final Map<String, String> ipOfSession = new HashMap<>();
 	private final Object countLock = new Object();
 	private final Map<String, Long> memberOfSession = new ConcurrentHashMap<>();
@@ -75,11 +77,16 @@ public class ChatSessionRegistry {
 	});
 
 	// 새 연결을 받을 자리가 있는가 (핸드셰이크 전 빠른 거부용). 정확한 상한은 opened에서 다시 센다.
-	// CONNECT 전 몫은 차도 가장 오래된 것을 닫고 받으므로 보지 않는다
+	// 서버 전체의 CONNECT 전 몫은 차도 가장 오래된 것을 닫고 받으므로 보지 않는다
 	public boolean canAccept(String clientIp) {
 		synchronized (countLock) {
-			return openCount < MAX_SESSIONS && countOfIp.getOrDefault(clientIp, 0) < MAX_SESSIONS_PER_IP;
+			return hasRoom(clientIp);
 		}
+	}
+
+	private boolean hasRoom(String clientIp) {
+		return openCount < MAX_SESSIONS && countOfIp.getOrDefault(clientIp, 0) < MAX_SESSIONS_PER_IP
+				&& unauthenticatedOfIp.getOrDefault(clientIp, 0) < MAX_UNAUTHENTICATED_SESSIONS_PER_IP;
 	}
 
 	// 새 연결을 센다. 서버 전체·IP당 상한을 넘으면 세지 않고 false.
@@ -88,17 +95,17 @@ public class ChatSessionRegistry {
 		String sessionId = session.getId();
 		String evicted = null;
 		synchronized (countLock) {
-			if (openCount >= MAX_SESSIONS || countOfIp.getOrDefault(clientIp, 0) >= MAX_SESSIONS_PER_IP) {
+			if (!hasRoom(clientIp)) {
 				return false;
 			}
 			if (unauthenticated.size() >= MAX_UNAUTHENTICATED_SESSIONS) {
-				Iterator<String> oldest = unauthenticated.iterator();
-				evicted = oldest.next();
-				oldest.remove();
+				evicted = unauthenticated.iterator().next();
+				leaveUnauthenticated(evicted);
 			}
 			openCount++;
 			unauthenticated.add(sessionId);
 			countOfIp.merge(clientIp, 1, Integer::sum);
+			unauthenticatedOfIp.merge(clientIp, 1, Integer::sum);
 			ipOfSession.put(sessionId, clientIp);
 			sessions.put(sessionId, session);
 		}
@@ -122,7 +129,7 @@ public class ChatSessionRegistry {
 			// CONNECT 전 몫에서 빼기·묶기를 opened·closed와 같은 잠금 안에서 한 번에 한다.
 			// 닫힌 세션, 이미 묶인 세션, 몫에서 밀려나 닫히는 세션은 몫에 없으므로 묶지 않는다
 			synchronized (countLock) {
-				if (!unauthenticated.remove(sessionId)) {
+				if (!leaveUnauthenticated(sessionId)) {
 					return false;
 				}
 				memberOfSession.put(sessionId, memberId);
@@ -181,11 +188,8 @@ public class ChatSessionRegistry {
 		synchronized (countLock) {
 			if (sessions.remove(sessionId) != null) {
 				openCount--;
-				unauthenticated.remove(sessionId);
-				String ip = ipOfSession.remove(sessionId);
-				if (ip != null) {
-					countOfIp.computeIfPresent(ip, (key, count) -> count > 1 ? count - 1 : null);
-				}
+				leaveUnauthenticated(sessionId);
+				decrease(countOfIp, ipOfSession.remove(sessionId));
 			}
 		}
 		cancel(connectTimers.remove(sessionId));
@@ -202,6 +206,21 @@ public class ChatSessionRegistry {
 					}
 				}
 			}
+		}
+	}
+
+	// CONNECT 전 몫(서버 전체·IP당)에서 뺀다. 몫에 없던 세션이면 false. countLock 안에서 부른다
+	private boolean leaveUnauthenticated(String sessionId) {
+		if (!unauthenticated.remove(sessionId)) {
+			return false;
+		}
+		decrease(unauthenticatedOfIp, ipOfSession.get(sessionId));
+		return true;
+	}
+
+	private static void decrease(Map<String, Integer> counts, String ip) {
+		if (ip != null) {
+			counts.computeIfPresent(ip, (key, count) -> count > 1 ? count - 1 : null);
 		}
 	}
 

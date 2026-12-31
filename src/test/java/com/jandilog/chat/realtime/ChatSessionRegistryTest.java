@@ -61,16 +61,16 @@ class ChatSessionRegistryTest {
 	}
 
 	@Test
-	void 같은_IP의_연결은_CONNECT_전후를_합쳐_20개까지다() {
+	void 같은_IP의_연결은_CONNECT_전후를_합쳐_200개까지다() {
 		List<WebSocketSession> sessions = new ArrayList<>();
 		for (int i = 0; i < ChatSessionRegistry.MAX_SESSIONS_PER_IP; i++) {
 			WebSocketSession session = session();
 			assertThat(registry.opened(session, "203.0.113.7")).isTrue();
 			sessions.add(session);
-		}
-		// 절반은 로그인해도 IP 몫은 그대로다
-		for (int i = 0; i < 10; i++) {
-			assertThat(registry.bind(sessions.get(i).getId(), 1L, later())).isTrue();
+			// 마지막 10개는 CONNECT 전으로 둔다. 로그인해도 IP 몫은 그대로다
+			if (i < ChatSessionRegistry.MAX_SESSIONS_PER_IP - 10) {
+				assertThat(registry.bind(session.getId(), i / 10 + 1L, later())).isTrue();
+			}
 		}
 
 		assertThat(registry.canAccept("203.0.113.7")).isFalse();
@@ -81,6 +81,53 @@ class ChatSessionRegistryTest {
 
 		registry.closed(sessions.get(0).getId());
 		assertThat(registry.opened(session(), "203.0.113.7")).isTrue();
+	}
+
+	@Test
+	void 같은_IP의_CONNECT_전_연결은_20개까지이고_로그인하거나_닫히면_자리가_난다() {
+		List<WebSocketSession> sessions = new ArrayList<>();
+		for (int i = 0; i < ChatSessionRegistry.MAX_UNAUTHENTICATED_SESSIONS_PER_IP; i++) {
+			WebSocketSession session = session();
+			assertThat(registry.opened(session, "203.0.113.7")).isTrue();
+			sessions.add(session);
+		}
+		assertThat(registry.canAccept("203.0.113.7")).isFalse();
+		assertThat(registry.opened(session(), "203.0.113.7")).isFalse();
+		assertThat(registry.canAccept("203.0.113.8")).isTrue();
+
+		// 로그인한 만큼만 새로 받는다
+		assertThat(registry.bind(sessions.get(0).getId(), 1L, later())).isTrue();
+		assertThat(registry.opened(session(), "203.0.113.7")).isTrue();
+		assertThat(registry.opened(session(), "203.0.113.7")).isFalse();
+
+		// 로그인한 연결이 닫혀도 CONNECT 전 자리는 그대로고, CONNECT 전 연결이 닫히면 한 자리만 난다
+		registry.closed(sessions.get(0).getId());
+		assertThat(registry.canAccept("203.0.113.7")).isFalse();
+		registry.closed(sessions.get(1).getId());
+		registry.closed(sessions.get(1).getId());
+		assertThat(registry.opened(session(), "203.0.113.7")).isTrue();
+		assertThat(registry.opened(session(), "203.0.113.7")).isFalse();
+		assertThat(registry.openSessionCountOfIp("203.0.113.7"))
+				.isEqualTo(ChatSessionRegistry.MAX_UNAUTHENTICATED_SESSIONS_PER_IP);
+	}
+
+	@Test
+	void 밀려난_CONNECT_전_연결의_IP는_한_자리만_돌려받는다() {
+		for (int i = 0; i < ChatSessionRegistry.MAX_UNAUTHENTICATED_SESSIONS_PER_IP; i++) {
+			assertThat(registry.opened(session(), "203.0.113.7")).isTrue();
+		}
+		int others = ChatSessionRegistry.MAX_UNAUTHENTICATED_SESSIONS
+				- ChatSessionRegistry.MAX_UNAUTHENTICATED_SESSIONS_PER_IP;
+		for (int i = 0; i < others; i++) {
+			assertThat(registry.opened(session(), ipOf(i))).isTrue();
+		}
+		assertThat(registry.canAccept("203.0.113.7")).isFalse();
+
+		assertThat(registry.opened(session(), "198.51.100.1")).isTrue();
+
+		assertThat(registry.openSessionCountOfIp("203.0.113.7"))
+				.isEqualTo(ChatSessionRegistry.MAX_UNAUTHENTICATED_SESSIONS_PER_IP - 1);
+		assertThat(registry.canAccept("203.0.113.7")).isTrue();
 	}
 
 	@Test
@@ -127,18 +174,16 @@ class ChatSessionRegistryTest {
 		for (int i = 0; i < ChatSessionRegistry.MAX_UNAUTHENTICATED_SESSIONS; i++) {
 			assertThat(registry.opened(session(), ipOf(i))).isTrue();
 		}
-		// 몫이 찬 채로 같은 IP 20개를 넘기면 밀어내지 않고 거부한다
-		List<WebSocketSession> sameIp = new ArrayList<>();
-		for (int i = 0; i < ChatSessionRegistry.MAX_SESSIONS_PER_IP; i++) {
-			WebSocketSession session = session();
-			assertThat(registry.opened(session, "203.0.113.9")).isTrue();
-			sameIp.add(session);
+		// 몫이 찬 채로 같은 IP의 CONNECT 전 20개를 넘기면 밀어내지 않고 거부한다
+		for (int i = 0; i < ChatSessionRegistry.MAX_UNAUTHENTICATED_SESSIONS_PER_IP; i++) {
+			assertThat(registry.opened(session(), "203.0.113.9")).isTrue();
 		}
 		WebSocketSession rejected = session();
 		assertThat(registry.canAccept("203.0.113.9")).isFalse();
 		assertThat(registry.opened(rejected, "203.0.113.9")).isFalse();
 		assertThat(registry.unauthenticatedSessionCount()).isEqualTo(ChatSessionRegistry.MAX_UNAUTHENTICATED_SESSIONS);
-		assertThat(registry.openSessionCountOfIp("203.0.113.9")).isEqualTo(ChatSessionRegistry.MAX_SESSIONS_PER_IP);
+		assertThat(registry.openSessionCountOfIp("203.0.113.9"))
+				.isEqualTo(ChatSessionRegistry.MAX_UNAUTHENTICATED_SESSIONS_PER_IP);
 	}
 
 	@Test
