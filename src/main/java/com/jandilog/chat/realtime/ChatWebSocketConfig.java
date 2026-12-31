@@ -52,8 +52,8 @@ public class ChatWebSocketConfig implements WebSocketMessageBrokerConfigurer {
 	static final String SESSION_CLOSE_TIMEOUT = "org.apache.tomcat.websocket.SESSION_CLOSE_TIMEOUT";
 	static final long SESSION_CLOSE_TIMEOUT_MILLIS = 3_000;
 	// 보내기 스레드 수(Spring 기본 2×vCPU, t3.small에서 4). 느린 세션 하나가 스레드 하나를 최대 10초 붙잡는다.
-	// IP 하나가 열 수 있는 연결(20개)이 다 느려도 12개가 남게 32로 둔다 (C-13)
-	static final int OUTBOUND_THREADS = 32;
+	// 회원 한 명의 연결은 10개라 여섯 명의 연결이 다 느려도 4개가 남게 64로 둔다 (C-13, IP당 200개로 올리며 늘림 12-31)
+	static final int OUTBOUND_THREADS = 64;
 	// 서버가 10초마다 하트비트를 보내 화면이 조용히 끊긴 연결을 알아챈다.
 	// 받는 쪽은 0: 뒤로 간 브라우저 탭은 타이머가 1분에 한 번까지 느려져, 요구하면 멀쩡한 연결이 닫힌다
 	static final long[] HEARTBEAT_MILLIS = {10_000, 0};
