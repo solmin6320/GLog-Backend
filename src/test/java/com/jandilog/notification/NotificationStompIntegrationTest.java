@@ -7,6 +7,7 @@ import java.lang.reflect.Type;
 import java.net.URI;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -133,7 +134,54 @@ class NotificationStompIntegrationTest extends ChatNotifyIntegrationTest {
 		assertThat(notification.path("preview").asString()).isEqualTo("alice님이 이슈 #9 '로그인 오류'를 열었어요");
 	}
 
+	@Test
+	void 종에서_읽으면_같은_회원의_모든_화면에_남은_안_읽은_수가_온다() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		long channelId = channel(team.id(), "읽음");
+		long reader = joinedMember(team);
+		long other = joinedMember(team);
+		for (int i = 0; i < 3; i++) {
+			messageService.send(leader, channelId, "소식 " + i, null);
+		}
+		String first = notificationsOf(reader).get(0).getId().toHexString();
+		String others = notificationsOf(other).get(0).getId().toHexString();
+		BlockingQueue<JsonNode> pc = subscribed(reader);
+		BlockingQueue<JsonNode> phone = subscribed(reader);
+		BlockingQueue<JsonNode> otherQueue = subscribed(other);
+
+		assertThat(markRead(reader, first)).isEqualTo(2);
+		for (BlockingQueue<JsonNode> queue : List.of(pc, phone)) {
+			JsonNode push = take(queue);
+			assertThat(push.path("notification").isNull()).isTrue();
+			assertThat(push.path("unreadCount").asLong()).isEqualTo(2);
+		}
+
+		// 이미 읽은 것, 남의 것, 빈 목록은 바뀐 것이 없어 보내지 않는다
+		assertThat(markRead(reader, first)).isEqualTo(2);
+		assertThat(markRead(reader, others)).isEqualTo(2);
+		assertThat(markRead(reader)).isEqualTo(2);
+		assertThat(poll(pc, Duration.ofMillis(500))).isNull();
+
+		assertThat(markAllRead(reader)).isZero();
+		assertThat(take(pc).path("unreadCount").asLong()).isZero();
+		assertThat(take(phone).path("unreadCount").asLong()).isZero();
+		assertThat(markAllRead(reader)).isZero();
+		assertThat(poll(pc, Duration.ofMillis(500))).isNull();
+		assertThat(poll(otherQueue, Duration.ofMillis(200))).isNull();
+	}
+
 	// ----- 도우미 -----
+
+	private long markRead(long memberId, String... ids) {
+		return gql(memberId, "mutation($ids: [ID!]!) { markNotificationsRead(ids: $ids) }",
+				Map.of("ids", List.of(ids))).data().path("markNotificationsRead").asLong();
+	}
+
+	private long markAllRead(long memberId) {
+		return gql(memberId, "mutation { markAllNotificationsRead }", Map.of()).data()
+				.path("markAllNotificationsRead").asLong();
+	}
 
 	// 연결해 개인 알림 큐를 구독하고, 구독이 서버에 등록될 때까지 기다린다
 	private BlockingQueue<JsonNode> subscribed(long memberId) {
