@@ -189,6 +189,31 @@ class RepositoryInfoHttpClientTest {
 		assertThat(failureOf("<html>", GITHUB_ID)).isEqualTo(Kind.FAILED);
 	}
 
+	private static String one(String repository) {
+		return "{\"data\":{\"repository\":" + repository + "}}";
+	}
+
+	private static Kind oneFailure(String body) {
+		return catchThrowableOfType(RepositoryFetchException.class,
+				() -> RepositoryInfoHttpClient.parseOne(body, GITHUB_ID, "octocat/open", FETCHED_AT)).getKind();
+	}
+
+	@Test
+	void 레포_하나는_공개_주인_이름이_모두_같을_때만_읽는다() {
+		String open = repo("open", EMPTY + ",\"owner\":{\"databaseId\":" + GITHUB_ID + "}");
+		assertThat(RepositoryInfoHttpClient.parseOne(one(open), GITHUB_ID, "octocat/open", FETCHED_AT).forkCount())
+				.isEqualTo(3);
+
+		assertThat(oneFailure(one(open.replace("\"isPrivate\":false", "\"isPrivate\":true")))).isEqualTo(Kind.GONE);
+		assertThat(oneFailure(one(open.replace("octocat/open", "octocat/renamed")))).isEqualTo(Kind.GONE);
+		assertThat(oneFailure(one(open.replace("\"databaseId\":" + GITHUB_ID, "\"databaseId\":1")))).isEqualTo(Kind.GONE);
+		// 조직 레포는 owner가 빈 객체로 온다
+		assertThat(oneFailure(one(repo("open", EMPTY + ",\"owner\":{}")))).isEqualTo(Kind.GONE);
+		assertThat(oneFailure("{\"data\":{\"repository\":null},\"errors\":[{\"type\":\"NOT_FOUND\"}]}"))
+				.isEqualTo(Kind.GONE);
+		assertThat(oneFailure("{\"data\":{\"repository\":null}}")).isEqualTo(Kind.FAILED);
+	}
+
 	@Test
 	void 한_번만_부르고_HTTP_오류는_한도와_그_밖으로_나눈다() throws IOException {
 		AtomicReference<String> request = new AtomicReference<>();
@@ -214,10 +239,13 @@ class RepositoryInfoHttpClientTest {
 			assertThat(infos.get("octocat/open").fetchedAt()).isEqualTo(FETCHED_AT);
 			var sent = new ObjectMapper().readTree(request.get());
 			assertThat(sent.path("variables").path("login").asString()).isEqualTo("octocat");
-			String query = sent.path("query").asString();
-			assertThat(query).contains("privacy: PUBLIC");
-			assertThat(query.chars().filter(c -> c == '{').count()).isEqualTo(query.chars().filter(c -> c == '}').count());
-			assertThat(query.chars().filter(c -> c == '(').count()).isEqualTo(query.chars().filter(c -> c == ')').count());
+			assertThat(sent.path("query").asString()).contains("privacy: PUBLIC");
+			for (String query : List.of(RepositoryInfoHttpClient.QUERY, RepositoryInfoHttpClient.ONE_QUERY)) {
+				assertThat(query.chars().filter(c -> c == '{').count())
+						.isEqualTo(query.chars().filter(c -> c == '}').count());
+				assertThat(query.chars().filter(c -> c == '(').count())
+						.isEqualTo(query.chars().filter(c -> c == ')').count());
+			}
 
 			for (int code : List.of(401, 403, 429, 502)) {
 				status[0] = code;

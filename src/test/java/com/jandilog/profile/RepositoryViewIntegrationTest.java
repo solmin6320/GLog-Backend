@@ -19,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.profile.github.GitHubProfileCacheService;
 import com.jandilog.profile.github.GitHubProfileData;
@@ -42,7 +43,7 @@ class RepositoryViewIntegrationTest extends AdminIntegrationTest {
 	private static final String VIEW = """
 			query($id: ID!, $name: String!) {
 			  repositoryView(memberId: $id, name: $name) {
-			    status name nameWithOwner url fetchedAt defaultBranch commitSha entriesTruncated licenseFileName
+			    status name nameWithOwner url fetchedAt defaultBranch commitSha entriesTruncated licenseFileName refreshing
 			    entries { name type size }
 			    readme { path text truncated }
 			  }
@@ -66,6 +67,8 @@ class RepositoryViewIntegrationTest extends AdminIntegrationTest {
 	private RepositoryViewCacheService viewCache;
 	@Autowired
 	private RepositoryInfoCacheService infoCache;
+	@Autowired
+	private GitHubProfileCacheService profileCache;
 
 	private final List<Long> touched = new ArrayList<>();
 
@@ -124,7 +127,10 @@ class RepositoryViewIntegrationTest extends AdminIntegrationTest {
 
 		JsonNode mine = view(owner, owner, "open");
 
-		assertThat(view(member(), owner, "open")).isEqualTo(mine);
+		JsonNode others = view(member(), owner, "open");
+		((ObjectNode) mine).remove("refreshing");
+		((ObjectNode) others).remove("refreshing");
+		assertThat(others).isEqualTo(mine);
 		assertThat(mine.path("status").asString()).isEqualTo("OK");
 		assertThat(mine.path("nameWithOwner").asString()).isEqualTo("octocat/open");
 		assertThat(mine.path("url").asString()).isEqualTo("https://github.com/octocat/open");
@@ -270,17 +276,17 @@ class RepositoryViewIntegrationTest extends AdminIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("모든 필드를 한 번 부르는 보통 조회는 복잡도 27로 한도 50 안이다")
+	@DisplayName("모든 필드를 한 번 부르는 보통 조회는 복잡도 28로 한도 50 안이다")
 	void complexity() throws Exception {
 		long owner = member();
 		saveProfile(owner, "open");
 		saveView(owner, "open");
 
-		// 27 + 별칭 name 23 = 50
+		// 28 + 별칭 name 22 = 50
 		assertThat(view(owner, owner, "open").path("status").asString()).isEqualTo("OK");
-		assertThat(asMember(owner, withExtraNames(23), variables(owner)).toString())
+		assertThat(asMember(owner, withExtraNames(22), variables(owner)).toString())
 				.doesNotContain(ErrorCode.QUERY_TOO_COMPLEX.name());
-		assertThat(asMember(owner, withExtraNames(24), variables(owner)).toString())
+		assertThat(asMember(owner, withExtraNames(23), variables(owner)).toString())
 				.contains(ErrorCode.QUERY_TOO_COMPLEX.name());
 	}
 
@@ -374,6 +380,45 @@ class RepositoryViewIntegrationTest extends AdminIntegrationTest {
 
 		infoCache.replaceAll(owner, Map.of());
 		assertThat(redis.hasKey(RepositoryInfoCacheService.key(owner))).isFalse();
+	}
+
+	@Test
+	@DisplayName("하나만 저장하면 회원의 TTL은 그대로이고, 키가 없을 때만 26시간을 건다")
+	void saveOneKeepsTtl() {
+		long owner = member();
+		RepositoryInfo info = info(null);
+		RepositoryViewSnapshot view = new RepositoryViewSnapshot("octocat/open", null, "2026-12-15T06:05:00",
+				new RepositoryFirstView("main", null, List.of(), false, null, null));
+		for (String key : List.of(RepositoryInfoCacheService.key(owner), RepositoryViewCacheService.key(owner))) {
+			infoCache.saveOne(owner, "octocat/open", info);
+			viewCache.saveOne(owner, "open", view);
+			assertThat(redis.getExpire(key)).isGreaterThan(Duration.ofHours(25).toSeconds());
+			redis.expire(key, Duration.ofHours(1));
+			infoCache.saveOne(owner, "octocat/other", info);
+			viewCache.saveOne(owner, "other", view);
+			assertThat(redis.getExpire(key)).isLessThanOrEqualTo(Duration.ofHours(1).toSeconds());
+		}
+
+		infoCache.deleteOne(owner, "octocat/open");
+		assertThat(infoCache.find(owner, "octocat/open")).isEmpty();
+		assertThat(infoCache.find(owner, "octocat/other")).isPresent();
+	}
+
+	@Test
+	@DisplayName("프로필 목록에서 뺀 레포는 바로 NOT_FOUND이고 목록의 TTL과 다른 레포는 그대로다")
+	void removeRepository() throws Exception {
+		long owner = member();
+		saveProfile(owner, "open", "gone");
+		redis.expire(GitHubProfileCacheService.key(owner), Duration.ofHours(1));
+
+		profileCache.removeRepository(owner, "octocat/gone");
+
+		assertNotFound(owner, Long.toString(owner), "gone");
+		assertThat(view(owner, owner, "open").path("nameWithOwner").asString()).isEqualTo("octocat/open");
+		assertThat(profileCache.lookup(owner).snapshot().data().repositoryCount()).isEqualTo(1);
+		assertThat(redis.getExpire(GitHubProfileCacheService.key(owner)))
+				.isBetween(1L, Duration.ofHours(1).toSeconds());
+		profileCache.removeRepository(999_999_999L, "octocat/gone");
 	}
 
 	@Test
