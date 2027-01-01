@@ -8,6 +8,7 @@ import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
@@ -25,6 +26,7 @@ import org.slf4j.LoggerFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import com.jandilog.common.config.GrassProperties;
+import com.jandilog.common.github.GitHubCallCounter;
 import com.jandilog.judgment.domain.HoldReason;
 import com.jandilog.judgment.dto.GrassDay;
 import com.sun.net.httpserver.HttpServer;
@@ -113,7 +115,7 @@ class GitHubGrassClientHttpTest {
 	}
 
 	private GitHubGrassClient client(Duration timeout) {
-		return new GitHubGrassClient(new GrassProperties(TOKEN, url(), timeout));
+		return new GitHubGrassClient(new GrassProperties(TOKEN, url(), timeout), new GitHubCallCounter(Clock.systemUTC()));
 	}
 
 	private GrassFetchException failure(Runnable call) {

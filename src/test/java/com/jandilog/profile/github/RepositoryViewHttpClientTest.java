@@ -8,6 +8,7 @@ import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -26,6 +27,8 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import com.jandilog.common.config.GrassProperties;
+import com.jandilog.common.github.GitHubCallCounter;
+import com.jandilog.testsupport.judgment.CallCounts;
 import com.jandilog.profile.github.RepositoryFetchException.Kind;
 import com.sun.net.httpserver.HttpServer;
 
@@ -47,6 +50,7 @@ class RepositoryViewHttpClientTest {
 	private HttpServer server;
 	private ExecutorService executor;
 	private RepositoryViewHttpClient client;
+	private final GitHubCallCounter callCounter = new GitHubCallCounter(Clock.systemUTC());
 	private final Map<String, Reply> replies = new ConcurrentHashMap<>();
 	private final List<String> requests = new CopyOnWriteArrayList<>();
 	private final List<String> tokens = new CopyOnWriteArrayList<>();
@@ -76,7 +80,7 @@ class RepositoryViewHttpClientTest {
 		});
 		server.start();
 		client = new RepositoryViewHttpClient(new GrassProperties(TOKEN,
-				"http://127.0.0.1:" + server.getAddress().getPort() + "/graphql", Duration.ofSeconds(5)));
+				"http://127.0.0.1:" + server.getAddress().getPort() + "/graphql", Duration.ofSeconds(5)), callCounter);
 	}
 
 	@AfterEach
@@ -150,6 +154,7 @@ class RepositoryViewHttpClientTest {
 		assertThat(view.readme()).isEqualTo(new RepositoryReadme("README.md", "# 안녕 <b>x</b>", false));
 		assertThat(requests).containsExactly(REPO, REF, TREE, README + "?ref=" + SHA);
 		assertThat(tokens).containsOnly("Bearer " + TOKEN);
+		assertThat(CallCounts.of(callCounter)).isEqualTo("GRAPHQL 0 REST 4");
 	}
 
 	@Test

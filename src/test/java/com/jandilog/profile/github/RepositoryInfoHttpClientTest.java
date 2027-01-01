@@ -22,6 +22,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import tools.jackson.databind.ObjectMapper;
 import com.jandilog.common.config.GrassProperties;
+import com.jandilog.common.github.GitHubCallCounter;
+import com.jandilog.testsupport.judgment.CallCounts;
 import com.jandilog.profile.github.RepositoryFetchException.Kind;
 import com.jandilog.profile.github.RepositoryInfo.Deployment;
 import com.jandilog.profile.github.RepositoryInfo.Language;
@@ -230,13 +232,15 @@ class RepositoryInfoHttpClientTest {
 		});
 		server.start();
 		try {
+			GitHubCallCounter callCounter = new GitHubCallCounter(Clock.systemUTC());
 			RepositoryInfoHttpClient client = new RepositoryInfoHttpClient(new GrassProperties("test-token",
-					"http://127.0.0.1:" + server.getAddress().getPort() + "/graphql", Duration.ofSeconds(5)),
+					"http://127.0.0.1:" + server.getAddress().getPort() + "/graphql", Duration.ofSeconds(5)), callCounter,
 					Clock.fixed(Instant.parse("2027-01-01T21:00:00Z"), ZoneOffset.UTC));
 
 			Map<String, RepositoryInfo> infos = client.fetch(GITHUB_ID, "octocat");
 
 			assertThat(infos.get("octocat/open").fetchedAt()).isEqualTo(FETCHED_AT);
+			assertThat(CallCounts.of(callCounter)).isEqualTo("GRAPHQL 1 REST 0");
 			var sent = new ObjectMapper().readTree(request.get());
 			assertThat(sent.path("variables").path("login").asString()).isEqualTo("octocat");
 			assertThat(sent.path("query").asString()).contains("privacy: PUBLIC");

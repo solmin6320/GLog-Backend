@@ -8,6 +8,7 @@ import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +21,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import com.jandilog.common.config.GrassProperties;
+import com.jandilog.common.github.GitHubCallCounter;
+import com.jandilog.testsupport.judgment.CallCounts;
 import com.jandilog.judgment.domain.HoldReason;
 import com.jandilog.judgment.service.GrassFetchException;
 import com.sun.net.httpserver.HttpExchange;
@@ -42,6 +45,7 @@ class GitHubProfileHttpClientHttpTest {
 	private ExecutorService executor;
 	private GitHubProfileHttpClient client;
 	private final List<Recorded> requests = new CopyOnWriteArrayList<>();
+	private final GitHubCallCounter callCounter = new GitHubCallCounter(Clock.systemUTC());
 	private volatile Reply repositories = new Reply(200, GitHubProfileHttpClientParseTest.repositoriesBody(GITHUB_ID,
 			1, List.of(GitHubProfileHttpClientParseTest.publicRepo("open")), List.of()));
 	private volatile Reply projects = new Reply(200, GitHubProfileHttpClientParseTest.projectsBody(GITHUB_ID,
@@ -64,7 +68,7 @@ class GitHubProfileHttpClientHttpTest {
 		});
 		server.start();
 		String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/graphql";
-		client = new GitHubProfileHttpClient(new GrassProperties(TOKEN, url, Duration.ofSeconds(2)));
+		client = new GitHubProfileHttpClient(new GrassProperties(TOKEN, url, Duration.ofSeconds(2)), callCounter);
 	}
 
 	@AfterEach
@@ -102,6 +106,7 @@ class GitHubProfileHttpClientHttpTest {
 		assertThat(data.organizationsStatus()).isEqualTo(GitHubSectionStatus.OK);
 		assertThat(data.organizations()).extracting(GitHubOrganization::login).containsExactly("jandi-org");
 		assertThat(requests).hasSize(3);
+		assertThat(CallCounts.of(callCounter)).isEqualTo("GRAPHQL 2 REST 1");
 		assertThat(requests).allSatisfy(r -> assertThat(r.authorization()).isEqualTo("Bearer " + TOKEN));
 		Recorded orgs = requests.stream().filter(r -> r.path().startsWith("/users/")).findFirst().orElseThrow();
 		assertThat(orgs.method()).isEqualTo("GET");

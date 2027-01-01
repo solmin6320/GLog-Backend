@@ -32,6 +32,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 
 import tools.jackson.databind.ObjectMapper;
+import com.jandilog.common.github.GitHubCallCounter;
 import com.jandilog.member.domain.Member;
 import com.jandilog.member.repository.MemberRepository;
 import com.jandilog.testsupport.auth.MutableClock;
@@ -76,7 +77,7 @@ class GrassRequestRefreshServiceTest {
 				Member.createActive(1007L, "user7", "회원7", LocalDateTime.of(2026, 1, 1, 0, 0))));
 		autoRefresh = new GrassAutoRefreshService(members, cache,
 				new GrassHistoryCacheService(redis, mock(GrassHistoryClient.class), clock, objectMapper), failures,
-				new GrassMondayFreeze(clock, "0 0 7 * * MON"), clock, 3000, inline());
+				new GrassMondayFreeze(clock, "0 0 7 * * MON"), new GitHubCallCounter(clock), clock, 3000, inline());
 		service = new GrassRequestRefreshService(cache, autoRefresh, clock, inline());
 	}
 
