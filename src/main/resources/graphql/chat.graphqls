@@ -117,6 +117,8 @@ type ChatAttachment {
     size: Int!
     "1시간 동안 유효한 주소. 파일이면 열리지 않고 원래 이름으로 내려받는다. 조회·실시간 소식마다 새로 서명한다"
     url: String!
+    "1시간 동안 유효한 내려받기 주소. 사진도 열리지 않고 name으로 내려받는다. 파일은 url과 같다"
+    downloadUrl: String!
 }
 
 type ChatAttachmentUpload {
