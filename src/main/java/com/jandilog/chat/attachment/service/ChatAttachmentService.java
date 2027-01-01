@@ -283,22 +283,26 @@ public class ChatAttachmentService {
 	}
 
 	// 보기 주소에 저장 형식과 열기 방식을 서명해 업로더가 PUT 때 실은 메타데이터를 덮어쓴다 (보안 검토 L-1).
-	// 이미지는 inline·고정 파일 이름, 파일은 내려받기·원래 이름
+	// 이미지의 보기 주소는 inline·고정 파일 이름, 내려받기 주소는 원래 이름. 파일은 둘이 같다
 	private ChatAttachmentView view(ChatAttachment attachment) {
 		ChatImageType image = ChatImageType.of(attachment.getContentType()).orElse(null);
 		if (image == null && !FILE_CONTENT_TYPE.equals(attachment.getContentType())) {
 			return null;
 		}
 		String name = nameOf(attachment, image);
-		String disposition = image != null ? image.inlineDisposition() : ChatFileName.attachmentDisposition(name);
 		try {
+			String downloadUrl = presign(attachment, ChatFileName.attachmentDisposition(name));
+			String url = image != null ? presign(attachment, image.inlineDisposition()) : downloadUrl;
 			return new ChatAttachmentView(attachment.getId().toHexString(), kindOf(image), name,
-					attachment.getContentType(), attachment.getSize(), storage.presignDownload(attachment.getKey(),
-							attachment.getContentType(), disposition, VIEW_TTL));
+					attachment.getContentType(), attachment.getSize(), url, downloadUrl);
 		} catch (RuntimeException e) {
 			log.warn("채팅 첨부 보기 주소를 만들지 못했어요. (attachmentId={})", attachment.getId(), e);
 			return null;
 		}
+	}
+
+	private String presign(ChatAttachment attachment, String disposition) {
+		return storage.presignDownload(attachment.getKey(), attachment.getContentType(), disposition, VIEW_TTL);
 	}
 
 	private static ChatAttachmentKind kindOf(ChatImageType image) {

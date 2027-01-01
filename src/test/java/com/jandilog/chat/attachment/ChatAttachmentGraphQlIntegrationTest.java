@@ -27,7 +27,7 @@ class ChatAttachmentGraphQlIntegrationTest extends ChatAttachmentIntegrationTest
 	private static final String SEND = """
 			mutation($channelId: ID!, $content: String!, $parentId: ID, $attachmentIds: [ID!]) {
 			  sendChatMessage(channelId: $channelId, content: $content, parentId: $parentId, attachmentIds: $attachmentIds) {
-			    id content attachments { id contentType size url }
+			    id content attachments { id contentType size url downloadUrl }
 			  }
 			}""";
 
@@ -155,6 +155,8 @@ class ChatAttachmentGraphQlIntegrationTest extends ChatAttachmentIntegrationTest
 		assertThat(attachment.path("size").asInt()).isEqualTo(777);
 		assertThat(attachment.path("url").asString()).contains("type=image/webp")
 				.contains("disposition=inline%3B+filename%3D%22image.webp%22").endsWith("&expires=3600");
+		assertThat(attachment.path("downloadUrl").asString()).contains("type=image/webp")
+				.contains("disposition=attachment%3B+filename%3D%22image.webp%22").endsWith("&expires=3600");
 
 		JsonNode items = gql(teammate, MESSAGES, Map.of("channelId", Long.toString(general))).data()
 				.path("chatMessages").path("items");
