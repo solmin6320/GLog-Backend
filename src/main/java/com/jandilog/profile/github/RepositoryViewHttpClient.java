@@ -20,6 +20,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import com.jandilog.common.config.GrassProperties;
+import com.jandilog.common.github.GitHubCallCounter;
 import com.jandilog.profile.github.RepositoryFetchException.Kind;
 
 // 레포 하나에 REST 네 번: 레포 정보 → 기본 브랜치 커밋 → 그 커밋의 맨 위 트리 → 같은 커밋의 README.
@@ -42,13 +43,14 @@ public class RepositoryViewHttpClient implements RepositoryViewClient {
 
 	private final RestClient rest;
 
-	public RepositoryViewHttpClient(GrassProperties properties) {
+	public RepositoryViewHttpClient(GrassProperties properties, GitHubCallCounter callCounter) {
 		JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(
 				HttpClient.newBuilder().connectTimeout(properties.timeout()).build());
 		requestFactory.setReadTimeout(properties.timeout());
 		this.rest = RestClient.builder()
 				.baseUrl(GitHubProfileHttpClient.restBaseUrl(properties.githubGraphqlUrl()))
 				.requestFactory(requestFactory)
+				.requestInitializer(callCounter)
 				.defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + properties.githubApiToken())
 				.defaultHeader(HttpHeaders.USER_AGENT, "jandilog")
 				.defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")

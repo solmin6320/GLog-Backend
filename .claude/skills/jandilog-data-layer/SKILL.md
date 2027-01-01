@@ -32,10 +32,11 @@ description: 잔디로그 DB 3종(PostgreSQL·MongoDB·Redis) 경계, Flyway, �
 - 프로필 글·댓글 수는 Mongo `countDocuments`(`post_index`로 세지 않는다, 4-5).
 
 ## Redis 키
-정본은 DB명세서 2장(12종). 새 키를 만들면 그 표에 더하도록 총괄에게 알린다.
-- 캐시: `grass:{memberId}:{yyyy-MM-dd}` 26h · `grasshistory:{memberId}` 26h · `githubprofile:{memberId}` 26h · `repoview:{memberId}` 26h
+정본은 DB명세서 2장(13종). 새 키를 만들면 그 표에 더하도록 총괄에게 알린다.
+- 캐시: `grass:{memberId}:{yyyy-MM-dd}` 26h · `grasshistory:{memberId}` 26h · `githubprofile:{memberId}` 26h · `repoview:{memberId}` 26h · `repoinfo:{memberId}` 26h
 - 차단·코드: `ban:{teamId}:{memberId}` 1년 · `authcode:{code}` 60s · `grassrefresh:{memberId}` 10분 · `ghdelivery:{deliveryId}` 24h
 - 상한: `ratelimit:write:{종류}:{memberId}` 60s · `ratelimit:write:day:…` 2일 · `ratelimit:webhook:{연결 id}` 60s · `chatupload:{memberId}:{yyyyMMdd}` 2일
+- 기록: `githubcalls:{yyyyMMdd}` 9일(시간별 GitHub 호출 수)
 - 재계산 락은 Redis 키 없이 PostgreSQL 회원 행 비관적 락(Q-08).
 - 일회용 코드는 사용 즉시 삭제. 추방 차단은 초대코드 참가와 일반 팀원의 아이디 초대를 막고, 팀장·시스템 관리자의 아이디 재초대는 허용한다.
 - Actuator 헬스체크에서 Redis 제외.

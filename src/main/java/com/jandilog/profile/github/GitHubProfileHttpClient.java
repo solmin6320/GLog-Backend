@@ -24,6 +24,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import com.jandilog.common.config.GrassProperties;
+import com.jandilog.common.github.GitHubCallCounter;
 import com.jandilog.common.time.KstFormats;
 import com.jandilog.judgment.domain.HoldReason;
 import com.jandilog.judgment.service.GrassFetchException;
@@ -70,7 +71,7 @@ public class GitHubProfileHttpClient implements GitHubProfileClient {
 	private final RestClient graphql;
 	private final RestClient rest;
 
-	public GitHubProfileHttpClient(GrassProperties properties) {
+	public GitHubProfileHttpClient(GrassProperties properties, GitHubCallCounter callCounter) {
 		JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(
 				HttpClient.newBuilder().connectTimeout(properties.timeout()).build());
 		requestFactory.setReadTimeout(properties.timeout());
@@ -78,6 +79,7 @@ public class GitHubProfileHttpClient implements GitHubProfileClient {
 		this.graphql = RestClient.builder()
 				.baseUrl(properties.githubGraphqlUrl())
 				.requestFactory(requestFactory)
+				.requestInitializer(callCounter)
 				.defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + properties.githubApiToken())
 				.defaultHeader(HttpHeaders.USER_AGENT, "jandilog")
 				.defaultHeader(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE)
@@ -85,6 +87,7 @@ public class GitHubProfileHttpClient implements GitHubProfileClient {
 		this.rest = RestClient.builder()
 				.baseUrl(restBaseUrl(properties.githubGraphqlUrl()))
 				.requestFactory(requestFactory)
+				.requestInitializer(callCounter)
 				.defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + properties.githubApiToken())
 				.defaultHeader(HttpHeaders.USER_AGENT, "jandilog")
 				.defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")

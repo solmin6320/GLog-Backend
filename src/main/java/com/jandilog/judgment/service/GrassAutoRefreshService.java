@@ -25,6 +25,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import com.jandilog.common.github.GitHubCallCounter;
+import com.jandilog.common.github.GitHubCallCounter.Kind;
 import com.jandilog.judgment.domain.HoldReason;
 import com.jandilog.judgment.dto.GrassSnapshot;
 import com.jandilog.member.domain.Member;
@@ -67,6 +69,7 @@ public class GrassAutoRefreshService {
 	private final GrassHistoryCacheService historyCacheService;
 	private final GrassFetchFailures fetchFailures;
 	private final GrassMondayFreeze mondayFreeze;
+	private final GitHubCallCounter callCounter;
 	private final Clock clock;
 	private final int hourlyLimit;
 	private final ExecutorService executor;
@@ -81,15 +84,16 @@ public class GrassAutoRefreshService {
 	@Autowired
 	public GrassAutoRefreshService(MemberRepository memberRepository, GrassCacheService grassCacheService,
 			GrassHistoryCacheService historyCacheService, GrassFetchFailures fetchFailures,
-			GrassMondayFreeze mondayFreeze, Clock clock,
+			GrassMondayFreeze mondayFreeze, GitHubCallCounter callCounter, Clock clock,
 			@Value("${jandilog.grass.auto-refresh-hourly-limit:3000}") int hourlyLimit) {
-		this(memberRepository, grassCacheService, historyCacheService, fetchFailures, mondayFreeze, clock, hourlyLimit,
-				newExecutor());
+		this(memberRepository, grassCacheService, historyCacheService, fetchFailures, mondayFreeze, callCounter, clock,
+				hourlyLimit, newExecutor());
 	}
 
 	GrassAutoRefreshService(MemberRepository memberRepository, GrassCacheService grassCacheService,
 			GrassHistoryCacheService historyCacheService, GrassFetchFailures fetchFailures,
-			GrassMondayFreeze mondayFreeze, Clock clock, int hourlyLimit, ExecutorService executor) {
+			GrassMondayFreeze mondayFreeze, GitHubCallCounter callCounter, Clock clock, int hourlyLimit,
+			ExecutorService executor) {
 		if (hourlyLimit < 0) {
 			throw new IllegalArgumentException("jandilog.grass.auto-refresh-hourly-limit은 0 이상이어야 해요");
 		}
@@ -98,6 +102,7 @@ public class GrassAutoRefreshService {
 		this.historyCacheService = historyCacheService;
 		this.fetchFailures = fetchFailures;
 		this.mondayFreeze = mondayFreeze;
+		this.callCounter = callCounter;
 		this.clock = clock;
 		this.hourlyLimit = hourlyLimit;
 		this.executor = executor;
@@ -237,18 +242,7 @@ public class GrassAutoRefreshService {
 
 	// 정시 단위 창에서 GitHub 호출 한 번을 잡는다. 상한이면 false. [새로고침]도 이 예산을 쓴다
 	boolean reserveCall() {
-		Instant hour = clock.instant().truncatedTo(ChronoUnit.HOURS);
-		synchronized (windowLock) {
-			if (!hour.equals(windowStart)) {
-				windowStart = hour;
-				windowCalls = 0;
-			}
-			if (windowCalls >= hourlyLimit) {
-				return false;
-			}
-			windowCalls++;
-			return true;
-		}
+		return reserveCalls(1);
 	}
 
 	// calls번을 한꺼번에 잡는다. 남은 예산이 모자라면 하나도 잡지 않고 false. 프로필 GitHub 정보 조회가 쓴다
@@ -265,7 +259,7 @@ public class GrassAutoRefreshService {
 			if (windowCalls + calls > hourlyLimit) {
 				return false;
 			}
-			windowCalls += calls;
+			addWindowCalls(calls);
 			return true;
 		}
 	}
@@ -273,8 +267,14 @@ public class GrassAutoRefreshService {
 	// reserveCalls로 잡았지만 부르지 않은 호출을 돌려준다
 	public void releaseCalls(int calls) {
 		synchronized (windowLock) {
-			windowCalls = Math.max(0, windowCalls - Math.max(0, calls));
+			addWindowCalls(-Math.min(windowCalls, Math.max(0, calls)));
 		}
+	}
+
+	// windowLock을 잡고 부른다. 관리자 화면의 호출 기록에도 같은 값을 더한다
+	private void addWindowCalls(int calls) {
+		windowCalls += calls;
+		callCounter.add(windowStart, Kind.BUDGET, calls);
 	}
 
 	// 이미 부른 호출을 상한과 상관없이 더한다. 로그인 전체 이력 채우기가 1을 잡은 뒤 나머지 연도 호출을 센다
@@ -288,16 +288,17 @@ public class GrassAutoRefreshService {
 				windowStart = hour;
 				windowCalls = 0;
 			}
-			windowCalls += calls;
+			addWindowCalls(calls);
 		}
 	}
 
 	void releaseCall() {
-		synchronized (windowLock) {
-			if (windowCalls > 0) {
-				windowCalls--;
-			}
-		}
+		releaseCalls(1);
+	}
+
+	// 한 시간에 쓸 수 있는 호출 수
+	public int hourlyLimit() {
+		return hourlyLimit;
 	}
 
 	// 지금 시간 창이 끝날 때까지 남은 초(올림, 최소 1)

@@ -24,6 +24,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import com.jandilog.common.config.GrassProperties;
+import com.jandilog.common.github.GitHubCallCounter;
 import com.jandilog.judgment.domain.GrassLookupLimit;
 import com.jandilog.judgment.domain.HoldReason;
 import com.jandilog.judgment.dto.GrassDay;
@@ -48,7 +49,7 @@ public class GitHubGrassClient implements GrassClient {
 	private final RestClient restClient;
 	private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
-	public GitHubGrassClient(GrassProperties properties) {
+	public GitHubGrassClient(GrassProperties properties, GitHubCallCounter callCounter) {
 		JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(
 				HttpClient.newBuilder().connectTimeout(properties.timeout()).build());
 		requestFactory.setReadTimeout(properties.timeout());
@@ -56,6 +57,7 @@ public class GitHubGrassClient implements GrassClient {
 		this.restClient = RestClient.builder()
 				.baseUrl(properties.githubGraphqlUrl())
 				.requestFactory(requestFactory)
+				.requestInitializer(callCounter)
 				.defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + properties.githubApiToken())
 				.defaultHeader(HttpHeaders.USER_AGENT, "jandilog")
 				.defaultHeader(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE)
