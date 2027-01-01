@@ -329,12 +329,12 @@ public class GitHubProfileHttpClient implements GitHubProfileClient {
 		return githubId != null && databaseId.isIntegralNumber() && databaseId.asLong() == githubId;
 	}
 
-	private static String color(JsonNode node) {
+	static String color(JsonNode node) {
 		String value = text(node);
 		return value != null && COLOR.matcher(value).matches() ? value : null;
 	}
 
-	private static boolean hasErrorType(JsonNode errors, String type) {
+	static boolean hasErrorType(JsonNode errors, String type) {
 		for (JsonNode error : errors) {
 			if (type.equals(error.path("type").asString(""))) {
 				return true;
@@ -355,11 +355,11 @@ public class GitHubProfileHttpClient implements GitHubProfileClient {
 		}
 	}
 
-	private static String text(JsonNode node) {
+	static String text(JsonNode node) {
 		return node.isString() ? node.asString() : null;
 	}
 
-	private static String githubUrl(JsonNode node) {
+	static String githubUrl(JsonNode node) {
 		return prefixed(node, GITHUB_URL_PREFIX);
 	}
 
@@ -369,12 +369,12 @@ public class GitHubProfileHttpClient implements GitHubProfileClient {
 		return value != null && value.startsWith(prefix) && value.length() > prefix.length() ? value : null;
 	}
 
-	private static int count(JsonNode node) {
+	static int count(JsonNode node) {
 		return node.isIntegralNumber() && node.asLong() >= 0 && node.asLong() <= Integer.MAX_VALUE ? node.asInt() : 0;
 	}
 
 	// GitHub 시각(UTC ISO-8601)을 KST ISO-8601로. 없거나 읽지 못하면 null
-	private static String time(JsonNode node) {
+	static String time(JsonNode node) {
 		String value = text(node);
 		if (value == null) {
 			return null;

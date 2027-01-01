@@ -151,4 +151,35 @@ class MemberSearchIntegrationTest extends TeamIntegrationTest {
 		assertGraphQlError(graphQl.post(null, SEARCH, Map.of("q", "ab")), ErrorCode.UNAUTHENTICATED);
 	}
 
+	private static final String BY_GITHUB_IDS = "query($ids: [ID!]!) { membersByGithubIds(githubIds: $ids) { githubId memberId } }";
+
+	private long githubId(long memberId) {
+		return jdbc.queryForObject("SELECT github_id FROM member WHERE id = ?", Long.class, memberId);
+	}
+
+	@Test
+	void GitHub_숫자_id로_활성_회원만_찾는다() {
+		long found = active("g" + t, "g" + t);
+		long suspended = members.insert(MemberStatus.SUSPENDED, MemberRole.MEMBER, "s" + t, "s" + t);
+		String id = Long.toString(githubId(found));
+
+		GraphQlResponse response = gql(viewer, BY_GITHUB_IDS,
+				Map.of("ids", List.of(id, id, Long.toString(githubId(suspended)), "9223372036854775807")));
+
+		assertGraphQlOk(response);
+		JsonNode rows = response.data().path("membersByGithubIds");
+		assertThat(rows).hasSize(1);
+		assertThat(rows.get(0).path("githubId").asString()).isEqualTo(id);
+		assertThat(rows.get(0).path("memberId").asLong()).isEqualTo(found);
+	}
+
+	@Test
+	void GitHub_id는_1개부터_6개까지의_양의_정수만_받는다() {
+		assertGraphQlOk(gql(viewer, BY_GITHUB_IDS, Map.of("ids", List.of("1", "2", "3", "4", "5", "6"))));
+		for (List<String> ids : List.of(List.<String>of(), List.of("1", "2", "3", "4", "5", "6", "7"), List.of("0"),
+				List.of("-1"), List.of("octocat"))) {
+			assertGraphQlError(gql(viewer, BY_GITHUB_IDS, Map.of("ids", ids)), ErrorCode.INVALID_INPUT);
+		}
+	}
+
 }

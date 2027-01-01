@@ -22,6 +22,8 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
 
 	Optional<Member> findByGithubId(long githubId);
 
+	List<Member> findByStatusAndGithubIdIn(MemberStatus status, Collection<Long> githubIds);
+
 	// 권한 확인용 존재 검사. 회원을 엔티티로 읽지 않아 영속성 컨텍스트에 남지 않는다
 	boolean existsByIdAndStatusAndRole(long id, MemberStatus status, MemberRole role);
 

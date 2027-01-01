@@ -19,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.profile.github.GitHubProfileCacheService;
 import com.jandilog.profile.github.GitHubProfileData;
@@ -28,6 +29,9 @@ import com.jandilog.profile.github.GitHubSectionStatus;
 import com.jandilog.profile.github.RepositoryEntry;
 import com.jandilog.profile.github.RepositoryEntryType;
 import com.jandilog.profile.github.RepositoryFirstView;
+import com.jandilog.profile.github.RepositoryDeploymentState;
+import com.jandilog.profile.github.RepositoryInfo;
+import com.jandilog.profile.github.RepositoryInfoCacheService;
 import com.jandilog.profile.github.RepositoryReadme;
 import com.jandilog.profile.github.RepositoryViewCacheService;
 import com.jandilog.profile.github.RepositoryViewSnapshot;
@@ -39,9 +43,19 @@ class RepositoryViewIntegrationTest extends AdminIntegrationTest {
 	private static final String VIEW = """
 			query($id: ID!, $name: String!) {
 			  repositoryView(memberId: $id, name: $name) {
-			    status name nameWithOwner url fetchedAt defaultBranch commitSha entriesTruncated licenseFileName
+			    status name nameWithOwner url fetchedAt defaultBranch commitSha entriesTruncated licenseFileName refreshing
 			    entries { name type size }
 			    readme { path text truncated }
+			  }
+			}
+			""";
+	private static final String INFO = """
+			query($id: ID!, $name: String!) {
+			  repositoryInfo(memberId: $id, name: $name) {
+			    fetchedAt homepageUrl topics stargazerCount forkCount pushedAt
+			    languages { totalBytes items { name color bytes } }
+			    releases { totalCount latest { tagName url publishedAt } }
+			    deployments { latest { environment state updatedAt } }
 			  }
 			}
 			""";
@@ -51,13 +65,18 @@ class RepositoryViewIntegrationTest extends AdminIntegrationTest {
 	private ObjectMapper objectMapper;
 	@Autowired
 	private RepositoryViewCacheService viewCache;
+	@Autowired
+	private RepositoryInfoCacheService infoCache;
+	@Autowired
+	private GitHubProfileCacheService profileCache;
 
 	private final List<Long> touched = new ArrayList<>();
 
 	@AfterEach
 	void removeKeys() {
 		touched.forEach(id -> redis.delete(
-				List.of(GitHubProfileCacheService.key(id), RepositoryViewCacheService.key(id))));
+				List.of(GitHubProfileCacheService.key(id), RepositoryViewCacheService.key(id),
+						RepositoryInfoCacheService.key(id))));
 	}
 
 	private long member() {
@@ -108,7 +127,10 @@ class RepositoryViewIntegrationTest extends AdminIntegrationTest {
 
 		JsonNode mine = view(owner, owner, "open");
 
-		assertThat(view(member(), owner, "open")).isEqualTo(mine);
+		JsonNode others = view(member(), owner, "open");
+		((ObjectNode) mine).remove("refreshing");
+		((ObjectNode) others).remove("refreshing");
+		assertThat(others).isEqualTo(mine);
 		assertThat(mine.path("status").asString()).isEqualTo("OK");
 		assertThat(mine.path("nameWithOwner").asString()).isEqualTo("octocat/open");
 		assertThat(mine.path("url").asString()).isEqualTo("https://github.com/octocat/open");
@@ -254,17 +276,17 @@ class RepositoryViewIntegrationTest extends AdminIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("모든 필드를 한 번 부르는 보통 조회는 복잡도 27로 한도 50 안이다")
+	@DisplayName("모든 필드를 한 번 부르는 보통 조회는 복잡도 28로 한도 50 안이다")
 	void complexity() throws Exception {
 		long owner = member();
 		saveProfile(owner, "open");
 		saveView(owner, "open");
 
-		// 27 + 별칭 name 23 = 50
+		// 28 + 별칭 name 22 = 50
 		assertThat(view(owner, owner, "open").path("status").asString()).isEqualTo("OK");
-		assertThat(asMember(owner, withExtraNames(23), variables(owner)).toString())
+		assertThat(asMember(owner, withExtraNames(22), variables(owner)).toString())
 				.doesNotContain(ErrorCode.QUERY_TOO_COMPLEX.name());
-		assertThat(asMember(owner, withExtraNames(24), variables(owner)).toString())
+		assertThat(asMember(owner, withExtraNames(23), variables(owner)).toString())
 				.contains(ErrorCode.QUERY_TOO_COMPLEX.name());
 	}
 
@@ -297,14 +319,118 @@ class RepositoryViewIntegrationTest extends AdminIntegrationTest {
 				.collect(Collectors.joining("", "query($id: ID!, $name: String!) { ", "}"));
 	}
 
+	private static RepositoryInfo info(RepositoryInfo.Releases releases) {
+		return new RepositoryInfo("2027-01-02T06:00:00", "https://example.com", List.of("java"), 12, 3,
+				"2026-12-31T10:00:00",
+				new RepositoryInfo.Languages(3_000_000_000L,
+						List.of(new RepositoryInfo.Language("Java", "#b07219", 2_900_000_000L))),
+				releases, new RepositoryInfo.Deployments(new RepositoryInfo.Deployment("production",
+						RepositoryDeploymentState.SUCCESS, "2026-12-31T10:05:00")));
+	}
+
+	private JsonNode info(long viewer, long owner, String name) {
+		return dataOf(asMember(viewer, INFO, Map.of("id", Long.toString(owner), "name", name))).path("repositoryInfo");
+	}
+
+	@Test
+	@DisplayName("레포 정보는 첫 화면 캐시가 없어도 오고, Int를 넘는 바이트와 못 받은 구역(null)을 그대로 준다")
+	void repositoryInfo() throws Exception {
+		long owner = member();
+		saveProfile(owner, "open", "fresh");
+		infoCache.replaceAll(owner, Map.of("octocat/open", info(null)));
+
+		JsonNode info = info(member(), owner, "open");
+
+		assertThat(info.path("fetchedAt").asString()).isEqualTo("2027-01-02T06:00:00");
+		assertThat(info.path("topics").get(0).asString()).isEqualTo("java");
+		assertThat(info.path("languages").path("totalBytes").asLong()).isEqualTo(3_000_000_000L);
+		assertThat(info.path("languages").path("items").get(0).path("bytes").asLong()).isEqualTo(2_900_000_000L);
+		assertThat(info.path("releases").isNull()).isTrue();
+		assertThat(info.path("deployments").path("latest").path("state").asString()).isEqualTo("SUCCESS");
+		assertThat(info(owner, owner, "fresh").isNull()).isTrue();
+	}
+
+	@Test
+	@DisplayName("레포 정보도 프로필의 공개 레포가 아니면 NOT_FOUND, 프로필 캐시가 없으면 null이다")
+	void repositoryInfoNotFound() throws Exception {
+		long owner = member();
+		infoCache.replaceAll(owner, Map.of("octocat/nowprivate", info(new RepositoryInfo.Releases(0, null))));
+		assertThat(info(owner, owner, "nowprivate").isNull()).isTrue();
+
+		saveProfile(owner, "open");
+
+		assertThat(asMember(owner, INFO, Map.of("id", Long.toString(owner), "name", "nowprivate")).toString())
+				.contains(ErrorCode.NOT_FOUND.name());
+	}
+
+	@Test
+	@DisplayName("레포 정보는 회원 것을 통째로 바꿔 빠진 레포가 남지 않고 TTL은 26시간이다")
+	void replaceAllInfo() {
+		long owner = member();
+		RepositoryInfo info = info(new RepositoryInfo.Releases(1, new RepositoryInfo.Release("v1",
+				"https://github.com/octocat/open/releases/tag/v1", "2026-12-20T09:00:00")));
+		infoCache.replaceAll(owner, Map.of("octocat/open", info, "octocat/gone", info));
+		assertThat(infoCache.find(owner, "octocat/open")).contains(info);
+
+		infoCache.replaceAll(owner, Map.of("octocat/open", info));
+
+		assertThat(infoCache.find(owner, "octocat/gone")).isEmpty();
+		assertThat(redis.getExpire(RepositoryInfoCacheService.key(owner)))
+				.isBetween(Duration.ofHours(25).toSeconds(), Duration.ofHours(26).toSeconds());
+
+		infoCache.replaceAll(owner, Map.of());
+		assertThat(redis.hasKey(RepositoryInfoCacheService.key(owner))).isFalse();
+	}
+
+	@Test
+	@DisplayName("하나만 저장하면 회원의 TTL은 그대로이고, 키가 없을 때만 26시간을 건다")
+	void saveOneKeepsTtl() {
+		long owner = member();
+		RepositoryInfo info = info(null);
+		RepositoryViewSnapshot view = new RepositoryViewSnapshot("octocat/open", null, "2026-12-15T06:05:00",
+				new RepositoryFirstView("main", null, List.of(), false, null, null));
+		for (String key : List.of(RepositoryInfoCacheService.key(owner), RepositoryViewCacheService.key(owner))) {
+			infoCache.saveOne(owner, "octocat/open", info);
+			viewCache.saveOne(owner, "open", view);
+			assertThat(redis.getExpire(key)).isGreaterThan(Duration.ofHours(25).toSeconds());
+			redis.expire(key, Duration.ofHours(1));
+			infoCache.saveOne(owner, "octocat/other", info);
+			viewCache.saveOne(owner, "other", view);
+			assertThat(redis.getExpire(key)).isLessThanOrEqualTo(Duration.ofHours(1).toSeconds());
+		}
+
+		infoCache.deleteOne(owner, "octocat/open");
+		assertThat(infoCache.find(owner, "octocat/open")).isEmpty();
+		assertThat(infoCache.find(owner, "octocat/other")).isPresent();
+	}
+
+	@Test
+	@DisplayName("프로필 목록에서 뺀 레포는 바로 NOT_FOUND이고 목록의 TTL과 다른 레포는 그대로다")
+	void removeRepository() throws Exception {
+		long owner = member();
+		saveProfile(owner, "open", "gone");
+		redis.expire(GitHubProfileCacheService.key(owner), Duration.ofHours(1));
+
+		profileCache.removeRepository(owner, "octocat/gone");
+
+		assertNotFound(owner, Long.toString(owner), "gone");
+		assertThat(view(owner, owner, "open").path("nameWithOwner").asString()).isEqualTo("octocat/open");
+		assertThat(profileCache.lookup(owner).snapshot().data().repositoryCount()).isEqualTo(1);
+		assertThat(redis.getExpire(GitHubProfileCacheService.key(owner)))
+				.isBetween(1L, Duration.ofHours(1).toSeconds());
+		profileCache.removeRepository(999_999_999L, "octocat/gone");
+	}
+
 	@Test
 	@DisplayName("깨진 캐시는 없는 것으로 본다")
 	void broken() throws Exception {
 		long owner = member();
 		saveProfile(owner, "open");
 		redis.opsForHash().put(RepositoryViewCacheService.key(owner), "open", "{\"view\":null}");
+		redis.opsForHash().put(RepositoryInfoCacheService.key(owner), "octocat/open", "{\"topics\":null}");
 
 		assertThat(view(owner, owner, "open").path("status").asString()).isEqualTo("NOT_LOADED");
+		assertThat(info(owner, owner, "open").isNull()).isTrue();
 	}
 
 }

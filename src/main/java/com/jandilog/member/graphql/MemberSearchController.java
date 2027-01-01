@@ -7,6 +7,7 @@ import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
 
+import com.jandilog.member.dto.GithubMemberResponse;
 import com.jandilog.member.service.MemberSearchService;
 import com.jandilog.team.dto.TeamPersonResponse;
 
@@ -24,6 +25,12 @@ public class MemberSearchController {
 	@PreAuthorize("hasRole('MEMBER')")
 	public List<TeamPersonResponse> searchMembers(@Argument String query, @Argument Integer first) {
 		return searchService.search(query, first);
+	}
+
+	@QueryMapping
+	@PreAuthorize("hasRole('MEMBER')")
+	public List<GithubMemberResponse> membersByGithubIds(@Argument List<String> githubIds) {
+		return searchService.findByGithubIds(githubIds);
 	}
 
 }

@@ -33,6 +33,15 @@ public class RepositoryViewCacheService {
 			return redis.call('EXPIRE', KEYS[1], ARGV[3])
 			""", Long.class);
 
+	// 하나만 바꾼다. 다른 레포가 정한 시간보다 오래 남지 않게 TTL은 키가 없을 때만 건다
+	private static final RedisScript<Long> SAVE_ONE = new DefaultRedisScript<>("""
+			redis.call('HSET', KEYS[1], ARGV[1], ARGV[2])
+			if redis.call('TTL', KEYS[1]) < 0 then
+			  redis.call('EXPIRE', KEYS[1], ARGV[3])
+			end
+			return 1
+			""", Long.class);
+
 	private final StringRedisTemplate redis;
 	private final ObjectMapper objectMapper;
 
@@ -62,6 +71,15 @@ public class RepositoryViewCacheService {
 
 	// 상한을 넘으면 README 글을 비우고, 그래도 넘으면 이전 값까지 지우고 false
 	public boolean save(long memberId, String name, RepositoryViewSnapshot snapshot) {
+		return save(SAVE, memberId, name, snapshot);
+	}
+
+	// 회원의 다른 레포 TTL은 늘리지 않는다
+	public boolean saveOne(long memberId, String name, RepositoryViewSnapshot snapshot) {
+		return save(SAVE_ONE, memberId, name, snapshot);
+	}
+
+	private boolean save(RedisScript<Long> script, long memberId, String name, RepositoryViewSnapshot snapshot) {
 		String json = write(snapshot);
 		if (exceeds(json)) {
 			json = write(snapshot.withoutReadmeText());
@@ -70,7 +88,7 @@ public class RepositoryViewCacheService {
 			delete(memberId, name);
 			return false;
 		}
-		redis.execute(SAVE, List.of(key(memberId)), name, json, Long.toString(TTL.toSeconds()));
+		redis.execute(script, List.of(key(memberId)), name, json, Long.toString(TTL.toSeconds()));
 		return true;
 	}
 

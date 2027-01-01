@@ -48,11 +48,12 @@ class RepositoryViewRefreshServiceTest {
 	private final GitHubProfileCacheService profiles = mock(GitHubProfileCacheService.class);
 	private final RepositoryViewCacheService views = mock(RepositoryViewCacheService.class);
 	private final RepositoryViewClient client = mock(RepositoryViewClient.class);
+	private final RepositoryInfoRefreshService infos = mock(RepositoryInfoRefreshService.class);
 	private final GrassMondayFreeze freeze = mock(GrassMondayFreeze.class);
 	private final ScheduledExecutorService executor = mock(ScheduledExecutorService.class);
 	private final MutableClock clock = new MutableClock();
 	private final RepositoryViewRefreshService service = new RepositoryViewRefreshService(sources, profiles, views,
-			client, freeze, clock, executor);
+			client, infos, freeze, clock, executor);
 
 	@BeforeEach
 	void setUp() {
