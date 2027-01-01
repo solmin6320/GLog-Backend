@@ -7,6 +7,10 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Duration;
@@ -28,6 +32,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -56,6 +61,7 @@ class GrassAutoRefreshServiceTest {
 	private final FakeGrassClient fakeGrass = new FakeGrassClient();
 	private final ObjectMapper objectMapper = new ObjectMapper();
 	private final List<ExecutorService> executors = new ArrayList<>();
+	private final GrassHistoryClient historyClient = mock(GrassHistoryClient.class);
 	private StringRedisTemplate redis;
 	private MemberRepository memberRepository;
 	private GrassFetchFailures failures;
@@ -75,7 +81,7 @@ class GrassAutoRefreshServiceTest {
 				.set(anyString(), anyString(), any(Duration.class));
 		failures = new GrassFetchFailures(clock);
 		cache = new GrassCacheService(redis, fakeGrass, clock, objectMapper, failures);
-		history = new GrassHistoryCacheService(redis, mock(GrassHistoryClient.class), clock, objectMapper);
+		history = new GrassHistoryCacheService(redis, historyClient, clock, objectMapper);
 		memberRepository = mock(MemberRepository.class);
 		when(memberRepository.findById(anyLong())).thenAnswer(call -> Optional.of(member(call.getArgument(0))));
 		manual = new ManualExecutor();
@@ -178,11 +184,53 @@ class GrassAutoRefreshServiceTest {
 	}
 
 	@Test
-	void 캐시가_없으면_맡기지_않는다() {
+	void 남의_캐시가_없으면_채우기를_맡기고_저장하면_끝난다() {
+		GrassAutoRefreshService service = service();
+
+		assertThat(service.offer(MEMBER_ID, Optional.empty())).isTrue();
+		assertThat(service.offerMissing(MEMBER_ID)).isFalse();
+		manual.runAll();
+
+		assertThat(cache.find(MEMBER_ID, TODAY)).isPresent();
+		assertThat(fakeGrass.callCount()).isEqualTo(1);
+	}
+
+	@Test
+	void 없는_줄_알았던_캐시가_있거나_Redis를_읽지_못하면_부르지_않고_몫을_돌려준다() {
+		GrassAutoRefreshService service = service(1, manual);
+		storeGrass(minutesAgo(1));
+		assertThat(service.offerMissing(MEMBER_ID)).isTrue();
+		manual.runAll();
+
+		when(redis.opsForValue()).thenThrow(new RedisConnectionFailureException("down"));
+		assertThat(service.offerMissing(MEMBER_ID)).isTrue();
+		manual.runAll();
+
+		assertThat(fakeGrass.callCount()).isZero();
+		assertThat(service.reserveCall()).isTrue();
+	}
+
+	@Test
+	void 캐시가_없어도_월요일_동결이거나_남은_몫이_적거나_실패_뒤_쉬는_중이면_맡기지_않는다() {
+		GrassAutoRefreshService service = service(10, manual);
+		fixAt(LocalDateTime.of(2026, 10, 12, 7, 39));
+		assertThat(service.offerMissing(MEMBER_ID)).isFalse();
+
+		fixAt(NOW);
+		fakeGrass.failWith(HoldReason.API_ERROR);
+		assertThat(service.offerMissing(MEMBER_ID)).isTrue();
+		manual.runAll();
+		assertThat(service.offerMissing(MEMBER_ID)).isFalse();
+
+		service.chargeCalls(6);
+		assertThat(service.offerMissing(8L)).isFalse();
+	}
+
+	@Test
+	void 갱신_시각이_없으면_맡기지_않는다() {
 		GrassAutoRefreshService service = service();
 
 		assertThat(service.offer(MEMBER_ID, (LocalDateTime) null)).isFalse();
-		assertThat(service.offer(MEMBER_ID, Optional.empty())).isFalse();
 		assertThat(manual.pending()).isZero();
 	}
 
@@ -367,14 +415,99 @@ class GrassAutoRefreshServiceTest {
 		}
 	}
 
+	// 전체 이력을 from부터 어제까지 9칸으로 넣는다
+	private void storeHistory(LocalDate from) {
+		List<GrassDay> days = FakeGrassClient.uniform(from, TODAY.minusDays(1), 9);
+		store.put(GrassHistoryCacheService.key(MEMBER_ID), new GrassSnapshotJson(objectMapper)
+				.write(new GrassSnapshot(MEMBER_ID, from, TODAY.minusDays(1), minutesAgo(360), days)));
+	}
+
+	private void answerYear() {
+		when(historyClient.fetchYearDailyContributions(any(), anyString(), any(), any()))
+				.thenAnswer(call -> FakeGrassClient.uniform(call.getArgument(2), call.getArgument(3), 4));
+	}
+
+	private void refreshAfter(GrassAutoRefreshService service, long minutes) {
+		advanceMinutes(minutes);
+		assertThat(service.offer(MEMBER_ID, minutesAgo(90))).isTrue();
+		manual.runAll();
+	}
+
 	@Test
-	void 전체_이력이_없으면_손대지_않는다() {
+	void 전체_이력의_최근_1년은_1시간에_한_번만_다시_받고_그보다_옛날은_그대로_둔다() {
+		storeHistory(LocalDate.of(2024, 3, 1));
+		answerYear();
 		GrassAutoRefreshService service = service();
 
-		service.offer(MEMBER_ID, minutesAgo(90));
-		manual.runAll();
+		refreshAfter(service, 0);
+		LocalDate yearFrom = LocalDate.of(2025, 10, 15);
+		verify(historyClient).fetchYearDailyContributions(1007L, "user7", yearFrom, TODAY);
+		GrassSnapshot merged = history.find(MEMBER_ID).orElseThrow();
+		assertThat(merged.from()).isEqualTo(LocalDate.of(2024, 3, 1));
+		assertThat(merged.to()).isEqualTo(TODAY);
+		for (GrassDay day : merged.days()) {
+			assertThat(day.count()).as(day.date().toString()).isEqualTo(day.date().isBefore(yearFrom) ? 9 : 4);
+		}
+		// 판정이 읽는 캐시는 판정용 조회 값 그대로다
+		assertThat(cache.find(MEMBER_ID, TODAY).orElseThrow().days()).allMatch(day -> day.count() == 1);
 
-		assertThat(store).doesNotContainKey(GrassHistoryCacheService.key(MEMBER_ID));
+		refreshAfter(service, 59);
+		verify(historyClient, times(1)).fetchYearDailyContributions(any(), anyString(), any(), any());
+		refreshAfter(service, 60);
+		verify(historyClient, times(2)).fetchYearDailyContributions(any(), anyString(), any(), any());
+		verify(historyClient, never()).fetchAllDailyContributions(any(), anyString(), any());
+	}
+
+	@Test
+	void 가입한_지_1년이_안_됐으면_가입일부터_받는다() {
+		storeHistory(LocalDate.of(2026, 9, 1));
+		answerYear();
+
+		refreshAfter(service(), 0);
+
+		verify(historyClient).fetchYearDailyContributions(1007L, "user7", LocalDate.of(2026, 9, 1), TODAY);
+	}
+
+	@Test
+	void 최근_1년을_받지_못해도_잔디_갱신은_성공이고_10분_뒤에_다시_한다() {
+		storeHistory(LocalDate.of(2024, 3, 1));
+		when(historyClient.fetchYearDailyContributions(any(), anyString(), any(), any()))
+				.thenThrow(new GrassFetchException(HoldReason.API_ERROR, "502"));
+		GrassAutoRefreshService service = service();
+
+		refreshAfter(service, 0);
+		refreshAfter(service, 9);
+		verify(historyClient, times(1)).fetchYearDailyContributions(any(), anyString(), any(), any());
+		refreshAfter(service, 10);
+
+		verify(historyClient, times(2)).fetchYearDailyContributions(any(), anyString(), any(), any());
+		assertThat(failures.lastFailure(MEMBER_ID, "user7")).isEmpty();
+	}
+
+	@Test
+	void 전체_이력이_없으면_가입일부터_채우고_부른_만큼_몫에서_뺀다() {
+		when(historyClient.fetchAllDailyContributions(any(), anyString(), any()))
+				.thenReturn(FakeGrassClient.uniform(LocalDate.of(2025, 3, 1), TODAY, 4));
+		GrassAutoRefreshService service = service(5, manual);
+
+		refreshAfter(service, 0);
+
+		assertThat(history.find(MEMBER_ID).orElseThrow().from()).isEqualTo(LocalDate.of(2025, 3, 1));
+		// 판정용 1 + 가입일 1 + 2025 · 2026년 2
+		assertThat(service.reserveCall()).isTrue();
+		assertThat(service.reserveCall()).isFalse();
+	}
+
+	@Test
+	void 남은_몫이_40퍼센트보다_적으면_전체_이력은_받지_않는다() {
+		storeHistory(LocalDate.of(2024, 3, 1));
+		GrassAutoRefreshService service = service(10, manual);
+		service.chargeCalls(6);
+
+		refreshAfter(service, 0);
+
+		verifyNoInteractions(historyClient);
+		assertThat(fakeGrass.callCount()).isEqualTo(1);
 	}
 
 	// ----- 본인 (2026-12-22·12-23 사용자 결정): 2분 기준, 오늘 없는 캐시, 갱신 중 표시 -----
@@ -439,7 +572,7 @@ class GrassAutoRefreshServiceTest {
 
 	@Test
 	void 읽은_뒤_갱신이_끝났으면_옛_값이라_갱신_중이라_답하고_다시_부르지_않는다() {
-		GrassAutoRefreshService service = service(2, manual);
+		GrassAutoRefreshService service = service(3, manual);
 		storeGrass(minutesAgo(30));
 		Optional<GrassSnapshot> old = cache.findLatest(MEMBER_ID);
 		service.offerOwn(MEMBER_ID, old);
@@ -449,7 +582,7 @@ class GrassAutoRefreshServiceTest {
 
 		assertThat(manual.pending()).isZero();
 		assertThat(service.isPending(MEMBER_ID)).isFalse();
-		// 상한 2 중 한 번만 썼다
+		// 상한 3 중 판정용 1번과 전체 이력 1번만 썼다
 		assertThat(service.reserveCall()).isTrue();
 		assertThat(service.reserveCall()).isFalse();
 	}
