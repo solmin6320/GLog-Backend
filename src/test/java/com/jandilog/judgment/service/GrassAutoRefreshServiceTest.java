@@ -39,6 +39,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
+import com.jandilog.common.github.GitHubCallCounter;
 import com.jandilog.judgment.domain.HoldReason;
 import com.jandilog.judgment.dto.GrassDay;
 import com.jandilog.judgment.dto.GrassSnapshot;
@@ -101,7 +102,8 @@ class GrassAutoRefreshServiceTest {
 	private GrassAutoRefreshService service(int hourlyLimit, ExecutorService executor) {
 		executors.add(executor);
 		return new GrassAutoRefreshService(memberRepository, cache, history, failures,
-				new GrassMondayFreeze(clock, "0 0 7 * * MON"), clock, hourlyLimit, executor);
+				new GrassMondayFreeze(clock, "0 0 7 * * MON"), new GitHubCallCounter(clock), clock, hourlyLimit,
+				executor);
 	}
 
 	private GrassAutoRefreshService service() {

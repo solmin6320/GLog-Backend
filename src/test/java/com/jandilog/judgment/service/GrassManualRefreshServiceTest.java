@@ -35,6 +35,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.ObjectMapper;
 import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
+import com.jandilog.common.github.GitHubCallCounter;
 import com.jandilog.judgment.domain.HoldReason;
 import com.jandilog.judgment.dto.GrassDay;
 import com.jandilog.judgment.dto.GrassRefreshResult;
@@ -100,8 +101,8 @@ class GrassManualRefreshServiceTest {
 		if (budget != null) {
 			budget.stop();
 		}
-		budget = new GrassAutoRefreshService(memberRepository, cache, history, failures, freeze, clock, hourlyLimit,
-				GrassAutoRefreshService.newExecutor());
+		budget = new GrassAutoRefreshService(memberRepository, cache, history, failures, freeze,
+				new GitHubCallCounter(clock), clock, hourlyLimit, GrassAutoRefreshService.newExecutor());
 		service = new GrassManualRefreshService(redis, memberRepository, cache, history, failures, freeze, budget,
 				clock, events::add);
 	}

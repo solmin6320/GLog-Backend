@@ -23,6 +23,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import com.jandilog.common.github.GitHubCallCounter;
 import com.jandilog.judgment.domain.HoldReason;
 import com.jandilog.judgment.dto.GrassDay;
 import com.jandilog.judgment.dto.GrassSnapshot;
@@ -53,8 +54,8 @@ class GrassHistoryLoginFillListenerTest {
 	private void useHourlyLimit(int hourlyLimit) {
 		tearDown();
 		budget = new GrassAutoRefreshService(mock(MemberRepository.class), mock(GrassCacheService.class),
-				historyCacheService, new GrassFetchFailures(clock), new GrassMondayFreeze(clock, "0 0 7 * * MON"), clock,
-				hourlyLimit, GrassAutoRefreshService.newExecutor());
+				historyCacheService, new GrassFetchFailures(clock), new GrassMondayFreeze(clock, "0 0 7 * * MON"),
+				new GitHubCallCounter(clock), clock, hourlyLimit, GrassAutoRefreshService.newExecutor());
 		listener = new GrassHistoryLoginFillListener(historyCacheService, budget, clock);
 	}
 

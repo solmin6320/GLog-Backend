@@ -9,6 +9,7 @@ import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -26,6 +27,8 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import com.jandilog.common.config.GrassProperties;
+import com.jandilog.common.github.GitHubCallCounter;
+import com.jandilog.testsupport.judgment.CallCounts;
 import com.jandilog.judgment.domain.HoldReason;
 import com.jandilog.judgment.dto.GrassDay;
 import com.sun.net.httpserver.HttpServer;
@@ -43,6 +46,7 @@ class GitHubGrassClientHistoryHttpTest {
 	private HttpServer server;
 	private ExecutorService executor;
 	private final List<String> queries = new CopyOnWriteArrayList<>();
+	private final GitHubCallCounter callCounter = new GitHubCallCounter(Clock.systemUTC());
 	private volatile String createdAt = "2024-11-20T08:00:00Z";
 	private volatile long databaseId = 7;
 	private volatile LocalDate skipDay;
@@ -111,7 +115,7 @@ class GitHubGrassClientHistoryHttpTest {
 
 	private GitHubGrassClient client() {
 		return new GitHubGrassClient(new GrassProperties(TOKEN, "http://127.0.0.1:" + server.getAddress().getPort()
-				+ "/graphql", Duration.ofSeconds(5)));
+				+ "/graphql", Duration.ofSeconds(5)), callCounter);
 	}
 
 	private GrassFetchException failure(Runnable call) {
@@ -165,10 +169,11 @@ class GitHubGrassClientHistoryHttpTest {
 		GrassProperties properties = new GrassProperties(TOKEN, "http://127.0.0.1:" + server.getAddress().getPort()
 				+ "/graphql", Duration.ofSeconds(5));
 
-		List<GrassDay> days = new GitHubGrassHistoryClient(properties).fetchAllDailyContributions(7L, "octocat", TODAY);
+		List<GrassDay> days = new GitHubGrassHistoryClient(properties, callCounter).fetchAllDailyContributions(7L, "octocat", TODAY);
 
 		assertThat(days).isEqualTo(client().fetchAllDailyContributions(7L, "octocat", TODAY));
 		assertThat(queries).hasSize(8);
+		assertThat(CallCounts.of(callCounter)).isEqualTo("GRAPHQL 8 REST 0");
 	}
 
 	@Test

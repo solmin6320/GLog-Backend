@@ -381,3 +381,30 @@ type AdminPostPage {
     "다음 페이지 커서. null이면 마지막"
     nextCursor: String
 }
+
+# ---- GitHub 호출 기록 (대시보드, 2027-01-02) ----
+
+extend type Query {
+    """
+    서버가 GitHub를 부른 횟수. 최근 7일을 한 시간 단위로, 최신 순. 서버가 켜져 있었으면 부르지 않은 시간도 0으로 나온다.
+    빠진 시간은 기록이 없는 시간이다(기록을 시작하기 전이거나 서버가 꺼져 있었음)
+    """
+    adminGitHubUsage: AdminGitHubUsage!
+}
+
+type AdminGitHubUsage {
+    "한 시간에 쓸 수 있는 몫. budgetCalls와 견준다"
+    hourlyBudget: Int!
+    hours: [AdminGitHubUsageHour!]!
+}
+
+type AdminGitHubUsageHour {
+    "그 시간이 시작하는 정시 (KST)"
+    hour: String!
+    "몫에서 쓴 수. 잔디 자동 갱신 · [새로고침] · 프로필과 레포를 열 때의 확인. 다 쓰면 그 시간에는 쉰다"
+    budgetCalls: Int!
+    "실제 GraphQL 호출 수. 몫에 들지 않는 아침 일괄 갱신과 월요일 판정까지 모두 센다"
+    graphqlCalls: Int!
+    "실제 REST 호출 수 (레포 첫 화면 · 조직)"
+    restCalls: Int!
+}
