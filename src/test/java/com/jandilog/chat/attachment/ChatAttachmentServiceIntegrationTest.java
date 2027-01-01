@@ -467,6 +467,24 @@ class ChatAttachmentServiceIntegrationTest extends ChatAttachmentIntegrationTest
 	}
 
 	@Test
+	void 이름을_준_사진은_화면에_보이고_내려받으면_원래_이름이다() {
+		long leader = member();
+		CreatedTeam team = chatTeam(leader);
+		long general = defaultChannel(leader, team);
+		byte[] png = ChatImages.png(1024);
+		String id = attachmentService.createUpload(leader, general, "image/png", png.length, "휴가 사진.png")
+				.attachmentId();
+		storage.put(record(id).getKey(), png, "image/png");
+
+		ChatAttachmentView view = sendWith(leader, general, "", List.of(id)).attachments().get(0);
+
+		assertThat(view.name()).isEqualTo("휴가 사진.png");
+		assertThat(view.url()).contains("disposition=inline%3B+filename%3D%22image.png%22");
+		assertThat(view.downloadUrl()).contains("type=image/png")
+				.contains(URLEncoder.encode(ChatFileName.attachmentDisposition("휴가 사진.png"), StandardCharsets.UTF_8));
+	}
+
+	@Test
 	void 사진과_파일을_섞어_4개까지_보내고_파일은_원래_이름으로_내려받기만_한다() {
 		long leader = member();
 		CreatedTeam team = chatTeam(leader);
@@ -481,12 +499,16 @@ class ChatAttachmentServiceIntegrationTest extends ChatAttachmentIntegrationTest
 		assertThat(sent.attachments().get(0).name()).isEqualTo("image.png");
 		assertThat(URLDecoder.decode(sent.attachments().get(0).url(), StandardCharsets.UTF_8))
 				.contains("disposition=inline;");
+		// 사진도 내려받기 주소는 열지 않고 이름으로 내려받는다
+		assertThat(sent.attachments().get(0).downloadUrl()).contains("type=image/png").contains("expires=3600")
+				.contains(URLEncoder.encode(ChatFileName.attachmentDisposition("image.png"), StandardCharsets.UTF_8));
 		ChatAttachmentView view = sent.attachments().get(1);
 		assertThat(view.name()).isEqualTo("회의록 1차.pdf");
 		assertThat(view.contentType()).isEqualTo("application/octet-stream");
 		assertThat(view.size()).isEqualTo(3000);
 		assertThat(view.url()).contains("type=application/octet-stream").contains("expires=3600")
 				.contains(URLEncoder.encode(ChatFileName.attachmentDisposition("회의록 1차.pdf"), StandardCharsets.UTF_8));
+		assertThat(view.downloadUrl()).isEqualTo(view.url());
 
 		List<String> five = new ArrayList<>();
 		for (int i = 0; i < 3; i++) {
