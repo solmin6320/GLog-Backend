@@ -33,6 +33,15 @@ public class RepositoryInfoCacheService {
 			return redis.call('EXPIRE', KEYS[1], ARGV[1])
 			""", Long.class);
 
+	// 하나만 바꾼다. 다른 레포가 정한 시간보다 오래 남지 않게 TTL은 키가 없을 때만 건다
+	private static final RedisScript<Long> SAVE_ONE = new DefaultRedisScript<>("""
+			redis.call('HSET', KEYS[1], ARGV[1], ARGV[2])
+			if redis.call('TTL', KEYS[1]) < 0 then
+			  redis.call('EXPIRE', KEYS[1], ARGV[3])
+			end
+			return 1
+			""", Long.class);
+
 	private final StringRedisTemplate redis;
 	private final ObjectMapper objectMapper;
 
@@ -70,8 +79,16 @@ public class RepositoryInfoCacheService {
 		redis.execute(REPLACE, List.of(key(memberId)), args.toArray());
 	}
 
+	public void saveOne(long memberId, String nameWithOwner, RepositoryInfo info) {
+		redis.execute(SAVE_ONE, List.of(key(memberId)), nameWithOwner, write(info), Long.toString(TTL.toSeconds()));
+	}
+
 	public void delete(long memberId) {
 		redis.delete(key(memberId));
+	}
+
+	public void deleteOne(long memberId, String nameWithOwner) {
+		redis.opsForHash().delete(key(memberId), nameWithOwner);
 	}
 
 	private String write(RepositoryInfo info) {

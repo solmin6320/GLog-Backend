@@ -197,6 +197,11 @@ public class GrassAutoRefreshService {
 				.isPresent();
 	}
 
+	// 레포 보기처럼 급하지 않은 조회가 써도 되는가. 잔디 몫이 40%보다 적게 남았으면 false
+	public boolean hasSpareCalls() {
+		return !isRemainingBelow(OWN_SLOW_REMAINING_PERCENT);
+	}
+
 	// 이번 시간 창에 남은 호출이 상한의 percent%보다 적은가
 	private boolean isRemainingBelow(int percent) {
 		Instant hour = clock.instant().truncatedTo(ChronoUnit.HOURS);

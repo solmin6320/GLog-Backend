@@ -42,10 +42,7 @@ public class RepositoryInfoHttpClient implements RepositoryInfoClient {
 	private static final String DEPLOYMENT = "first: 1, orderBy: {field: CREATED_AT, direction: DESC})"
 			+ " { nodes { environment createdAt latestStatus { state createdAt } } }";
 
-	static final String QUERY = "query($login: String!) { user(login: $login) { databaseId"
-			+ " repositories(first: " + GitHubProfileHttpClient.REPOSITORY_LIMIT
-			+ ", privacy: PUBLIC, ownerAffiliations: [OWNER], orderBy: {field: PUSHED_AT, direction: DESC}) { nodes {"
-			+ " nameWithOwner isPrivate visibility homepageUrl stargazerCount forkCount pushedAt"
+	private static final String FIELDS = " nameWithOwner isPrivate visibility homepageUrl stargazerCount forkCount pushedAt"
 			+ " repositoryTopics(first: " + TOPIC_LIMIT + ") { nodes { topic { name } } }"
 			+ " languages(first: " + LANGUAGE_LIMIT + ", orderBy: {field: SIZE, direction: DESC})"
 			+ " { totalSize edges { size node { name color } } }"
@@ -54,8 +51,15 @@ public class RepositoryInfoHttpClient implements RepositoryInfoClient {
 			+ " { totalCount nodes { tagName url publishedAt isDraft } }"
 			+ " production: deployments(environments: [\"production\", \"Production\", \"PRODUCTION\"], " + DEPLOYMENT
 			+ " pages: deployments(environments: [\"github-pages\"], " + DEPLOYMENT
-			+ " recent: deployments(" + DEPLOYMENT
-			+ " } } } }";
+			+ " recent: deployments(" + DEPLOYMENT;
+
+	static final String QUERY = "query($login: String!) { user(login: $login) { databaseId"
+			+ " repositories(first: " + GitHubProfileHttpClient.REPOSITORY_LIMIT
+			+ ", privacy: PUBLIC, ownerAffiliations: [OWNER], orderBy: {field: PUSHED_AT, direction: DESC}) { nodes {"
+			+ FIELDS + " } } } }";
+
+	static final String ONE_QUERY = "query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {"
+			+ " owner { ... on User { databaseId } }" + FIELDS + " } }";
 
 	private final RestClient graphql;
 	private final Clock clock;
@@ -79,14 +83,25 @@ public class RepositoryInfoHttpClient implements RepositoryInfoClient {
 		if (githubLogin == null || !LOGIN.matcher(githubLogin).matches()) {
 			throw new RepositoryFetchException(Kind.GONE, "GitHub 아이디가 올바르지 않아요");
 		}
-		return parse(post(githubLogin), githubId, KstFormats.of(clock.instant()));
+		return parse(post(QUERY, Map.of("login", githubLogin)), githubId, KstFormats.of(clock.instant()));
 	}
 
-	private String post(String githubLogin) {
+	@Override
+	public RepositoryInfo fetchOne(Long githubId, String nameWithOwner) {
+		String[] parts = nameWithOwner.split("/", -1);
+		if (parts.length != 2 || !LOGIN.matcher(parts[0]).matches()
+				|| !RepositoryViewHttpClient.isRepositoryName(parts[1])) {
+			throw new RepositoryFetchException(Kind.GONE, "레포 이름이 올바르지 않아요");
+		}
+		return parseOne(post(ONE_QUERY, Map.of("owner", parts[0], "name", parts[1])), githubId, nameWithOwner,
+				KstFormats.of(clock.instant()));
+	}
+
+	private String post(String query, Map<String, Object> variables) {
 		try {
 			return graphql.post()
 					.contentType(MediaType.APPLICATION_JSON)
-					.body(Map.of("query", QUERY, "variables", Map.of("login", githubLogin)))
+					.body(Map.of("query", query, "variables", variables))
 					.retrieve()
 					.body(String.class);
 		}
@@ -104,7 +119,7 @@ public class RepositoryInfoHttpClient implements RepositoryInfoClient {
 	static Map<String, RepositoryInfo> parse(String body, Long githubId, String fetchedAt) {
 		JsonNode root = readJson(body);
 		JsonNode user = root.path("data").path("user");
-		checkErrors(root.path("errors"), user);
+		checkErrors(root.path("errors"), user, "GitHub에서 사용자를 찾지 못했어요");
 		if (!GitHubProfileHttpClient.sameAccount(user, githubId)) {
 			throw new RepositoryFetchException(Kind.GONE, "GitHub 아이디의 주인이 회원 계정과 달라요");
 		}
@@ -122,16 +137,29 @@ public class RepositoryInfoHttpClient implements RepositoryInfoClient {
 		return infos;
 	}
 
-	// 사용자까지 왔으면 일부 필드만 실패한 것이라 이어서 읽는다
-	private static void checkErrors(JsonNode errors, JsonNode user) {
+	// GitHub는 이름이 바뀐 레포를 새 이름으로 준다. 이름까지 같아야 그 레포로 본다
+	static RepositoryInfo parseOne(String body, Long githubId, String nameWithOwner, String fetchedAt) {
+		JsonNode root = readJson(body);
+		JsonNode repository = root.path("data").path("repository");
+		checkErrors(root.path("errors"), repository, "레포가 없어요");
+		if (!GitHubProfileHttpClient.isPublic(repository)
+				|| !GitHubProfileHttpClient.sameAccount(repository.path("owner"), githubId)
+				|| !nameWithOwner.equals(GitHubProfileHttpClient.text(repository.path("nameWithOwner")))) {
+			throw new RepositoryFetchException(Kind.GONE, "본인 소유 공개 레포가 아니에요");
+		}
+		return info(repository, fetchedAt);
+	}
+
+	// 사용자나 레포까지 왔으면 일부 필드만 실패한 것이라 이어서 읽는다
+	private static void checkErrors(JsonNode errors, JsonNode target, String notFound) {
 		if (GitHubProfileHttpClient.hasErrorType(errors, "RATE_LIMITED")
 				|| GitHubProfileHttpClient.hasErrorType(errors, "RATE_LIMIT")) {
 			throw new RepositoryFetchException(Kind.STOP, "GitHub 한도예요");
 		}
-		if (!user.isObject()) {
+		if (!target.isObject()) {
 			throw GitHubProfileHttpClient.hasErrorType(errors, "NOT_FOUND")
-					? new RepositoryFetchException(Kind.GONE, "GitHub에서 사용자를 찾지 못했어요")
-					: new RepositoryFetchException(Kind.FAILED, "GitHub 응답에 사용자 정보가 없어요");
+					? new RepositoryFetchException(Kind.GONE, notFound)
+					: new RepositoryFetchException(Kind.FAILED, "GitHub 응답에 찾는 정보가 없어요");
 		}
 		if (!errors.isEmpty()) {
 			log.warn("레포 정보 일부를 받지 못했어요 count={} type={}", errors.size(),

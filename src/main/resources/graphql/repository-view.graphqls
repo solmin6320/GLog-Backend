@@ -1,15 +1,16 @@
 # 사이트 안 레포 보기의 첫 화면 (기능명세서 8장, 2026-12-14 사용자 결정). 하위 폴더 · 파일은 브라우저가 GitHub를 직접 부른다.
-# 새벽 프로필 갱신 뒤 새 푸시가 있는 레포만 받아 Redis(repoview:{memberId})에 두고, 여기서는 캐시만 읽는다
+# 새벽 프로필 갱신 뒤 새 푸시가 있는 레포만 받아 Redis(repoview:{memberId})에 둔다.
+# 열 때 마지막 확인이 10분을 지났으면 뒤에서 그 레포만 다시 받는다 (2027-01-01 사용자 결정)
 
 extend type Query {
     """
-    회원 본인 소유 공개 레포(Profile.github.repositories, 포크 포함)의 첫 화면. 캐시만 읽고 GitHub를 부르지 않는다.
+    회원 본인 소유 공개 레포(Profile.github.repositories, 포크 포함)의 첫 화면. 캐시만 읽고 GitHub를 기다리지 않는다.
     없는 회원 · 활성이 아닌 회원 · 그 목록에 없는 레포는 NOT_FOUND.
     쿼리 복잡도는 하위 필드를 뺀 이 필드 하나를 10으로 센다(한도 50)
     """
     repositoryView(memberId: ID!, name: String!): RepositoryView!
     """
-    위와 같은 레포의 레포 정보(웹 주소 · 토픽 · 별 · 언어 · 릴리스 · 배포). 하루 한 번(새벽) 받은 캐시만 읽는다. NOT_FOUND 조건은 repositoryView와 같다.
+    위와 같은 레포의 레포 정보(웹 주소 · 토픽 · 별 · 언어 · 릴리스 · 배포). 캐시만 읽고 GitHub를 기다리지 않는다. 새벽에 한 번, 그리고 repositoryView를 열 때(refreshing) 다시 받는다. NOT_FOUND 조건은 repositoryView와 같다.
     null = 아직 받지 못했거나 읽지 못했거나 IDENTITY_MISMATCH다.
     모든 필드를 repositoryView와 한 요청에 물으면 복잡도 한도를 넘으므로 요청을 나눈다
     """
@@ -37,6 +38,12 @@ type RepositoryView {
     readme: RepositoryReadme
     "맨 위 폴더의 LICENSE · LICENCE · COPYING · UNLICENSE 파일 이름. 없으면 null"
     licenseFileName: String
+    """
+    뒤에서 이 레포를 다시 받는 중이라 이 응답과 repositoryInfo가 옛 값일 수 있다. 잠시 뒤 둘 다 다시 조회한다(첫 화면이 바뀌었는지는 commitSha로 가린다).
+    마지막으로 확인한 지 10분이 지났거나 아직 받지 못한 레포를 열면 시작한다. 월요일 00:00~07:40, 서버 전체 GitHub 호출 몫이 모자랄 때, 10분 안에 이미 시도한 레포는 false.
+    비공개로 바뀌었거나 지워졌거나 이름이 바뀐 레포로 확인되면 다음 조회는 NOT_FOUND다
+    """
+    refreshing: Boolean!
 }
 
 "여러 조건이 겹치면 IDENTITY_MISMATCH > NOT_LOADED > OK 순으로 하나만 나온다"

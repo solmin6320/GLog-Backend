@@ -30,4 +30,16 @@ public record GitHubProfileData(
 		}
 	}
 
+	// 그 레포를 뺀 값. 전체 수는 목록에서 뺀 만큼 줄인다
+	GitHubProfileData withoutRepository(String nameWithOwner) {
+		List<GitHubRepository> left = without(repositories, nameWithOwner);
+		return new GitHubProfileData(left, Math.max(0, repositoryCount - (repositories.size() - left.size())),
+				without(pinnedRepositories, nameWithOwner), organizationsStatus, organizations, projectsStatus,
+				projects, projectCount);
+	}
+
+	private static List<GitHubRepository> without(List<GitHubRepository> repositories, String nameWithOwner) {
+		return repositories.stream().filter(found -> !found.nameWithOwner().equals(nameWithOwner)).toList();
+	}
+
 }
