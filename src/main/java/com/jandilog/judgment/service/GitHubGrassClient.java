@@ -42,6 +42,7 @@ public class GitHubGrassClient implements GrassClient {
 
 	private static final Logger log = LoggerFactory.getLogger(GitHubGrassClient.class);
 	static final int MAX_DAYS = GrassLookupLimit.MAX_DAYS;
+	static final int MAX_YEAR_DAYS = 366;
 	private static final String NOT_FOUND = "NOT_FOUND";
 
 	private final RestClient restClient;
@@ -85,6 +86,25 @@ public class GitHubGrassClient implements GrassClient {
 			collectHalves(post(buildYearQuery(ranges), githubLogin), githubId, ranges, counts);
 		}
 		return daysBetween(counts, start, today);
+	}
+
+	// 1년 이하 구간을 반으로 나눠 호출 한 번으로 묻는다. 계약은 GrassHistoryClient와 같다
+	public List<GrassDay> fetchYearDailyContributions(Long githubId, String githubLogin, LocalDate from,
+			LocalDate to) {
+		if (githubLogin == null || githubLogin.isBlank()) {
+			throw new GrassFetchException(HoldReason.IDENTITY_MISMATCH, "GitHub 아이디가 비었어요");
+		}
+		long span = ChronoUnit.DAYS.between(from, to) + 1;
+		if (span < 1 || span > MAX_YEAR_DAYS) {
+			throw new IllegalArgumentException("조회 구간은 1~" + MAX_YEAR_DAYS + "일이어야 해요");
+		}
+		LocalDate middle = from.plusDays((span - 1) / 2);
+		List<DayRange> ranges = new ArrayList<>();
+		addClipped(ranges, "a", from, middle, from, to);
+		addClipped(ranges, "b", middle.plusDays(1), to, from, to);
+		Map<LocalDate, Integer> counts = new HashMap<>();
+		collectHalves(post(buildYearQuery(ranges), githubLogin), githubId, ranges, counts);
+		return daysBetween(counts, from, to);
 	}
 
 	private String post(String query, String githubLogin) {

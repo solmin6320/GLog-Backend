@@ -22,6 +22,7 @@ import com.jandilog.judgment.dto.GrassDay;
 import com.jandilog.judgment.service.GrassCacheService;
 import com.jandilog.judgment.service.GrassHistoryCacheService;
 import com.jandilog.testsupport.admin.AdminIntegrationTest;
+import com.jandilog.testsupport.judgment.FakeGrassHistoryClient;
 
 // 프로필 잔디는 GitHub 가입일부터의 전체 이력 캐시를 먼저 쓰고, 없거나 깨졌으면 판정용 2주 캐시를 쓴다 (2026-10-31 사용자 지시)
 class ProfileGrassHistoryIntegrationTest extends AdminIntegrationTest {
@@ -51,7 +52,7 @@ class ProfileGrassHistoryIntegrationTest extends AdminIntegrationTest {
 	@BeforeEach
 	void setUpWriter() {
 		today = LocalDate.now(appClock.withZone(ZoneId.of("Asia/Seoul")));
-		writer = new GrassHistoryCacheService(redis, (githubId, login, day) -> {
+		writer = new GrassHistoryCacheService(redis, (FakeGrassHistoryClient) (githubId, login, day) -> {
 			historyCalls.incrementAndGet();
 			List<GrassDay> days = new ArrayList<>();
 			for (LocalDate d = JOINED; !d.isAfter(day); d = d.plusDays(1)) {

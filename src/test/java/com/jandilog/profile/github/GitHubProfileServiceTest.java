@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.AbstractExecutorService;
@@ -35,6 +36,7 @@ import com.jandilog.judgment.service.GrassMondayFreeze;
 import com.jandilog.member.domain.Member;
 import com.jandilog.member.repository.MemberRepository;
 import com.jandilog.profile.dto.ProfileView;
+import com.jandilog.testsupport.auth.MutableClock;
 
 // 프로필의 GitHub 정보: 캐시만 읽고, 캐시가 없으면 바로 NOT_LOADED로 답한 뒤 뒤에서 한 번 채운다.
 // 동시 2개·실패 쉼·시간당 예산·월요일 동결을 지키고, 잔디 [새로고침] 성공 뒤에는 본인 것을 다시 불러온다
@@ -47,9 +49,10 @@ class GitHubProfileServiceTest {
 	private final MemberRepository members = mock(MemberRepository.class);
 	private final GrassAutoRefreshService budget = mock(GrassAutoRefreshService.class);
 	private final GrassMondayFreeze freeze = mock(GrassMondayFreeze.class);
+	private final MutableClock clock = new MutableClock();
 	private final ExecutorService pool = GitHubProfileService.newExecutor();
 	// 기본은 맡긴 일을 그 자리에서 돌려 결과를 바로 확인한다
-	private final GitHubProfileService service = new GitHubProfileService(cache, members, budget, freeze,
+	private final GitHubProfileService service = new GitHubProfileService(cache, members, budget, freeze, clock,
 			new DirectExecutor());
 
 	private static final GitHubProfileSnapshot SNAPSHOT = new GitHubProfileSnapshot(MEMBER, "2026-12-14T06:00:00",
@@ -109,12 +112,23 @@ class GitHubProfileServiceTest {
 		when(budget.reserveCalls(2)).thenReturn(true);
 	}
 
+	private void at(String kst) {
+		clock.fixAt(LocalDateTime.parse(kst).atZone(ZoneId.of("Asia/Seoul")).toInstant());
+	}
+
+	private void present() {
+		absent();
+		when(cache.lookup(MEMBER)).thenReturn(new GitHubProfileCacheService.Lookup(GrassCacheState.PRESENT, SNAPSHOT));
+		when(budget.hasSpareCalls()).thenReturn(true);
+	}
+
 	private void verifyNoFetch() {
 		verify(cache, never()).refresh(anyLong(), any(), anyString());
 	}
 
 	@Test
 	void 캐시가_있으면_그대로_주고_GitHub를_부르지_않는다() {
+		at("2026-12-14T06:10:00");
 		when(cache.lookup(MEMBER)).thenReturn(new GitHubProfileCacheService.Lookup(GrassCacheState.PRESENT, SNAPSHOT));
 
 		ProfileGitHub github = service.view(profile(false));
@@ -154,6 +168,36 @@ class GitHubProfileServiceTest {
 	}
 
 	@Test
+	void 받은_지_10분이_지나면_본인이든_남이든_지금_값을_주고_뒤에서_다시_받는다() {
+		present();
+		at("2026-12-14T06:10:01");
+
+		for (boolean mine : List.of(true, false)) {
+			ProfileGitHub github = service.view(profile(mine));
+			assertThat(github.status()).isEqualTo(ProfileGitHubStatus.OK);
+			assertThat(github.fetchedAt()).isEqualTo("2026-12-14T06:00:00");
+			assertThat(github.refreshing()).isTrue();
+		}
+		verify(cache, times(2)).refresh(MEMBER, 583231L, LOGIN);
+	}
+
+	@Test
+	void 잔디_몫이_적거나_실패_뒤_쉬는_중이거나_동결이면_옛_값을_주고_갱신_중이_아니다() {
+		present();
+		at("2026-12-15T06:00:00");
+
+		when(budget.hasSpareCalls()).thenReturn(false);
+		assertThat(service.view(profile(false)).refreshing()).isFalse();
+		when(budget.hasSpareCalls()).thenReturn(true);
+		when(cache.inCooldown(MEMBER, LOGIN)).thenReturn(true);
+		assertThat(service.view(profile(false)).refreshing()).isFalse();
+		when(cache.inCooldown(MEMBER, LOGIN)).thenReturn(false);
+		when(freeze.active()).thenReturn(true);
+		assertThat(service.view(profile(false)).refreshing()).isFalse();
+		verifyNoFetch();
+	}
+
+	@Test
 	void 채우기가_오래_걸려도_응답은_기다리지_않고_도는_동안_같은_회원은_다시_맡지_않는다() throws Exception {
 		absent();
 		CountDownLatch release = new CountDownLatch(1);
@@ -163,11 +207,12 @@ class GitHubProfileServiceTest {
 			finished.countDown();
 			return SNAPSHOT;
 		});
-		GitHubProfileService async = new GitHubProfileService(cache, members, budget, freeze, pool);
+		GitHubProfileService async = new GitHubProfileService(cache, members, budget, freeze, clock, pool);
 
 		long started = System.nanoTime();
 		assertThat(async.view(profile(false)).status()).isEqualTo(ProfileGitHubStatus.NOT_LOADED);
 		assertThat(async.view(profile(true)).status()).isEqualTo(ProfileGitHubStatus.NOT_LOADED);
+		assertThat(async.view(profile(false)).refreshing()).isTrue();
 		assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(1));
 
 		release.countDown();
@@ -177,31 +222,34 @@ class GitHubProfileServiceTest {
 	}
 
 	@Test
-	void 서버_전체_동시_채우기는_2개까지이고_넘치면_잡은_예산을_돌려준다() throws Exception {
+	void 동시에_2개만_부르고_대기열까지_차면_잡은_예산을_돌려준다() throws Exception {
 		CountDownLatch release = new CountDownLatch(1);
 		CountDownLatch started = new CountDownLatch(2);
 		when(budget.reserveCalls(2)).thenReturn(true);
-		for (long id : List.of(1L, 2L, 3L)) {
-			Member member = member(id, "user" + id);
-			when(members.findById(id)).thenReturn(Optional.of(member));
-			when(cache.lookup(id)).thenReturn(new GitHubProfileCacheService.Lookup(GrassCacheState.ABSENT, null));
-			when(cache.refresh(id, member.getGithubId(), "user" + id)).thenAnswer(invocation -> {
-				started.countDown();
-				release.await(5, TimeUnit.SECONDS);
-				return SNAPSHOT;
-			});
-		}
-		GitHubProfileService async = new GitHubProfileService(cache, members, budget, freeze, pool);
+		when(cache.lookup(anyLong())).thenReturn(new GitHubProfileCacheService.Lookup(GrassCacheState.ABSENT, null));
+		when(members.findById(anyLong())).thenAnswer(call -> {
+			started.countDown();
+			release.await(5, TimeUnit.SECONDS);
+			return Optional.empty();
+		});
+		GitHubProfileService async = new GitHubProfileService(cache, members, budget, freeze, clock, pool);
 
-		async.view(new ProfileView(1L, "회원1", "user1", null, false));
-		async.view(new ProfileView(2L, "회원2", "user2", null, false));
+		assertThat(view(async, 1).refreshing()).isTrue();
+		assertThat(view(async, 2).refreshing()).isTrue();
 		assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
-		async.view(new ProfileView(3L, "회원3", "user3", null, false));
-		release.countDown();
+		for (int i = 0; i < GitHubProfileService.QUEUE_CAPACITY; i++) {
+			assertThat(view(async, 3 + i).refreshing()).isTrue();
+		}
+		verify(members, times(2)).findById(anyLong());
+		verify(budget, never()).releaseCalls(anyInt());
 
-		verify(budget, times(3)).reserveCalls(2);
+		assertThat(view(async, 1000).refreshing()).isFalse();
 		verify(budget, times(1)).releaseCalls(2);
-		verify(cache, never()).refresh(3L, 583227L, "user3");
+		release.countDown();
+	}
+
+	private static ProfileGitHub view(GitHubProfileService service, long id) {
+		return service.view(new ProfileView(id, "회원" + id, "user" + id, null, false));
 	}
 
 	@Test

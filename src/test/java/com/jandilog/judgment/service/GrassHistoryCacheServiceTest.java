@@ -30,6 +30,7 @@ import tools.jackson.databind.ObjectMapper;
 import com.jandilog.judgment.domain.HoldReason;
 import com.jandilog.judgment.dto.GrassDay;
 import com.jandilog.judgment.dto.GrassSnapshot;
+import com.jandilog.testsupport.judgment.FakeGrassHistoryClient;
 import com.jandilog.testsupport.judgment.JudgmentIntegrationTest;
 
 // 프로필 잔디 전체 이력 캐시(Redis grasshistory:{memberId}, TTL 26시간). GitHub는 가짜, 시계는 2026-10-31(토) 06:00 KST
@@ -54,7 +55,7 @@ class GrassHistoryCacheServiceTest extends JudgmentIntegrationTest {
 		clock.fixAt(LocalDateTime.of(2026, 10, 31, 6, 0).atZone(KST).toInstant());
 		memberId = fixture.redisMemberId();
 		response = daysBetween(JOINED, TODAY);
-		history = new GrassHistoryCacheService(redis, (githubId, login, today) -> {
+		history = new GrassHistoryCacheService(redis, (FakeGrassHistoryClient) (githubId, login, today) -> {
 			calls.incrementAndGet();
 			if (failure != null) {
 				throw failure;
@@ -161,7 +162,7 @@ class GrassHistoryCacheServiceTest extends JudgmentIntegrationTest {
 		when(operations.get(anyString())).thenThrow(new RedisConnectionFailureException("읽기 실패 시험"));
 		doThrow(new RedisConnectionFailureException("저장 실패 시험")).when(operations)
 				.set(anyString(), anyString(), any(Duration.class));
-		GrassHistoryCacheService broken = new GrassHistoryCacheService(failing, (githubId, login, today) -> response,
+		GrassHistoryCacheService broken = new GrassHistoryCacheService(failing, (FakeGrassHistoryClient) (githubId, login, today) -> response,
 				clock, objectMapper);
 
 		assertThat(broken.find(memberId)).isEmpty();

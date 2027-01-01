@@ -1,6 +1,7 @@
 package com.jandilog.judgment.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
 import java.io.IOException;
@@ -117,6 +118,25 @@ class GitHubGrassClientHistoryHttpTest {
 		Throwable thrown = catchThrowable(call::run);
 		assertThat(thrown).isInstanceOf(GrassFetchException.class);
 		return (GrassFetchException) thrown;
+	}
+
+	@Test
+	void 최근_1년은_반으로_나눠_한_번에_묻고_빠짐없이_돌려준다() {
+		for (LocalDate from : List.of(TODAY.minusYears(1).plusDays(1), TODAY.minusDays(1), TODAY)) {
+			queries.clear();
+			List<GrassDay> days = client().fetchYearDailyContributions(7L, "octocat", from, TODAY);
+
+			assertThat(queries).hasSize(1);
+			assertThat(days).hasSize((int) (TODAY.toEpochDay() - from.toEpochDay()) + 1);
+			assertThat(days.get(0).date()).isEqualTo(from);
+			assertThat(days.get(days.size() - 1).date()).isEqualTo(TODAY);
+			assertThat(days).allMatch(day -> day.count() == day.date().getDayOfMonth() % 4);
+		}
+		assertThatThrownBy(() -> client().fetchYearDailyContributions(7L, "octocat", TODAY.minusDays(366), TODAY))
+				.isInstanceOf(IllegalArgumentException.class);
+		databaseId = 8;
+		assertThatThrownBy(() -> client().fetchYearDailyContributions(7L, "octocat", TODAY, TODAY))
+				.isInstanceOf(GrassFetchException.class);
 	}
 
 	@Test

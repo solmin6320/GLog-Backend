@@ -30,7 +30,7 @@ class ProfileGitHubIntegrationTest extends AdminIntegrationTest {
 			query($id: ID!) {
 			  profile(memberId: $id) {
 			    github {
-			      status fetchedAt repositoryCount organizationsStatus projectsStatus projectCount
+			      status fetchedAt refreshing repositoryCount organizationsStatus projectsStatus projectCount
 			      repositories { nameWithOwner name url description primaryLanguage languageColor stargazerCount forkCount isFork pushedAt ownerIsOrganization }
 			      pinnedRepositories { name ownerIsOrganization }
 			      organizations { login url avatarUrl }
@@ -141,6 +141,7 @@ class ProfileGitHubIntegrationTest extends AdminIntegrationTest {
 		JsonNode github = github(owner, owner);
 
 		assertThat(github.path("status").asString()).isEqualTo("NOT_LOADED");
+		assertThat(github.path("refreshing")).isEqualTo(BooleanNode.FALSE);
 		assertThat(github.path("fetchedAt").isNull()).isTrue();
 		assertThat(github.path("repositoryCount").isNull()).isTrue();
 		assertThat(github.path("repositories")).isEmpty();

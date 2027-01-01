@@ -23,4 +23,10 @@ public class GitHubGrassHistoryClient implements GrassHistoryClient {
 		return github.fetchAllDailyContributions(githubId, githubLogin, today);
 	}
 
+	@Override
+	public List<GrassDay> fetchYearDailyContributions(Long githubId, String githubLogin, LocalDate from,
+			LocalDate to) {
+		return github.fetchYearDailyContributions(githubId, githubLogin, from, to);
+	}
+
 }
