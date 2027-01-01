@@ -54,26 +54,29 @@ public class NotificationController {
 	@PreAuthorize("hasRole('MEMBER')")
 	public long markNotificationsRead(@AuthenticationPrincipal AuthenticatedMember member,
 			@Argument List<String> ids) {
-		return notificationService.markRead(member.id(), ids);
+		return pushUnread(member.id(), notificationService.markRead(member.id(), ids));
 	}
 
-	// 바뀐 알림이 있으면 남은 안 읽은 수를 그 회원의 다른 화면에도 보낸다
 	@MutationMapping
 	@PreAuthorize("hasRole('MEMBER')")
 	public long markChatThreadRead(@AuthenticationPrincipal AuthenticatedMember member, @Argument String messageId,
 			@Argument String replyId) {
-		long changed = notificationService.markThreadRead(member.id(), messageId, replyId);
-		long unread = notificationService.unreadCount(member.id());
-		if (changed > 0) {
-			publisher.toUser(member.id(), new NotificationPush(null, unread));
-		}
-		return unread;
+		return pushUnread(member.id(), notificationService.markThreadRead(member.id(), messageId, replyId));
 	}
 
 	@MutationMapping
 	@PreAuthorize("hasRole('MEMBER')")
 	public long markAllNotificationsRead(@AuthenticationPrincipal AuthenticatedMember member) {
-		return notificationService.markAllRead(member.id());
+		return pushUnread(member.id(), notificationService.markAllRead(member.id()));
+	}
+
+	// 남은 안 읽은 수를 돌려주고, 바뀐 알림이 있으면 그 회원의 다른 화면에도 보낸다
+	private long pushUnread(long memberId, long changed) {
+		long unread = notificationService.unreadCount(memberId);
+		if (changed > 0) {
+			publisher.toUser(memberId, new NotificationPush(null, unread));
+		}
+		return unread;
 	}
 
 	@BatchMapping(typeName = "Notification")

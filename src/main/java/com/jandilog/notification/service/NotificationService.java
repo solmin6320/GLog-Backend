@@ -224,7 +224,7 @@ public class NotificationService {
 		mongo.updateMulti(new Query(criteria), new Update().set("preview", preview), Notification.class);
 	}
 
-	// 내 알림 중 고른 것을 읽음으로. 남의 알림 id는 건너뛴다. 남은 안 읽은 수를 돌려준다
+	// 내 알림 중 고른 것을 읽음으로. 남의 알림 id는 건너뛴다. 바꾼 수를 돌려준다
 	public long markRead(long memberId, List<String> ids) {
 		if (ids == null || ids.size() > MARK_READ_MAX_IDS) {
 			throw new ApiException(ErrorCode.INVALID_INPUT);
@@ -233,10 +233,10 @@ public class NotificationService {
 		for (String id : ids) {
 			objectIds.add(objectId(id));
 		}
-		if (!objectIds.isEmpty()) {
-			markRead(where("memberId").is(memberId).and("_id").in(objectIds).and("readAt").is(null));
+		if (objectIds.isEmpty()) {
+			return 0;
 		}
-		return unreadCount(memberId);
+		return markRead(where("memberId").is(memberId).and("_id").in(objectIds).and("readAt").is(null));
 	}
 
 	// 팀을 나간(탈퇴·추방·팀 삭제) 회원의 그 팀 알림을 읽음으로. 볼 수 없는 알림이 안 읽은 수에 남지 않게 한다 (S2-C08)
@@ -259,9 +259,9 @@ public class NotificationService {
 				.lte(objectId(replyId)));
 	}
 
+	// 내 알림을 모두 읽음으로. 바꾼 수를 돌려준다
 	public long markAllRead(long memberId) {
-		markRead(where("memberId").is(memberId).and("readAt").is(null));
-		return unreadCount(memberId);
+		return markRead(where("memberId").is(memberId).and("readAt").is(null));
 	}
 
 	// 한 메시지로 새로 만든 알림을 받는 사람(지금 팀원)에게 보낼 모양으로. 팀·채널은 모두 같다
