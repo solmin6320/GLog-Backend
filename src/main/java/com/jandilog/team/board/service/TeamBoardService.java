@@ -81,8 +81,15 @@ public class TeamBoardService {
 
 		List<BoardMemberRow> rows = leaderFirst(repository.findCurrentMembers(List.of(teamId)), team);
 		Map<Long, MemberWeek> weeks = memberWeekService.load(subjects(rows), weekStart);
-		// 팀원마다 읽은 잔디 캐시가 1시간보다 오래됐으면 뒤에서 갱신을 맡긴다(응답은 지금 캐시)
-		weeks.forEach((memberId, week) -> grassAutoRefreshService.offer(memberId, week.grassFetchedAt()));
+		// 팀원마다 읽은 잔디 캐시가 1시간보다 오래됐거나 없으면 뒤에서 갱신을 맡긴다(응답은 지금 캐시)
+		weeks.forEach((memberId, week) -> {
+			if (week.grassFetchedAt() == null) {
+				grassAutoRefreshService.offerMissing(memberId);
+			}
+			else {
+				grassAutoRefreshService.offer(memberId, week.grassFetchedAt());
+			}
+		});
 		Map<Long, Integer> warnings = teamWarningCounts(teamId, rows);
 
 		List<TeamBoardMemberResponse> members = new ArrayList<>();

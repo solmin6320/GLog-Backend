@@ -26,7 +26,7 @@ import com.jandilog.judgment.dto.GrassSnapshot;
 // 프로필 잔디 전체 이력 캐시 (2026-10-31 사용자 지시). Redis grasshistory:{memberId}, 값은 판정 캐시와 같은 JSON, TTL 26시간.
 // 판정·이번 주 화면은 기존 grass: 캐시(지난 주 월요일~오늘)를 그대로 쓰고 이 캐시는 프로필·활동 내역 그래프·주간 활동의 지난 주가 읽는다.
 // 화면은 캐시만 읽고 GitHub를 부르지 않는다. refresh는 새벽 일괄 갱신(GrassHistoryScheduler)·기동 보충·로그인 때 채우기·[새로고침]이 쓰고,
-// 최근 구간 날짜는 자동 갱신과 [새로고침]이 mergeRecent로 바꾼다
+// 최근 구간 날짜는 자동 갱신과 [새로고침]이 mergeRecent로 바꾼다. 자동 갱신은 1시간에 한 번 최근 1년도 refreshYear로 바꾼다
 @Service
 public class GrassHistoryCacheService {
 
@@ -148,6 +148,31 @@ public class GrassHistoryCacheService {
 			}
 		}
 		return new GrassSnapshot(history.memberId(), history.from(), to, recent.fetchedAt(), days);
+	}
+
+	// 최근 1년(가입한 지 1년이 안 됐으면 가입일부터)을 호출 한 번으로 다시 받아 그 날짜만 바꾼다
+	// (2027-01-01 사용자 결정). 합쳤으면 true, 캐시가 없거나 읽지 못하면 부르지 않고 false
+	public boolean refreshYear(long memberId, Long githubId, String githubLogin) {
+		Lookup current = lookup(memberId);
+		if (current.state() != GrassCacheState.PRESENT) {
+			return false;
+		}
+		LocalDate today = LocalDate.now(clock.withZone(KST));
+		LocalDate yearAgo = today.minusYears(1).plusDays(1);
+		LocalDate joined = current.snapshot().from();
+		LocalDate from = joined.isAfter(yearAgo) ? joined : yearAgo;
+		if (from.isAfter(today)) {
+			return false;
+		}
+		List<GrassDay> days = historyClient.fetchYearDailyContributions(githubId, githubLogin, from, today);
+		GrassSnapshot year;
+		try {
+			year = new GrassSnapshot(memberId, from, today, LocalDateTime.now(clock.withZone(KST)), days);
+		}
+		catch (IllegalArgumentException e) {
+			throw new GrassFetchException(HoldReason.API_ERROR, "최근 1년 잔디가 요청 구간과 맞지 않아요", e);
+		}
+		return mergeRecent(memberId, year);
 	}
 
 	// GitHub에서 가입일~오늘을 다시 불러 덮어쓴다. 저장이 실패해도 받은 값은 돌려준다

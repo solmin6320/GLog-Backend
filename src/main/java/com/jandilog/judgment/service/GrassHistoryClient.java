@@ -12,4 +12,7 @@ public interface GrassHistoryClient {
 	// githubId가 있으면 githubLogin의 주인이 그 숫자 id 계정인지 확인한다. 실패는 GrassFetchException
 	List<GrassDay> fetchAllDailyContributions(Long githubId, String githubLogin, LocalDate today);
 
+	// from~to(양끝 포함, 1년 이하)를 호출 한 번으로 돌려준다. 확인과 실패는 위와 같다
+	List<GrassDay> fetchYearDailyContributions(Long githubId, String githubLogin, LocalDate from, LocalDate to);
+
 }
