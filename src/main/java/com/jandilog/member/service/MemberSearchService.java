@@ -2,6 +2,8 @@ package com.jandilog.member.service;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -11,6 +13,7 @@ import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.common.validation.InputRules;
 import com.jandilog.member.domain.MemberStatus;
+import com.jandilog.member.dto.GithubMemberResponse;
 import com.jandilog.member.repository.MemberRepository;
 import com.jandilog.team.dto.TeamPersonResponse;
 
@@ -22,6 +25,7 @@ public class MemberSearchService {
 	static final int MAX_LENGTH = 50;
 	static final int DEFAULT_SIZE = 5;
 	static final int MAX_SIZE = 10;
+	static final int MAX_GITHUB_IDS = 6;
 
 	private final MemberRepository memberRepository;
 
@@ -37,6 +41,31 @@ public class MemberSearchService {
 				"%" + escaped + "%", PageRequest.of(0, size(first))).stream()
 				.map(TeamPersonResponse::from)
 				.toList();
+	}
+
+	// GitHub 숫자 id로 찾은 활성 회원 (기능명세서 8장 '레포 정보'의 기여자). 1~6개
+	@Transactional(readOnly = true)
+	public List<GithubMemberResponse> findByGithubIds(List<String> githubIds) {
+		if (githubIds.isEmpty() || githubIds.size() > MAX_GITHUB_IDS) {
+			throw new ApiException(ErrorCode.INVALID_INPUT);
+		}
+		Set<Long> ids = githubIds.stream().map(MemberSearchService::githubId).collect(Collectors.toSet());
+		return memberRepository.findByStatusAndGithubIdIn(MemberStatus.ACTIVE, ids).stream()
+				.map(member -> new GithubMemberResponse(member.getGithubId(), member.getId()))
+				.toList();
+	}
+
+	private static long githubId(String raw) {
+		try {
+			long id = Long.parseLong(raw);
+			if (id > 0) {
+				return id;
+			}
+		}
+		catch (NumberFormatException e) {
+			// 아래에서 같은 오류로 처리
+		}
+		throw new ApiException(ErrorCode.INVALID_INPUT);
 	}
 
 	// 앞뒤 빈 칸과 맨 앞 '@' 하나를 지운다. 2~50자가 아니면 잘못된 입력

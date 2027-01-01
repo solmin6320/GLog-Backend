@@ -12,7 +12,7 @@ import com.jandilog.member.domain.Member;
 import com.jandilog.member.domain.MemberStatus;
 import com.jandilog.member.repository.MemberRepository;
 
-// 레포 첫 화면 조회 (기능명세서 8장 '사이트 안 레포 보기'). 캐시만 읽고 GitHub는 부르지 않는다.
+// 레포 첫 화면과 레포 정보 조회 (기능명세서 8장 '사이트 안 레포 보기'). 캐시만 읽고 GitHub는 부르지 않는다.
 // 읽을 때마다 프로필 캐시의 본인 소유 공개 레포와 대조해 비공개로 바뀐 레포를 바로 닫는다
 @Service
 public class RepositoryViewService {
@@ -22,15 +22,51 @@ public class RepositoryViewService {
 	private final MemberRepository memberRepository;
 	private final GitHubProfileCacheService profileCache;
 	private final RepositoryViewCacheService viewCache;
+	private final RepositoryInfoCacheService infoCache;
 
 	public RepositoryViewService(MemberRepository memberRepository, GitHubProfileCacheService profileCache,
-			RepositoryViewCacheService viewCache) {
+			RepositoryViewCacheService viewCache, RepositoryInfoCacheService infoCache) {
 		this.memberRepository = memberRepository;
 		this.profileCache = profileCache;
 		this.viewCache = viewCache;
+		this.infoCache = infoCache;
 	}
 
 	public RepositoryView view(String memberId, String name) {
+		Target target = target(memberId, name);
+		if (target.identityMismatch()) {
+			return RepositoryView.withoutContent(RepositoryViewStatus.IDENTITY_MISMATCH, name, null, null);
+		}
+		GitHubRepository repository = target.repository();
+		if (repository == null) {
+			return RepositoryView.withoutContent(RepositoryViewStatus.NOT_LOADED, name, null, null);
+		}
+		RepositoryViewSnapshot snapshot = find(target.memberId(), repository);
+		return snapshot == null ? RepositoryView.withoutContent(RepositoryViewStatus.NOT_LOADED, repository.name(),
+				repository.nameWithOwner(), repository.url()) : RepositoryView.of(repository, snapshot);
+	}
+
+	// 레포 정보. 받지 못했거나 읽지 못하면 null
+	public RepositoryInfo info(String memberId, String name) {
+		Target target = target(memberId, name);
+		if (target.repository() == null) {
+			return null;
+		}
+		try {
+			return infoCache.find(target.memberId(), target.repository().nameWithOwner()).orElse(null);
+		}
+		catch (DataAccessException e) {
+			log.warn("레포 정보 캐시를 읽지 못했어요 memberId={} type={}", target.memberId(), e.getClass().getSimpleName());
+			return null;
+		}
+	}
+
+	// repository는 프로필 캐시가 없거나 아이디가 바뀌었으면 null
+	private record Target(long memberId, boolean identityMismatch, GitHubRepository repository) {
+	}
+
+	// 활성 회원의 공개 레포 목록에 없으면 NOT_FOUND
+	private Target target(String memberId, String name) {
 		Member member = memberRepository.findById(InputRules.id(memberId))
 				.filter(found -> found.getStatus() == MemberStatus.ACTIVE)
 				.orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
@@ -39,19 +75,16 @@ public class RepositoryViewService {
 		}
 		// 옛 아이디 주소가 남의 것일 수 있어 주소도 주지 않는다
 		if (profileCache.identityMismatch(member.getId(), member.getGithubLogin())) {
-			return RepositoryView.withoutContent(RepositoryViewStatus.IDENTITY_MISMATCH, name, null, null);
+			return new Target(member.getId(), true, null);
 		}
 		GitHubProfileSnapshot profile = profileCache.lookup(member.getId()).snapshot();
 		if (profile == null) {
-			return RepositoryView.withoutContent(RepositoryViewStatus.NOT_LOADED, name, null, null);
+			return new Target(member.getId(), false, null);
 		}
-		GitHubRepository repository = profile.data().repositories().stream()
+		return new Target(member.getId(), false, profile.data().repositories().stream()
 				.filter(found -> found.name().equals(name))
 				.findFirst()
-				.orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
-		RepositoryViewSnapshot snapshot = find(member.getId(), repository);
-		return snapshot == null ? RepositoryView.withoutContent(RepositoryViewStatus.NOT_LOADED, repository.name(),
-				repository.nameWithOwner(), repository.url()) : RepositoryView.of(repository, snapshot);
+				.orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND)));
 	}
 
 	private RepositoryViewSnapshot find(long memberId, GitHubRepository repository) {

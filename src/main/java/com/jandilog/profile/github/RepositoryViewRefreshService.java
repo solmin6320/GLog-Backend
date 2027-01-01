@@ -51,6 +51,7 @@ public class RepositoryViewRefreshService {
 	private final GitHubProfileCacheService profileCache;
 	private final RepositoryViewCacheService viewCache;
 	private final RepositoryViewClient client;
+	private final RepositoryInfoRefreshService infoRefreshService;
 	private final GrassMondayFreeze mondayFreeze;
 	private final Clock clock;
 	private final ScheduledExecutorService executor;
@@ -59,8 +60,8 @@ public class RepositoryViewRefreshService {
 	@Autowired
 	public RepositoryViewRefreshService(JudgmentSourceRepository sourceRepository,
 			GitHubProfileCacheService profileCache, RepositoryViewCacheService viewCache, RepositoryViewClient client,
-			GrassMondayFreeze mondayFreeze, Clock clock) {
-		this(sourceRepository, profileCache, viewCache, client, mondayFreeze, clock,
+			RepositoryInfoRefreshService infoRefreshService, GrassMondayFreeze mondayFreeze, Clock clock) {
+		this(sourceRepository, profileCache, viewCache, client, infoRefreshService, mondayFreeze, clock,
 				Executors.newSingleThreadScheduledExecutor(runnable -> {
 					Thread thread = new Thread(runnable, "repo-view-refresh");
 					thread.setDaemon(true);
@@ -69,12 +70,14 @@ public class RepositoryViewRefreshService {
 	}
 
 	RepositoryViewRefreshService(JudgmentSourceRepository sourceRepository, GitHubProfileCacheService profileCache,
-			RepositoryViewCacheService viewCache, RepositoryViewClient client, GrassMondayFreeze mondayFreeze,
-			Clock clock, ScheduledExecutorService executor) {
+			RepositoryViewCacheService viewCache, RepositoryViewClient client,
+			RepositoryInfoRefreshService infoRefreshService, GrassMondayFreeze mondayFreeze, Clock clock,
+			ScheduledExecutorService executor) {
 		this.sourceRepository = sourceRepository;
 		this.profileCache = profileCache;
 		this.viewCache = viewCache;
 		this.client = client;
+		this.infoRefreshService = infoRefreshService;
 		this.mondayFreeze = mondayFreeze;
 		this.clock = clock;
 		this.executor = executor;
@@ -106,6 +109,12 @@ public class RepositoryViewRefreshService {
 	}
 
 	private void runSafely() {
+		try {
+			infoRefreshService.refreshAll();
+		}
+		catch (RuntimeException e) {
+			log.error("레포 정보 갱신 작업이 실패했어요", e);
+		}
 		try {
 			refreshAll();
 		}

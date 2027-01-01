@@ -9,4 +9,14 @@ extend type Query {
     first: 1~10으로 자른다, 기본 5. 페이지는 없다. 부른 본인도 맞으면 나온다
     """
     searchMembers(query: String!, first: Int = 5): [TeamPerson!]!
+    """
+    GitHub 숫자 id로 찾은 ACTIVE 회원 (레포 정보의 기여자를 프로필로 잇는 데 쓴다). 1~6개이고 어기거나 양의 정수가 아니면 INVALID_INPUT.
+    회원이 아니거나 정지된 회원은 빠진다. 순서는 정하지 않는다. 받은 id는 저장하지 않는다
+    """
+    membersByGithubIds(githubIds: [ID!]!): [GithubMember!]!
+}
+
+type GithubMember {
+    githubId: ID!
+    memberId: ID!
 }
