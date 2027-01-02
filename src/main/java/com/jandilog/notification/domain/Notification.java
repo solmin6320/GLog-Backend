@@ -30,6 +30,11 @@ public class Notification {
 
 	private String preview;
 
+	// 리뷰 알림의 PR 주소와 저장한 PR의 id. 다른 알림은 null
+	private String url;
+
+	private Long pullRequestId;
+
 	private Instant createdAt;
 
 	private Instant readAt;
@@ -56,6 +61,15 @@ public class Notification {
 	// 팀장이 된 회원에게 보내는 알림. preview에 문구를 담는다
 	public static Notification teamLeaderAssigned(long memberId, long teamId, String preview, Instant now) {
 		return create(memberId, NotificationType.TEAM_LEADER_ASSIGNED, teamId, null, null, null, null, preview, now);
+	}
+
+	// 리뷰 알림. 채널 · 메시지 · 보낸 사람 없이 PR만 가리킨다
+	public static Notification review(NotificationType type, long memberId, long teamId, long pullRequestId,
+			String url, String preview, Instant now) {
+		Notification notification = create(memberId, type, teamId, null, null, null, null, preview, now);
+		notification.pullRequestId = pullRequestId;
+		notification.url = url;
+		return notification;
 	}
 
 	public void markRead(Instant now) {
@@ -96,6 +110,14 @@ public class Notification {
 
 	public String getPreview() {
 		return preview;
+	}
+
+	public String getUrl() {
+		return url;
+	}
+
+	public Long getPullRequestId() {
+		return pullRequestId;
 	}
 
 	public Instant getCreatedAt() {

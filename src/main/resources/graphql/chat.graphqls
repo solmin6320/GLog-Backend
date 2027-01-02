@@ -142,10 +142,18 @@ type ChatAttachmentHeader {
 type ChatBot {
     repo: String!
     event: String!
+    "issue로 시작하는 셋은 kind가 ISSUE일 때만 있다"
     issueNumber: Int
     issueTitle: String
     issueUrl: String
     actorLogin: String
+    kind: RepoNewsKind!
+    "이슈 · PR 번호. 릴리스와 배포는 null"
+    number: Int
+    "이슈 · PR 제목, 릴리스 이름(없으면 태그). 배포는 null"
+    title: String
+    "GitHub 주소. 배포는 그 레포의 배포 목록"
+    url: String
 }
 
 type ChatMessagePage {

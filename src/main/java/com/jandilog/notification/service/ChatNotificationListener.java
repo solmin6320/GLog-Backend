@@ -16,12 +16,14 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
 
+import com.jandilog.chat.github.pull.service.ReviewNoticeEvent;
 import com.jandilog.chat.realtime.ChatRealtimePublisher;
 import com.jandilog.chat.service.ChatChannelDeletedEvent;
 import com.jandilog.chat.service.ChatChannelReadEvent;
 import com.jandilog.chat.service.ChatMessageCreatedEvent;
 import com.jandilog.chat.service.ChatMessageDeletedEvent;
 import com.jandilog.chat.service.ChatMessageEditedEvent;
+import com.jandilog.notification.domain.Notification;
 import com.jandilog.notification.dto.NotificationPush;
 
 import jakarta.annotation.PreDestroy;
@@ -82,6 +84,11 @@ public class ChatNotificationListener {
 		enqueue(() -> markChannelRead(event), "채널 알림 읽음", "channel:" + event.channelId());
 	}
 
+	@TransactionalEventListener(fallbackExecution = true)
+	public void onReviewNotice(ReviewNoticeEvent event) {
+		enqueue(() -> review(event), "리뷰 알림", "pullRequest:" + event.pullRequestId());
+	}
+
 	// 알림 실패가 메시지 보내기를 실패로 만들지 않게 기록만 한다
 	private void enqueue(Runnable task, String what, String target) {
 		try {
@@ -110,13 +117,28 @@ public class ChatNotificationListener {
 
 	private void create(ChatMessageCreatedEvent event) {
 		Map<Long, NotificationPush> pushes = notificationService.toPushes(notificationService.createFor(event));
-		pushes.forEach((memberId, push) -> {
-			try {
-				publisher.toUser(memberId, push);
-			} catch (RuntimeException e) {
-				log.warn("알림을 실시간으로 보내지 못했어요. (memberId={})", memberId, e);
-			}
-		});
+		pushes.forEach(this::push);
+	}
+
+	// 리뷰 알림을 만들어 보내거나, 끝난 리뷰 알림을 읽음으로 바꾸고 남은 수를 보낸다
+	private void review(ReviewNoticeEvent event) {
+		if (event.type() == null) {
+			notificationService.markReviewDone(event.pullRequestId(), event.githubIds()).forEach(
+					memberId -> push(memberId, new NotificationPush(null, notificationService.unreadCount(memberId))));
+			return;
+		}
+		for (Notification created : notificationService.createReview(event.type(), event.teamId(),
+				event.pullRequestId(), event.label(), event.url(), event.githubIds())) {
+			push(created.getMemberId(), notificationService.toPush(created));
+		}
+	}
+
+	private void push(long memberId, NotificationPush push) {
+		try {
+			publisher.toUser(memberId, push);
+		} catch (RuntimeException e) {
+			log.warn("알림을 실시간으로 보내지 못했어요. (memberId={})", memberId, e);
+		}
 	}
 
 	// 바뀐 알림이 있을 때만 남은 안 읽은 수를 그 회원의 모든 화면에 보낸다

@@ -1,5 +1,6 @@
 package com.jandilog.chat.github.service;
 
+import java.time.Clock;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
@@ -12,7 +13,12 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import com.jandilog.chat.domain.ChatBot;
+import com.jandilog.chat.domain.RepoNewsKind;
 import com.jandilog.chat.domain.TeamRepoLink;
+import com.jandilog.chat.github.config.GithubNewsProperties;
+import com.jandilog.chat.github.pull.service.GithubPullRequestParser;
+import com.jandilog.chat.github.pull.service.PullRequestSnapshot;
+import com.jandilog.chat.github.pull.service.PullRequestTrackService;
 import com.jandilog.chat.github.service.GithubEventParser.Accepted;
 import com.jandilog.chat.github.service.GithubEventParser.Ping;
 import com.jandilog.chat.github.service.GithubEventParser.Result;
@@ -36,19 +42,26 @@ public class GithubWebhookService {
 	private final TeamRepoLinkRepository linkRepository;
 	private final TeamRepository teamRepository;
 	private final ChatMessageService messageService;
+	private final PullRequestTrackService pullRequestTracker;
 	private final GithubDeliveryGuard deliveryGuard;
 	private final WriteRateLimiter rateLimiter;
+	private final GithubNewsProperties newsProperties;
 	private final ObjectMapper objectMapper;
+	private final Clock clock;
 
 	public GithubWebhookService(TeamRepoLinkRepository linkRepository, TeamRepository teamRepository,
-			ChatMessageService messageService, GithubDeliveryGuard deliveryGuard, WriteRateLimiter rateLimiter,
-			ObjectMapper objectMapper) {
+			ChatMessageService messageService, PullRequestTrackService pullRequestTracker,
+			GithubDeliveryGuard deliveryGuard, WriteRateLimiter rateLimiter, GithubNewsProperties newsProperties,
+			ObjectMapper objectMapper, Clock clock) {
 		this.linkRepository = linkRepository;
 		this.teamRepository = teamRepository;
 		this.messageService = messageService;
+		this.pullRequestTracker = pullRequestTracker;
 		this.deliveryGuard = deliveryGuard;
 		this.rateLimiter = rateLimiter;
+		this.newsProperties = newsProperties;
 		this.objectMapper = objectMapper;
+		this.clock = clock;
 	}
 
 	public HttpStatus receive(String rawLinkId, String eventType, String signature, String deliveryId, byte[] body) {
@@ -75,7 +88,12 @@ public class GithubWebhookService {
 			return HttpStatus.BAD_REQUEST;
 		}
 		Result result;
+		// PR 소식이면 채팅방에 올리지 않는 동작이라도 PR의 상태를 저장한다
+		PullRequestSnapshot pull;
 		try {
+			pull = GithubPullRequestParser.supports(eventType)
+					? GithubPullRequestParser.parse(eventType, payload, clock.instant())
+					: null;
 			result = GithubEventParser.parse(eventType, payload);
 		} catch (IllegalArgumentException e) {
 			return HttpStatus.BAD_REQUEST;
@@ -83,7 +101,8 @@ public class GithubWebhookService {
 		if (result instanceof Ping) {
 			return HttpStatus.OK;
 		}
-		if (!(result instanceof Accepted accepted)) {
+		GithubNewsEvent news = result instanceof Accepted accepted ? accepted.event() : null;
+		if (news == null && pull == null) {
 			return HttpStatus.NO_CONTENT;
 		}
 		if (deliveryId == null || !DELIVERY_ID.matcher(deliveryId).matches()) {
@@ -102,7 +121,12 @@ public class GithubWebhookService {
 				// 전달 id만 바꿔 다시 보낸 같은 본문 (A-05)
 				return HttpStatus.OK;
 			}
-			post(link, accepted.event());
+			if (pull != null) {
+				pullRequestTracker.apply(link.getId(), pull);
+			}
+			if (news != null && posts(link, news.kind())) {
+				post(link, news);
+			}
 		} catch (RuntimeException e) {
 			if (bodyClaimed) {
 				deliveryGuard.releaseBody(link.getId(), body);
@@ -113,11 +137,16 @@ public class GithubWebhookService {
 		return HttpStatus.OK;
 	}
 
-	private void post(TeamRepoLink link, GithubIssueEvent event) {
-		ChatBot bot = new ChatBot(event.repo(), event.event(), (int) event.issueNumber(),
-				event.issueTitle(), event.issueUrl(), event.actorLogin());
+	// 팀장이 켜 둔 종류만. 이슈가 아닌 소식은 서버 설정도 켜져 있어야 한다
+	private boolean posts(TeamRepoLink link, RepoNewsKind kind) {
+		return link.posts(kind) && (kind == RepoNewsKind.ISSUE || newsProperties.enabled());
+	}
+
+	private void post(TeamRepoLink link, GithubNewsEvent event) {
+		ChatBot bot = ChatBot.of(event.kind(), event.repo(), event.event(), event.number(), event.title(), event.url(),
+				event.actorLogin());
 		messageService.postBotMessage(link.getChannelId(), bot, event.content());
-		log.info("GitHub 이슈 봇 메시지를 올렸어요. (linkId={}, event={})", link.getId(), event.event());
+		log.info("GitHub 소식 봇 메시지를 올렸어요. (linkId={}, event={})", link.getId(), event.event());
 	}
 
 	private TeamRepoLink findLink(String rawLinkId) {

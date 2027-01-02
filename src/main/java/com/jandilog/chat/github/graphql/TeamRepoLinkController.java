@@ -10,6 +10,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 
+import com.jandilog.chat.domain.RepoNewsKind;
 import com.jandilog.chat.github.dto.TeamRepoLinkResponse;
 import com.jandilog.chat.github.service.TeamRepoLinkService;
 import com.jandilog.common.security.AuthenticatedMember;
@@ -44,6 +45,13 @@ public class TeamRepoLinkController {
 	public TeamRepoLinkResponse changeTeamRepoChannel(@AuthenticationPrincipal AuthenticatedMember member,
 			@Argument String linkId, @Argument String channelId) {
 		return linkService.changeChannel(member.id(), InputRules.id(linkId), InputRules.id(channelId));
+	}
+
+	@MutationMapping
+	@PreAuthorize("hasRole('MEMBER')")
+	public TeamRepoLinkResponse changeTeamRepoNews(@AuthenticationPrincipal AuthenticatedMember member,
+			@Argument String linkId, @Argument List<RepoNewsKind> newsKinds) {
+		return linkService.changeNews(member.id(), InputRules.id(linkId), newsKinds);
 	}
 
 	@MutationMapping

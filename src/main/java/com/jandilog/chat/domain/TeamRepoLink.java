@@ -1,6 +1,9 @@
 package com.jandilog.chat.domain;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -36,6 +39,21 @@ public class TeamRepoLink {
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private LocalDateTime createdAt;
 
+	@Column(name = "news_issue", nullable = false)
+	private boolean newsIssue = true;
+
+	@Column(name = "news_pull_request", nullable = false)
+	private boolean newsPullRequest = true;
+
+	@Column(name = "news_release", nullable = false)
+	private boolean newsRelease = true;
+
+	@Column(name = "news_deployment", nullable = false)
+	private boolean newsDeployment = true;
+
+	@Column(name = "pull_request_seen_at")
+	private LocalDateTime pullRequestSeenAt;
+
 	protected TeamRepoLink() {
 	}
 
@@ -60,6 +78,36 @@ public class TeamRepoLink {
 		this.webhookSecret = webhookSecret;
 	}
 
+	// 채팅방에 올릴 소식 종류를 고른 것으로 바꾼다
+	public void changeNews(Collection<RepoNewsKind> kinds) {
+		newsIssue = kinds.contains(RepoNewsKind.ISSUE);
+		newsPullRequest = kinds.contains(RepoNewsKind.PULL_REQUEST);
+		newsRelease = kinds.contains(RepoNewsKind.RELEASE);
+		newsDeployment = kinds.contains(RepoNewsKind.DEPLOYMENT);
+	}
+
+	public boolean posts(RepoNewsKind kind) {
+		return switch (kind) {
+			case ISSUE -> newsIssue;
+			case PULL_REQUEST -> newsPullRequest;
+			case RELEASE -> newsRelease;
+			case DEPLOYMENT -> newsDeployment;
+		};
+	}
+
+	public List<RepoNewsKind> newsKinds() {
+		List<RepoNewsKind> kinds = new ArrayList<>(List.of(RepoNewsKind.values()));
+		kinds.removeIf(kind -> !posts(kind));
+		return kinds;
+	}
+
+	// PR 소식을 처음 받은 시각만 적는다
+	public void markPullRequestSeen(LocalDateTime now) {
+		if (pullRequestSeenAt == null) {
+			pullRequestSeenAt = now;
+		}
+	}
+
 	public Long getId() {
 		return id;
 	}
@@ -82,6 +130,10 @@ public class TeamRepoLink {
 
 	public long getCreatedBy() {
 		return createdBy;
+	}
+
+	public LocalDateTime getPullRequestSeenAt() {
+		return pullRequestSeenAt;
 	}
 
 	public LocalDateTime getCreatedAt() {

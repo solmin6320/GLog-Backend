@@ -154,6 +154,10 @@ jandilog:
     # GitHub 웹훅 레포 연결 하나당 1분 상한. 서명이 맞는 요청만 세고 넘으면 429 (2026-12-13 사용자 결정, P-02)
     github-webhook: ${WRITE_LIMIT_GITHUB_WEBHOOK:60}
 
+  # 이슈가 아닌 GitHub 소식(PR·릴리스·배포)과 리뷰 알림. 웹 화면이 배포된 뒤 켠다. 꺼도 PR 모으기와 목록 조회는 한다
+  github-news:
+    enabled: ${GITHUB_NEWS_ENABLED:false}
+
   # 태그 줄과 글 목록 건수를 서버 메모리에 저장해 두는 시간. 0이면 저장하지 않는다 (2026-12-26 사용자 결정)
   post-read-cache:
     ttl: ${POST_READ_CACHE_TTL:60s}

@@ -223,7 +223,7 @@ public class ChatMessageService {
 		}
 	}
 
-	// GitHub 이슈 봇 메시지를 채널에 저장하고 내보낸다 (기능명세서 12장 'GitHub 이슈 알림'). 채널이 없으면 NOT_FOUND
+	// GitHub 소식 봇 메시지를 채널에 저장하고 내보낸다 (기능명세서 12장 'GitHub 이슈 알림'). 채널이 없으면 NOT_FOUND
 	public ChatMessage postBotMessage(long channelId, ChatBot bot, String content) {
 		ChatChannel channel = channelRepository.findById(channelId)
 				.orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
