@@ -208,6 +208,18 @@ class JudgmentExemptionRaceIntegrationTest extends ExemptionIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("면제로 계산한 뒤 저장 전에 면제 기간이 지워지면 면제로 확정하지 않고 보류로 두었다가 다시 판정한다")
+	void exemptionPeriodDeletedBeforeRecordIsHeldAndJudgedAgain() throws Exception {
+		long leader = activeMember();
+		long team = newTeam("경쟁기간삭제팀", leader);
+		long member = activeMember();
+		join(team, member);
+		createPeriod(WEEK, "방학");
+		assertHeldWhenExemptionRemoved(member, "delete from exemption_period where week_start = ?",
+				java.sql.Date.valueOf(WEEK));
+	}
+
+	@Test
 	@DisplayName("면제로 계산한 뒤 저장 전에 면제가 취소되면 면제로 확정하지 않고 보류로 두었다가 다시 판정한다")
 	void exemptionCancelledBeforeRecordIsHeldAndJudgedAgain() throws Exception {
 		long leader = activeMember();
@@ -215,6 +227,11 @@ class JudgmentExemptionRaceIntegrationTest extends ExemptionIntegrationTest {
 		long member = activeMember();
 		join(team, member);
 		approve(requestPersonal(leader, team, member, WEEK, "시험").path("id").asLong());
+		assertHeldWhenExemptionRemoved(member, "delete from personal_exemption where member_id = ?", member);
+	}
+
+	// 회원 락을 쥔 채 면제를 지우고 커밋하면, 기다리던 판정 저장은 보류로 남고 재시도가 다시 판정한다
+	private void assertHeldWhenExemptionRemoved(long member, String deleteSql, Object parameter) throws Exception {
 		AtomicReference<Thread> judgingThread = new AtomicReference<>();
 		ExecutorService pool = Executors.newSingleThreadExecutor(task -> {
 			Thread thread = new Thread(task, "judging-under-test");
@@ -229,8 +246,8 @@ class JudgmentExemptionRaceIntegrationTest extends ExemptionIntegrationTest {
 			}
 			Future<Outcome> judging = pool.submit(() -> memberJudgment.judge(member, WEEK));
 			awaitLockWait(judgingThread.get());
-			try (PreparedStatement delete = canceller.prepareStatement("delete from personal_exemption where member_id = ?")) {
-				delete.setLong(1, member);
+			try (PreparedStatement delete = canceller.prepareStatement(deleteSql)) {
+				delete.setObject(1, parameter);
 				delete.executeUpdate();
 			}
 			canceller.commit();
