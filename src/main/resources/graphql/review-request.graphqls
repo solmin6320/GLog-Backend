@@ -15,6 +15,10 @@ type PullRequestPage {
     items: [WaitingPullRequest!]!
     "다음 페이지 커서. null이면 마지막"
     nextCursor: String
+    "연결한 레포가 있나. teamReviewRequests는 그 팀, myReviewRequests는 내가 지금 속한 모든 팀을 본다"
+    hasRepoLink: Boolean!
+    "연결한 레포에서 PR 소식을 받은 적이 있나. 보는 팀은 hasRepoLink와 같다"
+    hasSeenPullRequest: Boolean!
 }
 
 type WaitingPullRequest {

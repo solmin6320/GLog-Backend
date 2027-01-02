@@ -150,7 +150,7 @@ public class ChatMessageService {
 		}
 		events.publishEvent(new ChatMessageCreatedEvent(teamId, channelId, saved.getId().toHexString(),
 				parent == null ? null : parent.getId().toHexString(), senderId, false, ChatMessageRules.preview(content), mentionIds,
-				mentions.all(), threadParticipants));
+				mentions.all(), threadParticipants, null));
 		return view;
 	}
 
@@ -231,7 +231,7 @@ public class ChatMessageService {
 				ChatMessage.byBot(new ObjectId(), channel.getTeamId(), channelId, bot, content, clock.instant()));
 		publisher.toChannel(channelId, ChatChannelEvent.created(views.of(saved)));
 		events.publishEvent(new ChatMessageCreatedEvent(channel.getTeamId(), channelId, saved.getId().toHexString(),
-				null, null, true, ChatMessageRules.preview(content), Set.of(), false, Set.of()));
+				null, null, true, ChatMessageRules.preview(content), Set.of(), false, Set.of(), bot.kind()));
 		return saved;
 	}
 

@@ -111,7 +111,7 @@ public class NotificationService {
 		String preview = preview(notice.preview());
 		List<Notification> created = new ArrayList<>();
 		targets.forEach((memberId, type) -> created.add(Notification.create(memberId, type, notice.teamId(),
-				notice.channelId(), messageId, parentId, notice.authorId(), preview, now)));
+				notice.channelId(), messageId, parentId, notice.authorId(), preview, notice.newsKind(), now)));
 		List<Notification> saved = new ArrayList<>(mongo.insertAll(created));
 		// 받는 사람을 고른 뒤 팀을 나간 회원의 알림은 읽음으로 바꾸고 보내지 않는다.
 		// 나가기 정리(커밋 뒤 markTeamRead)가 저장보다 먼저 끝난 경합에서 볼 수 없는 안 읽은 알림이 남던 문제 (S2-C08)
@@ -341,13 +341,13 @@ public class NotificationService {
 			BoardAuthor actor) {
 		return new NotificationResponse(n.getId().toHexString(), n.getType(), true, n.getTeamId(), teamName,
 				n.getChannelId(), channelName, hex(n.getMessageId()), hex(n.getParentId()), n.getActorId(), actor,
-				n.getPreview(), n.getUrl(), KstFormats.of(n.getCreatedAt()), n.getReadAt() != null);
+				n.getPreview(), n.getUrl(), n.getNewsKind(), KstFormats.of(n.getCreatedAt()), n.getReadAt() != null);
 	}
 
 	// 지금 그 팀원이 아니면 내용 대신 볼 수 없는 알림으로
 	private static NotificationResponse hidden(Notification n) {
 		return new NotificationResponse(n.getId().toHexString(), n.getType(), false, null, null, null, null, null,
-				null, null, null, null, null, KstFormats.of(n.getCreatedAt()), n.getReadAt() != null);
+				null, null, null, null, null, null, KstFormats.of(n.getCreatedAt()), n.getReadAt() != null);
 	}
 
 	static String preview(String raw) {

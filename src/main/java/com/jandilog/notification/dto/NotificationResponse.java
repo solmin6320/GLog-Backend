@@ -3,6 +3,7 @@ package com.jandilog.notification.dto;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
+import com.jandilog.chat.domain.RepoNewsKind;
 import com.jandilog.notification.domain.NotificationType;
 import com.jandilog.post.dto.BoardAuthor;
 
@@ -22,6 +23,7 @@ public record NotificationResponse(
 		BoardAuthor actor,
 		String preview,
 		String url,
+		RepoNewsKind newsKind,
 		String createdAt,
 		boolean read) {
 }

@@ -46,7 +46,7 @@ type TeamRepoLink {
     createdAt: String!
     "채팅방에 올릴 소식 종류. 처음에는 넷 다"
     newsKinds: [RepoNewsKind!]!
-    "PR 소식을 처음 받은 시각 (KST, ISO-8601). null이면 GitHub 웹훅 설정에서 아직 켜지 않은 것"
+    "PR 소식을 처음 받은 시각 (KST, ISO-8601). null이면 아직 받은 적 없음(GitHub 웹훅 설정에서 켜지 않았거나, 켠 뒤 PR에 일이 없었다)"
     pullRequestSeenAt: String
 }
 

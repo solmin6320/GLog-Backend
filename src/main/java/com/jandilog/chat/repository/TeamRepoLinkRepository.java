@@ -19,6 +19,13 @@ public interface TeamRepoLinkRepository extends JpaRepository<TeamRepoLink, Long
 
 	long countByTeamId(long teamId);
 
+	// 회원이 지금 속한 모든 팀의 연결
+	@Query("""
+			select l from TeamRepoLink l
+			join TeamMember tm on tm.teamId = l.teamId and tm.memberId = :memberId and tm.leftAt is null
+			""")
+	List<TeamRepoLink> findOfCurrentTeams(@Param("memberId") long memberId);
+
 	// 연결의 팀 id만 읽는다. 엔티티를 영속성 컨텍스트에 올리지 않아 뒤의 잠금 조회가 최신 행을 읽는다
 	@Query("select l.teamId from TeamRepoLink l where l.id = :id")
 	Optional<Long> findTeamIdById(@Param("id") long id);
