@@ -335,8 +335,8 @@ class WarningHistoryBoundaryIntegrationTest extends AdminIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("소급 면제가 걸린 주의 경고는 이력에서 빠지고 면제 기간을 지워도 되돌아오지 않는다")
-	void retroactiveExemptionHidesRowAndStaysAfterPeriodDelete() {
+	@DisplayName("소급 면제가 걸린 주의 경고는 이력에서 빠지고 면제 기간을 지우면 되돌아온다")
+	void retroactiveExemptionHidesRowUntilPeriodDelete() {
 		long team = publicTeam("소급이력팀");
 		long member = activeMember();
 		long bystander = activeMember();
@@ -355,8 +355,10 @@ class WarningHistoryBoundaryIntegrationTest extends AdminIntegrationTest {
 
 		dataOf(asAdmin(DELETE_PERIOD, Map.of("id", Long.toString(period))));
 
-		assertThat(statusByWeek(history(member, null))).containsExactly(entry(X.plusWeeks(1).toString(), "ACTIVE"));
-		assertThat(warningCount(member)).isEqualTo(1);
+		assertThat(statusByWeek(history(member, null))).containsExactly(entry(X.plusWeeks(1).toString(), "ACTIVE"),
+				entry(X.toString(), "ACTIVE"));
+		assertThat(warningCount(member)).isEqualTo(2);
+		assertHistoryMatchesProfile(member);
 	}
 
 	@Test

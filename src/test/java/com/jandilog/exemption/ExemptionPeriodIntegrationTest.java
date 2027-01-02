@@ -273,8 +273,8 @@ class ExemptionPeriodIntegrationTest extends ExemptionIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("사유만 고치면 수정 시각만 남고, 다른 주로 옮기면 새 주에 소급 면제가 걸리지만 이미 바뀐 판정은 되돌리지 않는다")
-	void updateMovesRetroactiveExemptionWithoutRevertingTheOldWeek() {
+	@DisplayName("사유만 고치면 수정 시각만 남고, 다른 주로 옮기면 새 주에 소급 면제가 걸리고 옛 주는 원래 판정으로 돌아간다")
+	void updateMovesRetroactiveExemptionAndRevertsTheOldWeek() {
 		LocalDate oldWeek = BASE.plusWeeks(3);
 		LocalDate newWeek = BASE.plusWeeks(5);
 		long leader = activeMember();
@@ -304,8 +304,8 @@ class ExemptionPeriodIntegrationTest extends ExemptionIntegrationTest {
 		assertThat(judgmentStatus(fresh.judgment(0))).isEqualTo("EXEMPT");
 		assertThat(skipReason(fresh.judgment(0))).isEqualTo("EXEMPTION_PERIOD");
 		assertThat(state(newMember).warningCount()).isZero();
-		// 확정 판정은 정정으로만 바뀐다: 이미 면제로 바뀐 옛 주 판정은 그대로다
-		assertThat(judgmentStatus(old.judgment(0))).isEqualTo("EXEMPT");
+		assertThat(judgmentStatus(old.judgment(0))).isEqualTo("PASS");
+		assertThat(skipReason(old.judgment(0))).isNull();
 	}
 
 	@Test
@@ -335,23 +335,23 @@ class ExemptionPeriodIntegrationTest extends ExemptionIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("면제 기간을 지우면 목록에서 사라지지만 이미 면제로 바뀐 판정은 그대로이고 같은 주를 다시 등록할 수 있다")
-	void deleteKeepsAlreadyExemptJudgments() {
+	@DisplayName("면제 기간을 지우면 목록에서 사라지고 판정과 경고가 등록 전으로 돌아가며 같은 주를 다시 등록할 수 있다")
+	void deleteRevertsExemptJudgments() {
 		LocalDate week = BASE.plusWeeks(3);
 		long leader = activeMember();
 		long team = newTeam("삭제팀", leader);
 		long member = activeMember();
 		History history = history(member, week, "F", team);
+		WarningRecalcResult.Calculated before = state(member);
 		long periodId = createPeriod(week, "삭제할 면제").path("id").asLong();
 		assertThat(judgmentStatus(history.judgment(0))).isEqualTo("EXEMPT");
-		WarningRecalcResult.Calculated before = state(member);
 
 		assertThat(dataOf(asAdmin(DELETE_PERIOD, idVariables(periodId))).path("deleteExemptionPeriod").asBoolean())
 				.isTrue();
 
 		assertThat(periodCount(week)).isZero();
 		assertThat(allPeriods()).noneMatch(item -> item.path("id").asLong() == periodId);
-		assertThat(judgmentStatus(history.judgment(0))).isEqualTo("EXEMPT");
+		assertThat(judgmentStatus(history.judgment(0))).isEqualTo("FAIL");
 		assertThat(state(member)).isEqualTo(before);
 		assertThat(asAdmin(DELETE_PERIOD, idVariables(periodId)).errorCode()).isEqualTo("NOT_FOUND");
 		assertThat(asAdmin(DELETE_PERIOD, Map.of("id", "abc")).errorCode()).isEqualTo("NOT_FOUND");

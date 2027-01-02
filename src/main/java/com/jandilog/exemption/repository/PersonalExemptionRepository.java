@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -26,6 +27,10 @@ public interface PersonalExemptionRepository extends JpaRepository<PersonalExemp
 	// 요청한 본인의 요청일 때만 대상 회원을 돌려준다(취소 권한 확인)
 	@Query("select p.memberId from PersonalExemption p where p.id = :id and p.requestedBy = :requesterId")
 	Optional<Long> findMemberIdByIdAndRequestedBy(@Param("id") long id, @Param("requesterId") long requesterId);
+
+	// 그 주에 승인된 개인 면제가 있는 회원
+	@Query("select p.memberId from PersonalExemption p where p.weekStart = :weekStart and p.status = com.jandilog.exemption.domain.PersonalExemptionStatus.APPROVED")
+	Set<Long> findApprovedMemberIds(@Param("weekStart") LocalDate weekStart);
 
 	long countByStatus(PersonalExemptionStatus status);
 

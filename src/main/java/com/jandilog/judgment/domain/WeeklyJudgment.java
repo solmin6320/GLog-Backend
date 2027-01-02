@@ -51,6 +51,11 @@ public class WeeklyJudgment {
 	@Column(name = "record_count")
 	private Integer recordCount;
 
+	// 소급 면제로 바뀌기 전의 통과·미달. 처음부터 면제였으면 null
+	@Enumerated(EnumType.STRING)
+	@Column(name = "status_before_exemption")
+	private JudgmentStatus statusBeforeExemption;
+
 	// 관리자 정정을 거쳤는가
 	@Column(nullable = false)
 	private boolean corrected;
@@ -72,6 +77,7 @@ public class WeeklyJudgment {
 	// 계산 결과로 상태를 덮어쓴다. 보류 주를 재실행해 확정할 때도 쓴다
 	public void apply(JudgmentResult result) {
 		this.status = result.status();
+		this.statusBeforeExemption = null;
 		this.skipReason = result.skipReason();
 		this.holdReason = result.holdReason();
 		this.verifiedDays = result.verifiedDays();
@@ -84,8 +90,29 @@ public class WeeklyJudgment {
 		if (reason.status() != JudgmentStatus.EXEMPT) {
 			throw new IllegalArgumentException("면제 사유가 아니에요: " + reason);
 		}
+		if (status == JudgmentStatus.PASS || status == JudgmentStatus.FAIL) {
+			this.statusBeforeExemption = status;
+		}
 		this.status = JudgmentStatus.EXEMPT;
 		this.skipReason = reason;
+	}
+
+	// 소급 면제를 풀어 바뀌기 전의 통과·미달로 되돌린다 (기능명세서 7장, 2027-01-02)
+	public void revertExemption() {
+		if (status != JudgmentStatus.EXEMPT || statusBeforeExemption == null) {
+			throw new IllegalStateException("되돌릴 소급 면제가 아니에요: " + status);
+		}
+		this.status = statusBeforeExemption;
+		this.skipReason = null;
+		this.statusBeforeExemption = null;
+	}
+
+	// 면제 기간이 없어져도 승인된 개인 면제로 면제가 이어진다 (E-44)
+	public void keepAsPersonalExemption() {
+		if (status != JudgmentStatus.EXEMPT) {
+			throw new IllegalStateException("면제 판정이 아니에요: " + status);
+		}
+		this.skipReason = SkipReason.PERSONAL_EXEMPTION;
 	}
 
 	// 조회 한도를 넘은 보류 주를 면제로 확정한다 (Q-15). 인증일·기록글 수는 없다
@@ -121,6 +148,7 @@ public class WeeklyJudgment {
 			throw new IllegalArgumentException("결과와 skipReason이 맞지 않아요");
 		}
 		this.status = after;
+		this.statusBeforeExemption = null;
 		this.skipReason = skipReason;
 		this.holdReason = null;
 		this.corrected = true;
@@ -129,6 +157,10 @@ public class WeeklyJudgment {
 	// 자동 재시도 횟수. 상한(Q-07: 3회)과 간격은 호출한 쪽이 정한다
 	public void increaseRetryCount() {
 		this.retryCount++;
+	}
+
+	public JudgmentStatus getStatusBeforeExemption() {
+		return statusBeforeExemption;
 	}
 
 	public boolean isConfirmed() {
