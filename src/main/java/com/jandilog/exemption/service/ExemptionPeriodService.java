@@ -26,6 +26,7 @@ import com.jandilog.common.pagination.PageSlice;
 import com.jandilog.common.validation.InputDateRange;
 import com.jandilog.common.validation.InputRules;
 import com.jandilog.exemption.domain.ExemptionPeriod;
+import com.jandilog.exemption.dto.ExemptionPeriodChangePreview;
 import com.jandilog.exemption.dto.ExemptionPeriodInput;
 import com.jandilog.exemption.dto.ExemptionPeriodResponse;
 import com.jandilog.exemption.dto.RetroExemptionPreview;
@@ -38,7 +39,7 @@ import com.jandilog.warning.service.WarningRecalculationService;
 
 // 면제 기간 관리 (관리자, 기능명세서 7장 · DB명세서 1-12). 주 단위로 등록·수정·삭제하고 전체 회원에게 적용된다.
 // 이미 판정된 주를 등록하거나 그 주로 옮기면 그 주의 통과·미달 판정이 면제로 바뀐다(소급, E-45). 화면은 미리보기를 먼저 부른다.
-// 삭제하거나 다른 주로 옮겨도 이미 면제로 바뀐 판정은 그대로 둔다: 확정된 판정은 관리자 정정으로만 바뀌기 때문이다 (기능명세서 5장)
+// 삭제하거나 다른 주로 옮기면 그렇게 바뀐 판정을 원래 통과·미달로 되돌린다 (기능명세서 7장, 2027-01-02 사용자 결정)
 @Service
 public class ExemptionPeriodService {
 
@@ -86,6 +87,21 @@ public class ExemptionPeriodService {
 		return retroactiveService.previewAll(InputRules.weekStart(weekStart));
 	}
 
+	// 지우거나(weekStart가 null) 다른 주로 옮기면 바뀌는 판정과 영향. 아무것도 바꾸지 않는다
+	@Transactional(readOnly = true)
+	public ExemptionPeriodChangePreview previewChange(String id, String weekStart) {
+		ExemptionPeriod period = periodRepository.findById(InputRules.id(id))
+				.orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+		LocalDate to = weekStart == null ? null : InputRules.weekStart(weekStart);
+		if (period.getWeekStart().equals(to)) {
+			return new ExemptionPeriodChangePreview(List.of(), 0, 0);
+		}
+		if (to != null) {
+			requireFree(to);
+		}
+		return retroactiveService.previewChange(period.getWeekStart(), to);
+	}
+
 	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public ExemptionPeriodResponse create(long adminId, ExemptionPeriodInput input) {
 		LocalDate week = InputRules.weekStart(input.weekStart());
@@ -100,22 +116,26 @@ public class ExemptionPeriodService {
 		return ExemptionPeriodResponse.from(saved);
 	}
 
-	// 수정은 주가 그대로여도 admin_action_log에 남긴다 (Q-14)
+	// 수정은 주가 그대로여도 admin_action_log에 남긴다 (Q-14).
+	// 잠근 뒤에 읽어야 동시에 옮긴 다른 요청이 남긴 지금 주를 되돌린다
 	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public ExemptionPeriodResponse update(long adminId, String id, ExemptionPeriodInput input) {
-		ExemptionPeriod period = periodRepository.findById(InputRules.id(id))
+		long periodId = InputRules.id(id);
+		lockAllMembers();
+		ExemptionPeriod period = periodRepository.findById(periodId)
 				.orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
 		LocalDate week = InputRules.weekStart(input.weekStart());
 		String reason = InputRules.reason(input.reason(), REASON_MAX_LENGTH, ErrorCode.REASON_REQUIRED);
-		boolean weekChanged = !week.equals(period.getWeekStart());
+		LocalDate before = period.getWeekStart();
+		boolean weekChanged = !week.equals(before);
 		if (weekChanged) {
 			requireFree(week);
-			lockAllMembers();
 		}
 		LocalDateTime now = LocalDateTime.now(clock);
 		period.change(week, reason, now);
 		if (weekChanged) {
 			save(period);
+			retroactiveService.revert(before);
 			applyRetroactively(week);
 		}
 		logAction(adminId, AdminActionType.UPDATE_EXEMPTION_PERIOD, period, now);
@@ -124,13 +144,16 @@ public class ExemptionPeriodService {
 
 	// 삭제도 admin_action_log에 남긴다. 대상 id는 지운 행의 id다 (Q-14).
 	// 동시 삭제에서 진 요청은 지운 행이 없어 NOT_FOUND다 (Q-S05)
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public void delete(long adminId, String id) {
-		ExemptionPeriod period = periodRepository.findById(InputRules.id(id))
+		long periodId = InputRules.id(id);
+		lockAllMembers();
+		ExemptionPeriod period = periodRepository.findById(periodId)
 				.orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
 		if (periodRepository.deleteRowById(period.getId()) == 0) {
 			throw new ApiException(ErrorCode.NOT_FOUND);
 		}
+		retroactiveService.revert(period.getWeekStart());
 		logAction(adminId, AdminActionType.DELETE_EXEMPTION_PERIOD, period, LocalDateTime.now(clock));
 	}
 

@@ -10,6 +10,7 @@ import org.springframework.stereotype.Controller;
 import com.jandilog.common.pagination.CursorPage;
 import com.jandilog.common.security.AuthenticatedMember;
 import com.jandilog.exemption.domain.PersonalExemptionStatus;
+import com.jandilog.exemption.dto.ExemptionPeriodChangePreview;
 import com.jandilog.exemption.dto.ExemptionPeriodInput;
 import com.jandilog.exemption.dto.ExemptionPeriodResponse;
 import com.jandilog.exemption.dto.PersonalExemptionResponse;
@@ -39,6 +40,12 @@ public class AdminExemptionController {
 	@PreAuthorize("hasRole('ADMIN')")
 	public RetroExemptionPreview previewExemptionPeriod(@Argument String weekStart) {
 		return periodService.preview(weekStart);
+	}
+
+	@QueryMapping
+	@PreAuthorize("hasRole('ADMIN')")
+	public ExemptionPeriodChangePreview previewExemptionPeriodChange(@Argument String id, @Argument String weekStart) {
+		return periodService.previewChange(id, weekStart);
 	}
 
 	@QueryMapping

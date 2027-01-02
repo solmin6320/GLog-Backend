@@ -1,6 +1,8 @@
 package com.jandilog.warning.service;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.Map;
 import java.util.Set;
 
@@ -43,26 +45,34 @@ public class RecalcImpactService {
 			boolean newWarningDeleted) {
 		WarningRecalcPreview preview = recalculationService.preview(memberId, Map.of(weekStart, target), Set.of(),
 				newWarningDeleted ? Set.of(weekStart) : Set.of());
-		return summarize(memberId, weekStart, preview);
+		return summarize(memberId, Set.of(weekStart), preview);
+	}
+
+	// 여러 주의 판정을 한꺼번에 바꿨다고 가정한 영향 (면제 기간 삭제 · 옮기기)
+	@Transactional(readOnly = true)
+	public RecalcImpact ofStatusChanges(long memberId, Map<LocalDate, JudgmentStatus> targets) {
+		return summarize(memberId, targets.keySet(), recalculationService.preview(memberId, targets));
 	}
 
 	// 그 주 경고의 삭제 표시를 풀었다고 가정한 영향 (경고 복구, E-42)
 	@Transactional(readOnly = true)
 	public RecalcImpact ofWarningRestore(long memberId, LocalDate warningWeek) {
 		WarningRecalcPreview preview = recalculationService.preview(memberId, Map.of(), Set.of(warningWeek));
-		return summarize(memberId, warningWeek, preview);
+		return summarize(memberId, Set.of(warningWeek), preview);
 	}
 
-	// 이행 체크 이전 주차면 기록만 바뀌고 경고 수는 그대로다 (E-58, E-59). 영향 주차는 그 주 이후 판정 수
-	private RecalcImpact summarize(long memberId, LocalDate weekStart, WarningRecalcPreview preview) {
-		boolean recordOnly = fulfillmentRepository.findFirstByMemberIdOrderByFulfilledAtDesc(memberId)
-				.map(PenaltyFulfillment::getFulfilledAt)
-				.map(fulfilledAt -> WarningRecalculator.isBeforeBaseline(weekStart, fulfilledAt))
-				.orElse(false);
-		int affectedWeeks = recordOnly ? 0
+	// 이행 체크 이전 주차면 기록만 바뀌고 경고 수는 그대로다 (E-58, E-59).
+	// 영향 주차는 경고 수에 드는 바뀐 주 가운데 가장 이른 주 뒤의 판정 수
+	private RecalcImpact summarize(long memberId, Collection<LocalDate> weeks, WarningRecalcPreview preview) {
+		LocalDateTime baseline = fulfillmentRepository.findFirstByMemberIdOrderByFulfilledAtDesc(memberId)
+				.map(PenaltyFulfillment::getFulfilledAt).orElse(null);
+		LocalDate firstCounted = weeks.stream()
+				.filter(week -> baseline == null || !WarningRecalculator.isBeforeBaseline(week, baseline))
+				.min(LocalDate::compareTo).orElse(null);
+		int affectedWeeks = firstCounted == null ? 0
 				: (int) judgmentRepository.findByMemberIdOrderByWeekStartAsc(memberId).stream()
-						.filter(judgment -> judgment.getWeekStart().isAfter(weekStart)).count();
-		return RecalcImpact.from(preview, recordOnly, affectedWeeks);
+						.filter(judgment -> judgment.getWeekStart().isAfter(firstCounted)).count();
+		return RecalcImpact.from(preview, firstCounted == null, affectedWeeks);
 	}
 
 }
