@@ -59,6 +59,8 @@ type Notification {
     preview: String
     "리뷰 알림의 GitHub PR 주소. 다른 알림은 null"
     url: String
+    "BOT 알림의 GitHub 소식 종류. 다른 알림은 null. 이 값이 생기기 전의 BOT 알림도 null이고 모두 이슈 소식이다"
+    newsKind: RepoNewsKind
     "만든 시각 (KST, ISO-8601)"
     createdAt: String!
     read: Boolean!

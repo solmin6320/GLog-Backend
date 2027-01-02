@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.jandilog.chat.domain.TeamRepoLink;
 import com.jandilog.chat.github.pull.domain.GithubPullRequest;
 import com.jandilog.chat.github.pull.domain.GithubPullRequestReviewer;
+import com.jandilog.chat.github.pull.dto.PullRequestPage;
 import com.jandilog.chat.github.pull.dto.WaitingPullRequestResponse;
 import com.jandilog.chat.github.pull.dto.WaitingPullRequestResponse.GitHubPersonResponse;
 import com.jandilog.chat.github.pull.dto.WaitingPullRequestResponse.ReviewerResponse;
@@ -27,7 +28,6 @@ import com.jandilog.chat.service.ChatAccessService;
 import com.jandilog.common.exception.ApiException;
 import com.jandilog.common.exception.ErrorCode;
 import com.jandilog.common.pagination.CursorCodec;
-import com.jandilog.common.pagination.CursorPage;
 import com.jandilog.common.pagination.PageSlice;
 import com.jandilog.common.pagination.TimeIdCursor;
 import com.jandilog.common.time.KstFormats;
@@ -67,22 +67,22 @@ public class ReviewRequestQueryService {
 		this.clock = clock;
 	}
 
-	public CursorPage<WaitingPullRequestResponse> ofTeam(long memberId, long teamId, String cursor) {
+	public PullRequestPage ofTeam(long memberId, long teamId, String cursor) {
 		TimeIdCursor after = TimeIdCursor.parse(cursor);
 		access.requireCurrentMember(teamId, memberId);
-		List<Long> linkIds = linkRepository.findByTeamIdOrderByIdAsc(teamId).stream().map(TeamRepoLink::getId)
-				.toList();
-		if (linkIds.isEmpty()) {
-			return new CursorPage<>(List.of(), null);
+		List<TeamRepoLink> links = linkRepository.findByTeamIdOrderByIdAsc(teamId);
+		if (links.isEmpty()) {
+			return page(List.of(), null, links);
 		}
+		List<Long> linkIds = links.stream().map(TeamRepoLink::getId).toList();
 		PageSlice<GithubPullRequest> slice = PageSlice.of(
 				pullRepository.findWaiting(linkIds, seenAfter(), after.time(), after.id(), fetchSize()),
 				pull -> new TimeIdCursor(pull.getWaitingSince(), pull.getId()).encode());
-		return new CursorPage<>(toResponses(slice.rows()), slice.nextCursor());
+		return page(toResponses(slice.rows()), slice.nextCursor(), links);
 	}
 
 	// 내가 지금 속한 모든 팀에서 나에게 부탁한 것, 나에게 부탁한 시각 순
-	public CursorPage<WaitingPullRequestResponse> mine(long memberId, String cursor) {
+	public PullRequestPage mine(long memberId, String cursor) {
 		TimeIdCursor after = TimeIdCursor.parse(cursor);
 		PageSlice<GithubPullRequestReviewer> slice = PageSlice.of(
 				reviewerRepository.findMine(memberId, githubIdOf(memberId), seenAfter(), after.time(), after.id(),
@@ -91,7 +91,14 @@ public class ReviewRequestQueryService {
 		List<Long> pullIds = slice.rows().stream().map(GithubPullRequestReviewer::getPullRequestId).toList();
 		Map<Long, GithubPullRequest> pulls = pullRepository.findAllById(pullIds).stream()
 				.collect(Collectors.toMap(GithubPullRequest::getId, Function.identity()));
-		return new CursorPage<>(toResponses(pullIds.stream().map(pulls::get).toList()), slice.nextCursor());
+		return page(toResponses(pullIds.stream().map(pulls::get).toList()), slice.nextCursor(),
+				linkRepository.findOfCurrentTeams(memberId));
+	}
+
+	private static PullRequestPage page(List<WaitingPullRequestResponse> items, String nextCursor,
+			List<TeamRepoLink> links) {
+		return new PullRequestPage(items, nextCursor, !links.isEmpty(),
+				links.stream().anyMatch(link -> link.getPullRequestSeenAt() != null));
 	}
 
 	public long countMine(long memberId) {

@@ -6,9 +6,8 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 
-import com.jandilog.chat.github.pull.dto.WaitingPullRequestResponse;
+import com.jandilog.chat.github.pull.dto.PullRequestPage;
 import com.jandilog.chat.github.pull.service.ReviewRequestQueryService;
-import com.jandilog.common.pagination.CursorPage;
 import com.jandilog.common.security.AuthenticatedMember;
 import com.jandilog.common.validation.InputRules;
 
@@ -24,14 +23,14 @@ public class ReviewRequestController {
 
 	@QueryMapping
 	@PreAuthorize("hasRole('MEMBER')")
-	public CursorPage<WaitingPullRequestResponse> teamReviewRequests(
+	public PullRequestPage teamReviewRequests(
 			@AuthenticationPrincipal AuthenticatedMember member, @Argument String teamId, @Argument String after) {
 		return queryService.ofTeam(member.id(), InputRules.id(teamId), after);
 	}
 
 	@QueryMapping
 	@PreAuthorize("hasRole('MEMBER')")
-	public CursorPage<WaitingPullRequestResponse> myReviewRequests(
+	public PullRequestPage myReviewRequests(
 			@AuthenticationPrincipal AuthenticatedMember member, @Argument String after) {
 		return queryService.mine(member.id(), after);
 	}

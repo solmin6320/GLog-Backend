@@ -112,7 +112,7 @@ class NotificationServiceRaceTest {
 
 	private static ChatMessageCreatedEvent event() {
 		return new ChatMessageCreatedEvent(TEAM, 20L, new ObjectId().toHexString(), null, AUTHOR, false, "안녕",
-				Set.of(), false, Set.of());
+				Set.of(), false, Set.of(), null);
 	}
 
 	private static TeamMember member(long memberId) {

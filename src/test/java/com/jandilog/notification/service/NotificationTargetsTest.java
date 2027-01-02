@@ -19,16 +19,16 @@ class NotificationTargetsTest {
 	private static final List<Long> MEMBERS = List.of(1L, 2L, 3L, 4L);
 
 	private static ChatMessageCreatedEvent message(Set<Long> mentions, boolean all) {
-		return new ChatMessageCreatedEvent(10, 20, "a".repeat(24), null, AUTHOR, false, "본문", mentions, all, Set.of());
+		return new ChatMessageCreatedEvent(10, 20, "a".repeat(24), null, AUTHOR, false, "본문", mentions, all, Set.of(), null);
 	}
 
 	private static ChatMessageCreatedEvent reply(Set<Long> mentions, boolean all, Set<Long> participants) {
 		return new ChatMessageCreatedEvent(10, 20, "a".repeat(24), "b".repeat(24), AUTHOR, false, "답글", mentions, all,
-				participants);
+				participants, null);
 	}
 
 	private static ChatMessageCreatedEvent bot(Set<Long> mentions, boolean all) {
-		return new ChatMessageCreatedEvent(10, 20, "a".repeat(24), null, null, true, "봇", mentions, all, Set.of());
+		return new ChatMessageCreatedEvent(10, 20, "a".repeat(24), null, null, true, "봇", mentions, all, Set.of(), null);
 	}
 
 	@Test

@@ -295,6 +295,31 @@ class ReviewRequestIntegrationTest extends PullRequestIntegrationTest {
 		assertThat(teamItems(linked.leader(), linked.team().id())).isEmpty();
 	}
 
+	@Test
+	void 비었을_때_레포_연결과_PR_소식이_있는지_가른다() {
+		String query = "query($teamId: ID!) { teamReviewRequests(teamId: $teamId) { ...P } myReviewRequests { ...P } }"
+				+ " fragment P on PullRequestPage { items { id } hasRepoLink hasSeenPullRequest }";
+		long leader = member();
+		CreatedTeam empty = chatTeam(leader);
+		assertHints(gql(leader, query, Map.of("teamId", empty.id())), false, false);
+
+		Linked linked = linked();
+		long bob = joinedMember(linked.team());
+		assertHints(gql(bob, query, Map.of("teamId", linked.team().id())), true, false);
+		send(linked, "pull_request", pull(7).closed().body("closed"));
+		assertHints(gql(bob, query, Map.of("teamId", linked.team().id())), true, true);
+	}
+
+	private void assertHints(GraphQlResponse response, boolean hasRepoLink, boolean hasSeenPullRequest) {
+		assertGraphQlOk(response);
+		for (String field : List.of("teamReviewRequests", "myReviewRequests")) {
+			JsonNode page = response.data().path(field);
+			assertThat(page.path("items")).isEmpty();
+			assertThat(page.path("hasRepoLink").asBoolean()).as(field).isEqualTo(hasRepoLink);
+			assertThat(page.path("hasSeenPullRequest").asBoolean()).as(field).isEqualTo(hasSeenPullRequest);
+		}
+	}
+
 	// ----- 채팅방 소식 -----
 
 	@Test
@@ -313,6 +338,11 @@ class ReviewRequestIntegrationTest extends PullRequestIntegrationTest {
 		List<ChatMessage> messages = messagesIn(linked.channelId());
 		assertThat(messages).extracting(ChatMessage::getContent).containsExactlyInAnyOrder(
 				"octo님이 PR #7 '로그인 고침'을 올렸어요", "octo님이 릴리스 'v1.0'을 냈어요", "운영 배포가 끝났어요");
+		awaitNotifications();
+		GraphQlResponse notices = gql(linked.leader(), "{ myNotifications { items { type newsKind } } }");
+		assertGraphQlOk(notices);
+		assertThat(list(notices.data().path("myNotifications").path("items"))).extracting(n -> n.path("newsKind").asString())
+				.containsExactlyInAnyOrder("PULL_REQUEST", "RELEASE", "DEPLOYMENT");
 		GraphQlResponse response = gql(linked.leader(), """
 				query($id: ID!) { chatMessages(channelId: $id) { items { bot { kind number title url issueNumber issueUrl } } } }
 				""", Map.of("id", linked.channelId()));
