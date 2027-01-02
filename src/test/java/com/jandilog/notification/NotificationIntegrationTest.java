@@ -30,6 +30,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import tools.jackson.databind.JsonNode;
 import com.jandilog.chat.domain.ChatBot;
+import com.jandilog.chat.domain.RepoNewsKind;
 import com.jandilog.chat.realtime.ChatRealtimePublisher;
 import com.jandilog.chat.service.ChatChannelService;
 import com.jandilog.chat.service.ChatMessageService;
@@ -484,7 +485,9 @@ class NotificationIntegrationTest extends ChatNotifyIntegrationTest {
 		String mine = send(leader, "내 글", null);
 		send(a, "답글", mine);
 		messageService.postBotMessage(channelId,
-				new ChatBot("owner/repo", "issues", 9, "제목", "https://github.com/owner/repo/issues/9", "alice"), "새 이슈");
+				ChatBot.of(RepoNewsKind.ISSUE, "owner/repo", "issues", 9, "제목",
+						"https://github.com/owner/repo/issues/9", "alice"),
+				"새 이슈");
 		String third = send(a, "셋", null);
 		String last = send(a, "넷", null);
 		long other = channel(team.id(), "다른-" + members.tag());
