@@ -85,6 +85,9 @@ public interface TeamMemberRepository extends JpaRepository<TeamMember, Long> {
 			""")
 	List<Long> findLeaderCandidates(@Param("teamId") long teamId);
 
+	// 여러 팀에서 지금 팀원인 사람만
+	List<TeamMember> findByTeamIdInAndMemberIdInAndLeftAtIsNull(Collection<Long> teamIds, Collection<Long> memberIds);
+
 	// 한 회원의 여러 팀 소속 이력(나간 행 포함)
 	List<TeamMember> findByMemberIdAndTeamIdIn(long memberId, Collection<Long> teamIds);
 

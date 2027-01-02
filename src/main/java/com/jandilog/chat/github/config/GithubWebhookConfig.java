@@ -5,7 +5,7 @@ import org.springframework.context.annotation.Configuration;
 
 // 웹훅 설정 바인딩
 @Configuration
-@EnableConfigurationProperties(GithubWebhookProperties.class)
+@EnableConfigurationProperties({ GithubWebhookProperties.class, GithubNewsProperties.class })
 public class GithubWebhookConfig {
 
 }

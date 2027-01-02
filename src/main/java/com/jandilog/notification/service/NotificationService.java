@@ -39,6 +39,9 @@ import com.jandilog.common.pagination.CursorCodec;
 import com.jandilog.common.pagination.CursorPage;
 import com.jandilog.common.pagination.PageSlice;
 import com.jandilog.common.time.KstFormats;
+import com.jandilog.member.domain.Member;
+import com.jandilog.member.domain.MemberStatus;
+import com.jandilog.member.repository.MemberRepository;
 import com.jandilog.notification.domain.Notification;
 import com.jandilog.notification.domain.NotificationType;
 import com.jandilog.notification.dto.NotificationPush;
@@ -71,19 +74,21 @@ public class NotificationService {
 	private final ChatChannelRepository channelRepository;
 	private final ChatChannelMuteRepository muteRepository;
 	private final ChatReadStateRepository readStateRepository;
+	private final MemberRepository memberRepository;
 	private final BoardAuthorService authorService;
 	private final Clock clock;
 
 	public NotificationService(MongoTemplate mongo, TeamMemberRepository teamMemberRepository,
 			TeamRepository teamRepository, ChatChannelRepository channelRepository,
 			ChatChannelMuteRepository muteRepository, ChatReadStateRepository readStateRepository,
-			BoardAuthorService authorService, Clock clock) {
+			MemberRepository memberRepository, BoardAuthorService authorService, Clock clock) {
 		this.mongo = mongo;
 		this.teamMemberRepository = teamMemberRepository;
 		this.teamRepository = teamRepository;
 		this.channelRepository = channelRepository;
 		this.muteRepository = muteRepository;
 		this.readStateRepository = readStateRepository;
+		this.memberRepository = memberRepository;
 		this.authorService = authorService;
 		this.clock = clock;
 	}
@@ -144,6 +149,26 @@ public class NotificationService {
 		}
 		return Optional.of(mongo.insert(
 				Notification.teamLeaderAssigned(memberId, teamId, TEAM_LEADER_ASSIGNED_PREVIEW, clock.instant())));
+	}
+
+	// 리뷰 알림을 GitHub id가 같은 지금 팀원에게 하나씩 만든다 (기능명세서 12장 '리뷰 기다리는 PR')
+	public List<Notification> createReview(NotificationType type, long teamId, long pullRequestId, String label,
+			String url, Collection<Long> githubIds) {
+		Set<Long> current = currentMembers(teamId);
+		Instant now = clock.instant();
+		List<Notification> created = memberRepository.findByStatusAndGithubIdIn(MemberStatus.ACTIVE, githubIds).stream()
+				.map(Member::getId).filter(current::contains)
+				.map(memberId -> Notification.review(type, memberId, teamId, pullRequestId, url, preview(label), now))
+				.toList();
+		return created.isEmpty() ? created : List.copyOf(mongo.insertAll(created));
+	}
+
+	// 리뷰했거나 부탁이 풀렸거나 PR이 닫힌 사람의 리뷰 알림을 읽음으로. 바뀐 회원을 돌려준다
+	public List<Long> markReviewDone(long pullRequestId, Collection<Long> githubIds) {
+		return memberRepository.findByStatusAndGithubIdIn(MemberStatus.ACTIVE, githubIds).stream().map(Member::getId)
+				.filter(memberId -> markRead(where("memberId").is(memberId).and("readAt").is(null).and("pullRequestId")
+						.is(pullRequestId)) > 0)
+				.toList();
 	}
 
 	// 알림 하나를 받는 사람에게 보낼 모양으로
@@ -316,13 +341,13 @@ public class NotificationService {
 			BoardAuthor actor) {
 		return new NotificationResponse(n.getId().toHexString(), n.getType(), true, n.getTeamId(), teamName,
 				n.getChannelId(), channelName, hex(n.getMessageId()), hex(n.getParentId()), n.getActorId(), actor,
-				n.getPreview(), KstFormats.of(n.getCreatedAt()), n.getReadAt() != null);
+				n.getPreview(), n.getUrl(), KstFormats.of(n.getCreatedAt()), n.getReadAt() != null);
 	}
 
 	// 지금 그 팀원이 아니면 내용 대신 볼 수 없는 알림으로
 	private static NotificationResponse hidden(Notification n) {
 		return new NotificationResponse(n.getId().toHexString(), n.getType(), false, null, null, null, null, null,
-				null, null, null, null, KstFormats.of(n.getCreatedAt()), n.getReadAt() != null);
+				null, null, null, null, null, KstFormats.of(n.getCreatedAt()), n.getReadAt() != null);
 	}
 
 	static String preview(String raw) {

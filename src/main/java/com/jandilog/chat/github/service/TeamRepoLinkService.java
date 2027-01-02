@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.jandilog.chat.domain.ChatChannel;
+import com.jandilog.chat.domain.RepoNewsKind;
 import com.jandilog.chat.domain.TeamRepoLink;
 import com.jandilog.chat.github.config.GithubWebhookProperties;
 import com.jandilog.chat.github.dto.TeamRepoLinkResponse;
@@ -84,22 +85,27 @@ public class TeamRepoLinkService {
 
 	@Transactional
 	public TeamRepoLinkResponse changeChannel(long memberId, long linkId, long channelId) {
-		TeamRepoLink link = linkRepository.findById(linkId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
-		access.requireLeader(link.getTeamId(), memberId);
+		TeamRepoLink link = lockAsLeader(memberId, linkId);
 		ChatChannel channel = requireTeamChannel(link.getTeamId(), channelId);
 		link.changeChannel(channel.getId());
 		linkRepository.flush();
 		return toResponse(link, channel);
 	}
 
+	// 채팅방에 올릴 소식 종류를 바꾼다. 비우면 아무것도 올리지 않는다
+	@Transactional
+	public TeamRepoLinkResponse changeNews(long memberId, long linkId, List<RepoNewsKind> kinds) {
+		TeamRepoLink link = lockAsLeader(memberId, linkId);
+		link.changeNews(kinds);
+		linkRepository.flush();
+		return toResponse(link, channelRepository.findById(link.getChannelId()).orElse(null));
+	}
+
 	// 웹훅 비밀값을 새로 만든다. 옛 값은 바로 무효 (2026-12-10 사용자 결정, S2-C04).
-	// 팀장인지 먼저 확인한 뒤 연결 행을 잠가 동시 재발급을 차례로 처리한다. 나중에 끝난 응답의 값이 저장된 값이다 (C-17, S2-C20)
+	// 동시 재발급을 차례로 처리해 나중에 끝난 응답의 값이 저장된 값이다 (C-17, S2-C20)
 	@Transactional
 	public TeamRepoLinkResponse regenerateSecret(long memberId, long linkId) {
-		long teamId = linkRepository.findTeamIdById(linkId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
-		access.requireLeader(teamId, memberId);
-		TeamRepoLink link = linkRepository.findByIdForUpdate(linkId)
-				.orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+		TeamRepoLink link = lockAsLeader(memberId, linkId);
 		link.regenerateSecret(newSecret());
 		linkRepository.flush();
 		return toResponse(link, channelRepository.findById(link.getChannelId()).orElse(null));
@@ -110,6 +116,13 @@ public class TeamRepoLinkService {
 		TeamRepoLink link = linkRepository.findById(linkId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
 		access.requireLeader(link.getTeamId(), memberId);
 		linkRepository.delete(link);
+	}
+
+	// 팀장인지 먼저 확인한 뒤 연결 행을 잠근다. 동시에 바꾼 다른 칸을 옛 값으로 덮지 않는다
+	private TeamRepoLink lockAsLeader(long memberId, long linkId) {
+		long teamId = linkRepository.findTeamIdById(linkId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+		access.requireLeader(teamId, memberId);
+		return linkRepository.findByIdForUpdate(linkId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
 	}
 
 	// 같은 팀의 채널이 아니면 없는 채널과 같게 본다
@@ -129,7 +142,8 @@ public class TeamRepoLinkService {
 		TeamRepoLinkChannel channelView = channel == null ? null
 				: new TeamRepoLinkChannel(channel.getId().toString(), channel.getName());
 		return new TeamRepoLinkResponse(link.getId().toString(), link.getRepoFullName(), channelView,
-				properties.webhookUrl(link.getId()), link.getWebhookSecret(), KstFormats.of(link.getCreatedAt()));
+				properties.webhookUrl(link.getId()), link.getWebhookSecret(), KstFormats.of(link.getCreatedAt()),
+				link.newsKinds(), KstFormats.of(link.getPullRequestSeenAt()));
 	}
 
 	private LocalDateTime now() {
